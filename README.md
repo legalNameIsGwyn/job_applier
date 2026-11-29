@@ -160,7 +160,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 
 ## Documentation
 
-- **[How it works](docs/how-it-works.md)**: filters (title, company, years, applicants, duplicates and hard blockers),
+- **[How it works](docs/how-it-works.md)**: filters (title, company, job-type patterns, years, applicants, duplicates and hard blockers)
   scoring and calibration, the compatibility percentage (including how licenses and certifications are flagged), and the
   tailored documents with their standard, bridge and boilerplate modes.
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and

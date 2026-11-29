@@ -21,6 +21,14 @@ BLOCKED_COMPANIES = [
     "experis", "staffmark", "judge group", "yoh",
 ]
 
+# Job titles to skip, e.g. call center work. Regular expressions (case-insensitive), matched anywhere in the title.
+BLOCKED_TITLE_PATTERNS = [
+    r"call cent(er|re)",
+    r"telemarket",
+    r"representative",
+    r"customer"
+]
+
 # ------------------------------------------------------------ skipped after the description
 # Reject only when EVERY experience requirement in the posting asks for more than this
 # many years (you have roughly 1.5). "1-3 years" passes; "3+ years" does not.

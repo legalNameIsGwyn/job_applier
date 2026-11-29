@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 
 from config.filter_rules import (
-    BLOCKED_COMPANIES, LEVEL_SUFFIX_PATTERN, MAX_MIN_YEARS, MY_YEARS_EXPERIENCE, SENIOR_TITLE_WORDS,
+    BLOCKED_COMPANIES, BLOCKED_TITLE_PATTERNS, LEVEL_SUFFIX_PATTERN, MAX_MIN_YEARS, MY_YEARS_EXPERIENCE, SENIOR_TITLE_WORDS,
 )
 from config.settings import RESUME_FILE
 
@@ -102,10 +102,17 @@ def years_gap_note(description: str) -> str | None:
 
 def filter_reason(title: str, company: str, description: str | None = None) -> str | None:
     """Return why a job should be skipped, or None to keep it."""
+
     m = _SENIOR_RE.search(title or "")
     if m:
         return f"Filtered: senior-level title ('{m.group(0)}')"
+    
     m = _LEVEL_RE.search(title or "")
+    for pattern in BLOCKED_TITLE_PATTERNS:
+        m = re.search(pattern, title or "", re.I)
+        if m:
+            return f"Filtered: blocked title ('{m.group(0)}')"
+        
     if m:
         return f"Filtered: higher-level title ('{m.group(0)}')"
 
