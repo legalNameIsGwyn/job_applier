@@ -680,8 +680,8 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
                 bad_ones.append(f"{p!r}: {e}")
         add("fail" if bad_ones else "ok", key, "; ".join(bad_ones) if bad_ones else f"{len(patterns)} pattern(s) compile")
     try:
-        if "SENIOR_TITLE_WORDS" in res.overrides:
-            regexes("SENIOR_TITLE_WORDS", list(res.overrides["SENIOR_TITLE_WORDS"]))
+        if "BLOCKED_TITLE_WORDS" in res.overrides:
+            regexes("BLOCKED_TITLE_WORDS", list(res.overrides["BLOCKED_TITLE_WORDS"]))
         if "LEVEL_SUFFIX_PATTERN" in res.overrides:
             regexes("LEVEL_SUFFIX_PATTERN", [res.overrides["LEVEL_SUFFIX_PATTERN"]])
         if "BLOCKER_PATTERNS" in res.overrides:

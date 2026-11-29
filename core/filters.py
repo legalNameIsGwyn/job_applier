@@ -16,11 +16,11 @@ from datetime import date
 from pathlib import Path
 
 from config.filter_rules import (
-    BLOCKED_COMPANIES, BLOCKED_TITLE_PATTERNS, LEVEL_SUFFIX_PATTERN, MAX_MIN_YEARS, MY_YEARS_EXPERIENCE, SENIOR_TITLE_WORDS,
+    BLOCKED_COMPANIES, BLOCKED_TITLE_WORDS, LEVEL_SUFFIX_PATTERN, MAX_MIN_YEARS, MY_YEARS_EXPERIENCE,
 )
 from config.settings import RESUME_FILE
 
-_SENIOR_RE = re.compile(r"(?<!\w)(?:" + "|".join(SENIOR_TITLE_WORDS) + r")(?!\w)", re.I)
+_TITLE_RE = re.compile(r"(?<!\w)(?:" + "|".join(BLOCKED_TITLE_WORDS) + r")(?!\w)", re.I)
 _LEVEL_RE = re.compile(LEVEL_SUFFIX_PATTERN, re.I)
 
 _WORD_NUMBERS = {w: i for i, w in enumerate(
@@ -102,17 +102,10 @@ def years_gap_note(description: str) -> str | None:
 
 def filter_reason(title: str, company: str, description: str | None = None) -> str | None:
     """Return why a job should be skipped, or None to keep it."""
-
-    m = _SENIOR_RE.search(title or "")
+    m = _TITLE_RE.search(title or "")
     if m:
-        return f"Filtered: senior-level title ('{m.group(0)}')"
-    
+        return f"Filtered: blocked title ('{m.group(0)}')"
     m = _LEVEL_RE.search(title or "")
-    for pattern in BLOCKED_TITLE_PATTERNS:
-        m = re.search(pattern, title or "", re.I)
-        if m:
-            return f"Filtered: blocked title ('{m.group(0)}')"
-        
     if m:
         return f"Filtered: higher-level title ('{m.group(0)}')"
 

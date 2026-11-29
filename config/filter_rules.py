@@ -5,10 +5,12 @@ backslash once, e.g. r"\bsenior\b".
 """
 
 # ------------------------------------------------- skipped before descriptions are fetched
-# Titles that signal a senior role. Matched as whole words.
-SENIOR_TITLE_WORDS = [
+# Titles to skip: seniority words and any kind of job you don't want (call center, telemarketing...).
+# Regular expressions, case-insensitive, matched as whole words, so a plural needs its own ending (r"telemarketers?").
+BLOCKED_TITLE_WORDS = [
     "senior", r"sr\.?", "staff", "principal", "lead", "manager", "director",
     "head of", "architect", "vp", "vice president", "chief", "distinguished",
+    r"call cent(er|re)", r"telemarket\w*",
 ]
 
 # "Software Engineer III", "Developer 4", ... (I, II, 1 and 2 are allowed)
@@ -19,14 +21,6 @@ BLOCKED_COMPANIES = [
     "robert half", "randstad", "teksystems", "kforce", "insight global", "jobot", "apex systems",
     "cybercoders", "aerotek", "adecco", "manpower", "kelly services", "hays", "collabera",
     "experis", "staffmark", "judge group", "yoh",
-]
-
-# Job titles to skip, e.g. call center work. Regular expressions (case-insensitive), matched anywhere in the title.
-BLOCKED_TITLE_PATTERNS = [
-    r"call cent(er|re)",
-    r"telemarket",
-    r"representative",
-    r"customer"
 ]
 
 # ------------------------------------------------------------ skipped after the description
