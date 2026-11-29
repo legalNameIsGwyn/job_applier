@@ -34,6 +34,20 @@
 
 ---
 
+### Status sync (sheet and database)
+
+`applications.xlsx` and the database keep one shared status per job. Each profile's sheet is compared with the database
+and the newer side wins, unless both changed since the last sync: then it is flagged for you to choose.
+
+- **Words:** `STATUS_WORDS` in `config/settings.py` (also the sheet's dropdown). Anything not on the list becomes
+  `other` and the text you typed moves to the `notes` column. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word.
+- **Who changed it:** `job_status.changed_by` is `sheet` (you) or `program`. Every change is kept in `status_history`.
+- **Both tables follow:** a status you set in the sheet is written into `tracking.stage` and `applications.status`.
+- **Rules live in** `core/status_rules.py`; the database work is in `core/status_sync.py`.
+- **Check it:** `python -m core.status_sync --selftest`
+- Not wired into `main.py`, `apply_jobs.py` or `tools.csv_sync` yet.
+
+
 ## Tracking applications and results
 
 `apply_jobs.py` logs an application as soon as you answer `a` (I submitted it). Everything after that is recorded

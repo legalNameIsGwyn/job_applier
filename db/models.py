@@ -161,3 +161,42 @@ class TrackingEvent(Base):
     stage: Mapped[str] = mapped_column(String)
     on_date: Mapped[str] = mapped_column(String)
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class JobStatus(Base):
+    """One status per job (the word in the sheet's status column), shared by every profile."""
+    __tablename__ = "job_status"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_url: Mapped[str] = mapped_column(String, unique=True)
+    status: Mapped[str] = mapped_column(String, default="")
+    changed_by: Mapped[str] = mapped_column(String, default="")      # "sheet" or "program"
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    tables_seen: Mapped[str] = mapped_column(String, default="")     # what tracking/applications implied at the last sync
+
+
+class SheetSync(Base):
+    """What each profile's sheet held the last time it matched the database (to spot your hand edits)."""
+    __tablename__ = "sheet_sync"
+    __table_args__ = (UniqueConstraint("job_url", "profile_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_url: Mapped[str] = mapped_column(String)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    synced_status: Mapped[str] = mapped_column(String, default="")
+    synced_notes: Mapped[str] = mapped_column(Text, default="")
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class StatusHistory(Base):
+    """Every status change: what it was, what it became, and who changed it."""
+    __tablename__ = "status_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_url: Mapped[str] = mapped_column(String, index=True)
+    old_status: Mapped[str] = mapped_column(String, default="")
+    new_status: Mapped[str] = mapped_column(String, default="")
+    changed_by: Mapped[str] = mapped_column(String, default="")      # "sheet" or "program"
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    note: Mapped[str | None] = mapped_column(Text)

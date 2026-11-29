@@ -125,6 +125,13 @@ SUMMARY_DAYS = 1              # how far back "new" reaches
 SUMMARY_TOP = 5              # best matches listed
 SUMMARY_DIR = PROJECT_DIR / "data" / "reports"   # optional: where --html reports are saved
 
+# ------------------------------------------------------------ status sync (sheet <-> database)
+# The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
+# and the text you typed moves to the notes column.
+STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
+                "skipped", "closed", "parked", "other"]
+STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
+
 # ------------------------------------------------------------------- rating
 
 RATING_CARD_WIDTH = None       # None = fit the terminal; or a number like 90
