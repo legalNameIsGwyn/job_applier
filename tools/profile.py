@@ -686,8 +686,6 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
             regexes("LEVEL_SUFFIX_PATTERN", [res.overrides["LEVEL_SUFFIX_PATTERN"]])
         if "BLOCKER_PATTERNS" in res.overrides:
             regexes("BLOCKER_PATTERNS", list(res.overrides["BLOCKER_PATTERNS"]))
-        if "BLOCKED_TITLE_PATTERNS" in res.overrides:
-            regexes("BLOCKED_TITLE_PATTERNS", list(res.overrides["BLOCKED_TITLE_PATTERNS"]))
         if "NOTE_PATTERNS" in res.overrides:
             regexes("NOTE_PATTERNS", [p for _, p in res.overrides["NOTE_PATTERNS"]])
         if "SLOP_PATTERNS" in res.overrides:

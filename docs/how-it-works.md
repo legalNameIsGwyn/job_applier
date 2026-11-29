@@ -7,13 +7,12 @@
 Cheap rules that skip jobs before they cost model time. Skipped jobs are saved with status `filtered` and the
 reason, so they're never re-fetched. All the rules come from the active profile.
 
-- **Title / company** (before descriptions are fetched): senior-level titles, Engineer III/IV/V, staffing
-  agencies, and any job title you list (`BLOCKED_TITLE_WORDS`, `LEVEL_SUFFIX_PATTERN`, `BLOCKED_COMPANIES`,
-  `BLOCKED_TITLE_PATTERNS`). To skip a whole company, add its name to `BLOCKED_COMPANIES`. To skip a kind of job
-  (for example call center), add a regex to `BLOCKED_TITLE_PATTERNS`. Both are in `config/filter_rules.py` and can
-  be overridden per profile in `profiles/<name>/profile.py`. A profile's list replaces the global one, so copy the
-  whole list. New rules only apply to jobs scraped after the change.
-  agencies (`BLOCKED_TITLE_WORDS`, `LEVEL_SUFFIX_PATTERN`, `BLOCKED_COMPANIES`).
+- **Title / company** (before descriptions are fetched): blocked titles (seniority words and job types you list),
+  Engineer III/IV/V, and staffing agencies (`BLOCKED_TITLE_WORDS`, `LEVEL_SUFFIX_PATTERN`, `BLOCKED_COMPANIES`).
+  To skip a kind of job (for example call center), add a regex to `BLOCKED_TITLE_WORDS`. To skip a whole company,
+  add its name to `BLOCKED_COMPANIES`. Both are in `config/filter_rules.py` and can be overridden per profile in
+  `profiles/<name>/profile.py`. A profile's list replaces the global one, so copy the whole list. New rules only
+  apply to jobs scraped after the change.
 - **Experience** (needs the description): rejected only when *every* "N years of experience" requirement is above
   `MAX_MIN_YEARS`. "1-3 years" passes; "3+ years" doesn't.
 - **Applicants** (needs the job page): LinkedIn jobs with more than `MAX_APPLICANTS` applicants are skipped.

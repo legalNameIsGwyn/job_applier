@@ -483,7 +483,7 @@ def demo() -> None:
     print()
     job_head("Junior Software Engineer", "Example Tech Solutions, Inc", "https://careers.example.com/jobs/1")
     decision("ok", "scored: 7.4/10 suitability")
-    decision("bad", "filtered: senior-level title ('Senior')")
+    decision("bad", "filtered: blocked title ('Senior')")
     decision("skip", "duplicate: same posting as one already saved")
     decision("warn", "documents: no employer link found")
     say("found", "84 unique jobs across 2 sites, 12 new")

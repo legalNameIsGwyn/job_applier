@@ -23,7 +23,7 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 # KEEP_UNKNOWN_APPLICANTS = True
 
 # ------------------------------------------------------------------ which jobs to skip
-# BLOCKED_TITLE_WORDS = ["senior", r"sr\.?", "staff", "principal", "lead", "manager", "director"]
+# BLOCKED_TITLE_WORDS = ["senior", r"sr\.?", "lead", "manager", r"call cent(er|re)"]   # titles to skip (regex, whole words)
 # LEVEL_SUFFIX_PATTERN = r"\b(?:engineer|developer|analyst)\s*(?:iii|iv|v|3|4|5)\b"
 # BLOCKED_COMPANIES = ["robert half", "randstad"]   # staffing agencies to skip
 # MAX_MIN_YEARS = 2              # skip a posting only if EVERY experience requirement is above this

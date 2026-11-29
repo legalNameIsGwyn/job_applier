@@ -108,7 +108,7 @@ def drop_closed(todo):
     return todo[~gone], int(gone.sum())
 
 def short_reason(reason: str) -> str:
-    """'Filtered: senior-level title ('Senior')' -> 'senior-level title ('Senior')'. Drops '(auto-rejected)' too."""
+    """'Filtered: blocked title ('Senior')' -> 'blocked title ('Senior')'. Drops '(auto-rejected)' too."""
     reason = reason[len("Filtered: "):] if reason.startswith("Filtered: ") else reason
     return reason.replace(" (auto-rejected)", "")
 
