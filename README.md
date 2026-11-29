@@ -90,7 +90,7 @@ python main.py
 python apply_jobs.py --list       # which jobs can be filled, and which can't and why
 python apply_jobs.py --top 0      # find employer links without opening any forms
 python apply_jobs.py --top 3      # fill 3 forms; review each, submit by hand, answer "a"
-python -m tools.csv_sync          # copy applied / closed from the database into the list
+python -m tools.csv_sync          # sync the sheet's status and notes with the database (also runs by itself)
 python -m tools.summary
 ```
 
@@ -123,6 +123,21 @@ yet, are retried on the next run.
 **Stopping a run.** Ctrl-C while documents are being made finishes the current job's resume and letter, then stops; the jobs still without
 documents are made on the next run.
 ---
+
+## Status sync (sheet and database)
+
+`applications.xlsx` and the database keep the same status for every job, in both directions. Type a status in the
+sheet's dropdown and it is saved in the database; what the program does (applying, the availability check,
+`tools.track`) is written into the sheet. The `changed_by` column says who made the latest change: `sheet` (you)
+or `program`. It runs by itself during `main.py` and `apply_jobs.py` (`STATUS_SYNC_AUTO` in `config/settings.py`).
+
+```powershell
+python -m tools.csv_sync               # sync now
+python -m tools.csv_sync --dry-run     # only show what would change
+python -m tools.csv_sync --resolve     # you and the program disagree: compare both sides and choose
+```
+
+Details: [Applications list](docs/applying.md#status-sync-sheet-and-database).
 
 ## Profiles
 

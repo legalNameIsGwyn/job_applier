@@ -23,6 +23,7 @@ CSV_FORMAT = "xlsx" # "csv"
 STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
                 "skipped", "closed", "parked", "other"]
 STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
+STATUS_SYNC_AUTO = True                         # sync during main.py and apply_jobs.py (python -m tools.csv_sync always works)
 
 # --------------------------------------------------------------------- files and folders
 RESUME_FILE = PROJECT_DIR / "data" / "resume.json"                 # your resume data (stays outside config/)
@@ -192,7 +193,7 @@ CONSOLE_COLORS = {
 CONSOLE_TAG_COLORS = {        # the [TAG] at the start of a line
     "SCRAPER": "cyan", "FILTER": "yellow", "SCORER": "blue", "PIPELINE": "blue", "DEDUPE": "gray",
     "COMPAT": "sky", "DOCS": "magenta", "APPLY": "green", "BRIDGE": "orange", "CSV": "gold",
-    "SUMMARY": "white", "TRACK": "pink",
+    "SUMMARY": "white", "TRACK": "pink", "SYNC":"gold",
 }
 
 from config.profile_loader import apply_overrides  # noqa: E402

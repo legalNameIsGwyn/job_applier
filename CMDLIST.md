@@ -143,7 +143,8 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | Command | Meaning |
 |---|---|
 | `python -m core.dedupe` | Mark duplicate postings already in the database (`--dry-run` to look first) |
-| `python -m tools.csv_sync` | Fill blank `status` cells in `applications.xlsx` for jobs the bot applied to or found closed (`--dry-run` first) |
+| `python -m tools.csv_sync` | Sync the `status` and `notes` columns of `applications.xlsx` with the database, both ways (`--dry-run` to look first) |
+| `python -m tools.csv_sync --resolve` | Compare and choose where you and the program both changed a job's status |
 | `python -m tools.clear db` | Empty the jobs database (backup copy first) |
 | `python -m tools.clear docs` | Move application folders into an archive folder |
 | `python -m tools.clear all` | Both |

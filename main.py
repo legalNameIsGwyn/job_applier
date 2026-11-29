@@ -21,6 +21,7 @@ from core.scraper import fill_missing_descriptions, scrape_multiple_terms
 from core.scorer import MODEL, blocked_reason, load_resume, score_job
 from documents.application_maker import choose_mode, create_application, job_folder
 from core.csv_log import csv_path, enabled as csv_enabled, known_urls, log_job
+from core.sheet_sync import auto_sync
 from core.dedupe import duplicate_gap, load_known
 from core.filters import filter_reason
 from core.job_info import format_salary
@@ -44,6 +45,7 @@ def show_summary(already_shown: set[str] | None = None) -> None:
 
     already_shown: job URLs printed in full in stage 5, left out of the summary's best matches.
     """
+    auto_sync()   # last thing in every run: closed jobs and new documents reach the sheet, your edits reach the database
     if not getattr(_settings, "SUMMARY_AFTER_RUN", True):
         return
     try:
@@ -293,6 +295,7 @@ async def main(
     init_db()
     banner(active_profile_name(), "SEMI-AUTO", MODEL, load_resume().get("name", "unknown"),
            doc_min_score, datetime.now().strftime("%a %Y-%m-%d %H:%M"))
+    auto_sync()   # a status you typed in the sheet is saved before anything is scraped, scored or skipped
 
     # ---- 1 SCRAPE
     search_terms = [search_term] if isinstance(search_term, str) else list(search_term)

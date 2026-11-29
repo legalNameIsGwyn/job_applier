@@ -48,6 +48,7 @@ from config.settings import COVER_LETTER_FILENAME, DB_PATH, DOC_WINDOW_DAYS, MAX
 from db.queries import clear_missing_link_markers, get_candidates, parked_jobs   # get_candidates: also imported by tools/summary.py
 from db.repo import init_db, record_application, record_parked, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from core.sheet_sync import auto_sync
 from applying.form_filler import fill_form, open_application
 from applying.fill_report import save_fill_report
 from core.filters import filter_reason
@@ -410,6 +411,8 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     init_db()
     if url:   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
         set_parking(False)
+    if not list_only:
+        auto_sync()   # a status you typed in the sheet is saved before jobs are chosen
     jobs = get_candidates(min_score, days, include_opened, url)
     if not jobs:
         tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
@@ -452,6 +455,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         from applying.worker import launch_all
         set_parking(False)   # the separate windows ask you instead of parking
         launch_all(ready[:limit], parallel, prepare=document_files)
+        auto_sync()   # what the windows applied to goes into the sheet
         return
 
     try:
@@ -494,6 +498,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
             context.close()
     print()
     tag("APPLY", f"Opened {done} application(s).")
+    auto_sync()   # what was just applied to goes into the sheet
     show_parked_summary(parked)
 
     offer_parked(parked)
@@ -551,6 +556,8 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
     instead of parking the job again."""
     init_db()
     set_parking(False)
+    if not list_only:
+        auto_sync()
     jobs = sorted(parked_jobs(url), key=lambda j: -j["match_score"])   # ties stay oldest first
 
     if only is not None:   # offer_parked: just the jobs parked in the run that just ended
@@ -642,6 +649,7 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
     except Exception:
         waiting = "?"
     tag("APPLY", f"{finished} parked job(s) finished. {waiting} still on the parked list.")
+    auto_sync()
 
 
 def show_banner(mode: str, min_score) -> None:

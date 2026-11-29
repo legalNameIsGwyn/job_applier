@@ -9,8 +9,12 @@ Turn it off with CSV_LOG = False in config/settings.py. LOG_FORMAT = "xlsx" (def
 If LOG_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it,
 the CSV's rows are imported the first time the list is written. The CSV itself is left untouched.
 
-The function names (log_job, known_urls, handled_urls, sync_statuses, open_rows, update_rows, csv_path)
-are the same for both formats, so nothing else in the project cares which one is in use.
+The function names (log_job, known_urls, handled_urls, sync_statuses, open_rows, update_rows, read_rows,
+write_cells, csv_path) are the same for both formats, so nothing else in the project cares which one is in use.
+
+Status sync: the status, changed_by and notes columns are kept in step with the database by core/sheet_sync.py
+(see core/status_rules.py). read_rows and write_cells are the only functions it uses. With the .xlsx format the status
+column gets a dropdown of STATUS_WORDS (config/settings.py); a word that isn't on the list is allowed but becomes "other".
 """
 
 import csv
@@ -21,7 +25,8 @@ from pathlib import Path
 import config.settings as _settings
 from core.console import tag
 
-COLUMNS = ["job_url", "score", "compat_pct", "title",  "folder", "status", "company", "location", "mode", "date", "last_checked"]
+COLUMNS = ["job_url", "score", "compat_pct", "title",  "folder", "status", "changed_by", "notes", "company", "location", "mode", "date", "last_checked"]
+SYNC_COLUMNS = ("status", "changed_by", "notes")   # the cells core/sheet_sync.py may write
 NUMERIC_COLUMNS = ("score", "compat_pct")
 FORMATS = ("xlsx", "csv")
 MAX_LINK_LENGTH = 2000          # Excel refuses links much longer than this
@@ -181,7 +186,27 @@ def _write_xlsx(path: Path, fields: list[str], rows: list[dict]) -> None:
                 if target:
                     cell.hyperlink = target   # the cell's text is unchanged; only the link is added
                     cell.style = "Hyperlink"
+    _add_status_dropdown(ws, fields, len(rows))
     wb.save(path)
+
+
+def _add_status_dropdown(ws, fields: list[str], row_count: int) -> None:
+    """A dropdown of the allowed status words on the status column. A word that isn't on the list is only warned
+    about, not refused: it is saved as "other" and what you typed moves to the notes column."""
+    if "status" not in fields:
+        return
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from core.status_rules import status_words
+    formula = '"' + ",".join(status_words()) + '"'
+    if len(formula) > 255:      # Excel's limit for a typed-in list
+        return
+    letter = get_column_letter(fields.index("status") + 1)
+    check = DataValidation(type="list", formula1=formula, allow_blank=True, showErrorMessage=True,
+                           errorStyle="warning", errorTitle="Status",
+                           error="That word isn't on the list. It will be saved as 'other' and what you typed moves to notes.")
+    check.add(f"{letter}2:{letter}{row_count + 201}")      # room for rows you add by hand
+    ws.add_data_validation(check)
 
 
 def _link_target(field: str, value: str) -> str | None:
@@ -322,6 +347,42 @@ def sync_statuses(labels: dict[str, str], path: Path | None = None, dry_run: boo
     if changed and not dry_run and not _save(path, _all_columns(fields), rows, "run it again"):
         return []
     return changed
+
+
+def read_rows(path: Path | None = None) -> list[dict] | None:
+    """Every row of the list as a dict, for the status sync. [] if there is no file or CSV_LOG is off;
+    None (with a message) if the file can't be read, so nothing is synced from a damaged file."""
+    path = path or csv_path()
+    if not enabled() or not log_exists(path):
+        return []
+    loaded = _try_load(path)
+    return None if loaded is None else loaded[1]
+
+
+def write_cells(writes: dict[str, dict], path: Path | None = None) -> bool:
+    """Write the status, changed_by and notes cells for these jobs: writes maps job_url -> {"status": ..., ...}.
+
+    Unlike update_rows this DOES replace what is in the cell: the sync has already decided that is right.
+    True once the sheet holds the values (also when it already did); False if the file couldn't be read or written
+    (Excel has it open?), in which case nothing was changed.
+    """
+    if not writes:
+        return True
+    path = path or csv_path()
+    if not enabled() or not log_exists(path):
+        return False
+    loaded = _try_load(path)
+    if loaded is None:
+        return False
+    fields, rows = loaded
+    changed = False
+    for row in rows:
+        cells = writes.get(_text(row.get("job_url")))
+        for name, value in (cells or {}).items():
+            if name in SYNC_COLUMNS and _text(row.get(name)) != _text(value):
+                row[name] = value
+                changed = True
+    return _save(path, _all_columns(fields), rows, "it is written on the next sync") if changed else True
 
 
 def open_rows(path: Path | None = None) -> list[dict]:

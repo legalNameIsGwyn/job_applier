@@ -1,39 +1,48 @@
-"""Write what the database knows into your applications CSV.
+"""Keep applications.xlsx (or .csv) and the database in step: status and notes, both ways.
 
-For each CSV row with a blank status whose job the bot applied to (or found closed), fill in
-"auto-applied" or "closed". A status you typed yourself is never changed.
+A status you type in the sheet is saved in the database (and in tracking and applications). What the program does
+(applying, the availability check, tools.track) is written into the sheet. The changed_by column says which of the
+two made the latest change: "sheet" (you) or "program". Every change is kept in the status_history table.
 
-Run:  python -m tools.csv_sync --profile NAME            (add --dry-run to only look)
+If you AND the program changed the same job since the last sync, nothing is overwritten: it is flagged, and
+--resolve shows both sides so you can choose.
+
+Run:  python -m tools.csv_sync --profile NAME             sync now
+      python -m tools.csv_sync --profile NAME --dry-run   only show what would change
+      python -m tools.csv_sync --profile NAME --resolve   compare and choose where you and the program disagree
+
+main.py and apply_jobs.py run the same sync by themselves (STATUS_SYNC_AUTO in config/settings.py).
 """
 
 import argparse
 
-from core.csv_log import csv_path, log_exists, sync_statuses
-from db.queries import application_statuses
-from db.session import add_profile_arguments, apply_profile_arguments
+from core import csv_log, sheet_sync
 from core.console import tag
-
-LABELS = {"applied": "auto-applied", "closed": "closed"}
+from db.session import add_profile_arguments, apply_profile_arguments
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Fill blank CSV statuses from the database.")
-    p.add_argument("--dry-run", action="store_true", help="show what would change and write nothing")
+    p = argparse.ArgumentParser(description="Sync the status and notes columns with the database.")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="show what would change and write nothing")
+    mode.add_argument("--resolve", action="store_true", help="go through the conflicts and choose the winner for each")
     add_profile_arguments(p)
     args = p.parse_args()
     apply_profile_arguments(args)
 
-    path = csv_path()
-    if not log_exists():
-        raise SystemExit(f"No CSV yet at {path}. Run main.py first.")
+    if not csv_log.enabled():
+        raise SystemExit("CSV_LOG is off in config/settings.py, so there is no list to sync.")
+    path = csv_log.csv_path()
+    if not csv_log.log_exists():
+        raise SystemExit(f"No list yet at {path}. Run main.py first.")
+    tag("SYNC", f"{path}")
 
-    labels = {url: LABELS[status] for url, status in application_statuses().items() if status in LABELS}
-    changed = sync_statuses(labels, dry_run=args.dry_run)
-    verb = "would fill" if args.dry_run else "filled"
-    tag("CSV", f"{path}")
-    tag("CSV", f"{len(labels)} job(s) in the database are applied or closed; {verb} {len(changed)} blank status cell(s)")
-    for url, text in changed:
-        print(f"  {text:<13} {url}")
+    if args.resolve:
+        sheet_sync.resolve()
+        return
+    result = sheet_sync.sync_sheet(dry_run=args.dry_run)
+    if result is not None:
+        sheet_sync.print_changes(result)
 
 
 if __name__ == "__main__":
