@@ -7,7 +7,7 @@ from sqlalchemy import and_, exists, func, or_, select
 
 from config.settings import DB_PATH
 from core.csv_log import handled_urls
-from db.models import Application, Job, JobScore, utcnow
+from db.models import Application, Job, JobScore, JobStatus, utcnow
 from db.session import current_profile_id, session_scope
 
 HANDLED_STATUSES = ("applied", "skipped", "closed")   # jobs in these states aren't shown as new matches
@@ -29,6 +29,12 @@ def _on_score(pid):
     return and_(JobScore.job_id == Job.id, JobScore.profile_id == pid)
 
 
+def _status_handled(s) -> set[str]:
+    """job_urls with a status in job_status: set in ANY profile's sheet, or by the program. Counts like a status in
+    this profile's own sheet, so a job you marked in one profile's sheet isn't offered again in another."""
+    return set(s.scalars(select(JobStatus.job_url).where(JobStatus.status != "")))
+
+
 # ------------------------------------------------------------------- job lists
 
 
@@ -37,7 +43,7 @@ def get_jobs(n: int = 10, order: str = "top", min_score: float | None = None, ma
              exclude_handled: bool = False, db_path: str = DB_PATH) -> list[dict]:
     """Top or bottom N jobs the active profile scored. Duplicates are left out.
 
-    exclude_handled also leaves out jobs you applied to, skipped or found closed, and jobs with a status in the CSV.
+    exclude_handled also leaves out jobs you applied to, skipped or found closed, and jobs with a status in the CSV or in job_status.
     """
     if order not in ("top", "bottom"):
         raise ValueError("order must be 'top' or 'bottom'")
@@ -65,7 +71,7 @@ def get_jobs(n: int = 10, order: str = "top", min_score: float | None = None, ma
             q = q.limit(int(n))
         rows = s.execute(q).all()
         if exclude_handled:
-            csv_done = handled_urls()
+            csv_done = handled_urls() | _status_handled(s)
             rows = [(j, sc) for j, sc in rows if j.job_url not in csv_done][:int(n)]
         return [dict(id=j.id, title=j.title, company=j.company, location=j.location, job_url=j.job_url,
                      match_score=sc.match_score, compat_pct=sc.compat_pct, compat_detail_pct=sc.compat_detail_pct,
@@ -120,7 +126,7 @@ def get_candidates(min_score: float, days: float, include_opened: bool = False, 
                 for j, score in s.execute(q).all()]        
         if url:
             return rows    # you named this job yourself with --url, so no skipping
-        handled = handled_urls()
+        handled = handled_urls() | _status_handled(s)
         return [r for r in rows if r["job_url"] not in handled]
         
 

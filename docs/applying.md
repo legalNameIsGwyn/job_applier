@@ -26,8 +26,8 @@
 - **File type:** `LOG_FORMAT = "xlsx"` (default) or `"csv"` in `config/settings.py`. With `"csv"` you get
   `applications.csv` instead (same sorting, no links). The first time the `.xlsx` is read, an existing
   `applications.csv` beside it is imported once and left untouched.
-- `python -m tools.csv_sync` (`--dry-run` to look first) fills **blank** `status` cells with `auto-applied` or `closed`
-  for jobs the database knows the bot applied to or found closed. A status you typed is never changed.
+- `python -m tools.csv_sync` syncs the `status` and `notes` columns with the database in both directions (see
+  [Status sync](#status-sync-sheet-and-database) below). `--dry-run` shows what would change.
 - `last_checked` is the date the availability re-check last got an answer for the job (added to older files automatically). A re-check
   that finds a job closed writes `closed` into a **blank** `status` only; `python -m tools.check --mark URL` does the same by hand.
 - Documents are not made for jobs that are already in the list, that the bot applied to, or that it found closed.
@@ -36,17 +36,30 @@
 
 ### Status sync (sheet and database)
 
-`applications.xlsx` and the database keep one shared status per job. Each profile's sheet is compared with the database
-and the newer side wins, unless both changed since the last sync: then it is flagged for you to choose.
+The sheet's `status` column and the database hold one shared status per job. Three columns are involved:
 
-- **Words:** `STATUS_WORDS` in `config/settings.py` (also the sheet's dropdown). Anything not on the list becomes
-  `other` and the text you typed moves to the `notes` column. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word.
-- **Who changed it:** `job_status.changed_by` is `sheet` (you) or `program`. Every change is kept in `status_history`.
-- **Both tables follow:** a status you set in the sheet is written into `tracking.stage` and `applications.status`.
-- **Rules live in** `core/status_rules.py`; the database work is in `core/status_sync.py`.
-- **Check it:** `python -m core.status_sync --selftest`
-- Not wired into `main.py`, `apply_jobs.py` or `tools.csv_sync` yet.
+| Column | What it holds |
+|---|---|
+| `status` | One word from the dropdown (`STATUS_WORDS` in `config/settings.py`): `applied`, `screening`, `interview`, `offer`, `rejected`, `ghosted`, `withdrawn`, `skipped`, `closed`, `parked`, `other`. Blank = nothing yet. |
+| `changed_by` | `sheet` if you made the latest change by hand, `program` if it came from `apply_jobs.py`, the availability check or `tools.track`. Filled in by the sync; don't type in it. |
+| `notes` | Your own text. Anything you type in `status` that isn't on the list is saved as `other` and the text moves here. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word. |
 
+- **When it runs:** at the start and end of `main.py` and `apply_jobs.py` (`STATUS_SYNC_AUTO = False` turns that off) and
+  whenever you run `python -m tools.csv_sync`. Close the file in Excel first; if it is open, the database is still
+  updated and the sheet is updated on the next sync.
+- **What follows what:** a status you set in the sheet is also written to `tracking.stage` and `applications.status`
+  (`applied` and the stages after it set both; `skipped`, `closed` and `parked` set `applications.status`; `other` and
+  blank touch neither). `opened` (a form opened but not finished) shows as blank.
+- **Conflicts:** if you and the program both changed a job since the last sync, nothing is overwritten. The summary
+  and the run say so; `python -m tools.csv_sync --resolve` shows both values and who changed what, and you keep the
+  sheet's, the database's, or decide later. The sheet's change time is when a sync first saw it, because Excel doesn't
+  record when you typed.
+- **Profiles:** the status is shared. A change in one profile's sheet reaches another profile's sheet the next time
+  that profile syncs (a run or `python -m tools.csv_sync --profile NAME`).
+- **History:** every change is kept in the `status_history` table. `python -m tools.track show <job>` prints it.
+- **Deleting a row** still means "redo this job" and never changes the database.
+- **Clearing a status cell** clears the shared status, but the older tables keep what they hold (an `applied` or
+  `closed` application still keeps the job from being offered again).
 
 ## Tracking applications and results
 

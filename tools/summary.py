@@ -49,6 +49,11 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
         data["quiet"] = len(tracking.get_tracked(stale_days=14, db_path=db_path))
     except Exception:
         data["follow_ups"], data["quiet"] = [], 0
+    try:   # status sync: jobs where you and the program disagree
+        from core.sheet_sync import count_conflicts
+        data["status_conflicts"] = count_conflicts()
+    except Exception:
+        data["status_conflicts"] = 0
     data["ready"], data["blocked"] = _apply_readiness(min_score, days, db_path)
     return data
 
@@ -88,6 +93,9 @@ def _todo(d: dict) -> list[tuple[str, str]]:
                      f"python -m tools.track show {f['job_id']}"))
     if d.get("quiet"):
         todo.append((f"{d['quiet']} application(s) with no answer for 14+ days", "python -m tools.track list --stale 14"))
+    if d.get("status_conflicts"):
+        todo.append((f"{d['status_conflicts']} job(s) where the sheet and the database disagree on the status",
+                     "python -m tools.csv_sync --resolve"))
     if d["ratings"] < 10:
         todo.append((f"only {d['ratings']} hand rating(s); 10+ tunes the scores, 50+ is steadier", "python -m tools.rating"))
     elif d["unrated_scored"]:

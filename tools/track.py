@@ -83,6 +83,17 @@ def cmd_show(args):
     t = T.get_tracking(url)
     print(_title(url))
     print(f"  {url}")
+    js = T.sheet_status(url)
+    if js and js["status"]:
+        when = f", {js['changed_at']:%Y-%m-%d}" if js["changed_at"] else ""
+        print(f"  Sheet status: {js['status']}   (changed by {js['changed_by'] or '?'}{when})")
+        if js["notes"]:
+            print(f"  Sheet notes: {js['notes']}")
+    changes = T.status_history(url)
+    if changes:
+        print("  Status changes (sheet and program):")
+        for h in changes:
+            print(f"    {h['changed_at']:%Y-%m-%d}  {h['old_status'] or '(blank)'} -> {h['new_status'] or '(blank)'}  by {h['changed_by']}")
     if not t:
         print("  Not tracked yet. Start with: python -m tools.track add", args.job)
         return
