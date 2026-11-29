@@ -8,8 +8,8 @@ backslash once, e.g. r"\bsenior\b".
 # Titles to skip: seniority words and any kind of job you don't want (call center, telemarketing...).
 # Regular expressions, case-insensitive, matched as whole words, so a plural needs its own ending (r"telemarketers?").
 BLOCKED_TITLE_WORDS = [
-    "senior", r"sr\.?", "staff", "principal", "lead", "manager", "director",
-    "head of", "architect", "vp", "vice president", "chief", "distinguished",
+    "senior", r"sr\.?", r"team lead", r"tech(nical)? lead", r"(lead|staff) (software )?(engineer|developer)",
+    "principal", "manager", "director", "head of", "architect", "vp", "vice president", "chief", "distinguished",
     r"call cent(er|re)", r"telemarket\w*",
 ]
 
