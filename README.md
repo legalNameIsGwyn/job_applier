@@ -102,6 +102,7 @@ Both flows check the database **and** the applications list, so a job is never h
 ```powershell
 python -m tools.rating            # hand-rate 20 jobs to tune the scores (do this early)
 python -m tools.rescore --yes     # score stored jobs again after changing a prompt, the model or the resume
+python -m tools.check --filters   # no model: filter saved jobs that your current title, company and years rules would skip
 python -m tools.check --blockers  # no model: block saved 
 a clearance or citizenship, and clear their descriptions
 python -m tools.check --availability  # are the saved jobs that have documents still open? marks the closed ones

@@ -13,6 +13,7 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   add its name to `BLOCKED_COMPANIES`. Both are in `config/filter_rules.py` and can be overridden per profile in
   `profiles/<name>/profile.py`. A profile's list replaces the global one, so copy the whole list. New rules only
   apply to jobs scraped after the change.
+  Jobs saved earlier can be re-checked with `python -m tools.check --filters` (no model; it lists them first and asks).
 - **Experience** (needs the description): rejected only when *every* "N years of experience" requirement is above
   `MAX_MIN_YEARS`. "1-3 years" passes; "3+ years" doesn't.
 - **Applicants** (needs the job page): LinkedIn jobs with more than `MAX_APPLICANTS` applicants are skipped.

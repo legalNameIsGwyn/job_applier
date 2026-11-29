@@ -70,6 +70,9 @@ whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Jobs it
 | Command | Meaning |
 |---|---|
 | `python -m tools.check` | Lists the available checks |
+| `python -m tools.check --filters` | Lists saved jobs the current title, company and years rules would skip (grouped by rule, with links), asks, then marks them `filtered`. No model. Jobs you have an application for are skipped |
+| `python -m tools.check --filters --show-all` | List every job, not just the first 15 per group |
+| `python -m tools.check --filters -y` | Don't ask for confirmation |
 | `python -m tools.check --blockers` | Lists saved jobs that need a clearance or citizenship (grouped, with links), asks, then marks them `blocked` and clears their descriptions. Jobs you have an application for are skipped |
 | `python -m tools.check --blockers --show-all` | List every job, not just the first 15 per group |
 | `python -m tools.check --blockers -y` | Don't ask for confirmation |

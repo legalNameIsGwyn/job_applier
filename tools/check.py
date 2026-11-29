@@ -3,6 +3,8 @@
 Use it after you change the blocker rules or your resume, to see which saved jobs the rules would now drop.
 It works on the active profile: --profile NAME, or DEFAULT_PROFILE in config/settings.py.
 
+    python -m tools.check --filters              # filter saved jobs that the current title, company and years rules would skip
+                                                 # (lists them, asks, then marks them filtered; no model)
     python -m tools.check --blockers             # block saved jobs that need a clearance or citizenship
                                                  # (lists them, asks, then marks them blocked and clears the description)
     python -m tools.check --blockers --show-all  # list every job, not just the first 15 per group
@@ -25,6 +27,7 @@ from sqlalchemy import select
 from config.settings import DB_PATH
 from core.compat import drop_reason
 from core.console import INDENT, link, paint, section, tag
+from core.filters import filter_reason
 from core.scorer import blocked_reason
 from db.models import Application, Job, JobScore
 from db.repo import init_db
@@ -134,6 +137,73 @@ def check_blockers(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
     tag("CHECK", f"Blocked {len(found)} job(s), cleared {cleared} description(s).")
     return {"blocked": len(found), "cleared": cleared}
 
+# ------------------------------------------------------------------------------------ --filters
+
+
+def _show_filtered(found: list, show_all: bool = False, per_group: int = 15) -> None:
+    """The jobs about to be filtered, grouped by rule: title, company and the words that matched, then the link."""
+    groups = {}
+    for _, title, company, reason, url in found:
+        label = reason.removeprefix("Filtered: ")
+        match = re.search(r"\('(.*?)'\)", label)
+        groups.setdefault(label.split(" ('")[0], []).append((title, company, match.group(1) if match else "", url))
+    for name, items in sorted(groups.items(), key=lambda g: -len(g[1])):
+        print()
+        print(section(name, paint(f"{len(items)} job(s)", "gray")))
+        for title, company, phrase, url in (items if show_all else items[:per_group]):
+            print(f"   {_fit(title, 46):<46}  {_fit(company, 28):<28}  " + (paint(f'"{phrase}"', "gray") if phrase else ""))
+            if url:
+                print(INDENT + "  " + link(url))
+        if not show_all and len(items) > per_group:
+            print(paint(f"   … and {len(items) - per_group} more (add --show-all to list every one)", "gray"))
+    print()
+
+
+def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
+    """Filter saved jobs that the current filter rules would have skipped. No model calls.
+
+    Checks this profile's scored and failed jobs against core.filters.filter_reason: title, company and, when the
+    job has a saved description, years of experience. Jobs you already have an application for are left alone.
+    A filtered job gets status 'filtered', score 0 and the reason; its description is kept.
+    Returns counts: filtered.
+    """
+    init_db(db_path)
+    found = []   # (score id, title, company, reason, job url)
+    with session_scope(db_path) as s:
+        pid = current_profile_id(s)
+        applied = set(s.scalars(select(Application.job_id)))
+        rows = s.execute(
+            select(Job, JobScore).join(JobScore, JobScore.job_id == Job.id)
+            .where(JobScore.profile_id == pid, Job.is_duplicate.is_(False),
+                   JobScore.status.in_(("scored", "scoring_failed")))
+            .order_by(Job.id)).all()
+        for job, score in rows:
+            if job.id in applied:
+                continue
+            reason = filter_reason(job.title, job.company, job.description)
+            if reason:
+                found.append((score.id, job.title, job.company, reason, job.job_url))
+
+    if not found:
+        tag("CHECK", f"Profile '{active_profile_name()}': no saved job needs filtering.")
+        return {"filtered": 0}
+
+    tag("CHECK", f"Profile '{active_profile_name()}': {len(found)} saved job(s) would now be filtered (no model needed).")
+    _show_filtered(found, show_all)
+    if not assume_yes and input("Mark them filtered? [y/N] ").strip().lower() not in ("y", "yes"):
+        tag("CHECK", "Cancelled.")
+        return {"filtered": 0}
+
+    with session_scope(db_path) as s:
+        for score_id, _, _, reason, _ in found:
+            score = s.get(JobScore, score_id)
+            score.status, score.match_score, score.model_score, score.keyword_score = "filtered", 0.0, 0.0, None
+            score.matched_skills, score.gaps = "[]", json.dumps([reason])
+            score.compat_pct = score.compat_detail_pct = None
+            score.compat_missing, score.compat_capped = "[]", 0
+    tag("CHECK", f"Filtered {len(found)} job(s).")
+    return {"filtered": len(found)}
+
 
 # ------------------------------------------------------------------------------------ --availability
 
@@ -153,6 +223,7 @@ def check_availability(assume_yes=False, show_all=False, db_path=DB_PATH) -> dic
 
 # flag name -> (function, help text). Each function takes (assume_yes, show_all, db_path).
 CHECKS = {
+    "filters": (check_filters, "mark saved jobs that the current title, company and years rules would skip as filtered"),
     "blockers": (check_blockers, "block saved jobs that need a clearance or citizenship, and clear their descriptions"),
     "availability": (check_availability, "ask each saved job that has documents whether it is still open, and mark the closed ones"),
 }
