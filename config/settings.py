@@ -17,6 +17,13 @@ ACTIVE_PROFILE = DEFAULT_PROFILE
 CSV_LOG = True
 CSV_FORMAT = "xlsx" # "csv"
 
+# ------------------------------------------------------------ status sync (sheet <-> database)
+# The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
+# and the text you typed moves to the notes column.
+STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
+                "skipped", "closed", "parked", "other"]
+STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
+
 # --------------------------------------------------------------------- files and folders
 RESUME_FILE = PROJECT_DIR / "data" / "resume.json"                 # your resume data (stays outside config/)
 DB_PATH = os.environ.get("JOBS_DB") or str(PROJECT_DIR / "data" / "jobs_db.sqlite")             # the jobs database

@@ -145,6 +145,16 @@ class Decision:
         return CONFLICT in (self.status_action, self.notes_action)
 
     @property
+    def changed_by_after(self) -> str | None:
+        """Who made the status the sheet will hold: "sheet", "program", or whatever the database already says.
+        None while the status is still in conflict (the cell is left as it is)."""
+        if self.status is None:
+            return None
+        if self.status_action == TO_DB:
+            return "sheet"
+        return "program" if self.program_change else self.db_changed_by
+
+    @property
     def changes_anything(self) -> bool:
         return bool(self.program_change) or self.rewrite_sheet or \
             self.status_action in (TO_DB, TO_SHEET) or self.notes_action in (TO_DB, TO_SHEET)
@@ -198,15 +208,16 @@ def override(d: Decision, choice: str) -> Decision:
 
 
 def sheet_writes(decisions) -> dict[str, dict]:
-    """url -> the cells to write into the sheet ({"status": word, "notes": text}); only jobs whose cells must change.
+    """url -> the cells to write into the sheet ({"status", "changed_by", "notes"}); only jobs where something changes.
     A value still in conflict is left out, so the cell you typed stays as it is."""
     out = {}
     for d in decisions:
-        if not d.rewrite_sheet:
+        if not d.changes_anything:
             continue
         cells = {}
         if d.status is not None:
             cells["status"] = d.status
+            cells["changed_by"] = d.changed_by_after or ""
         if d.notes is not None:
             cells["notes"] = d.notes
         if cells:
