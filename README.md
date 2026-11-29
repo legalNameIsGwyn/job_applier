@@ -103,6 +103,7 @@ Both flows check the database **and** the applications list, so a job is never h
 python -m tools.rating            # hand-rate 20 jobs to tune the scores (do this early)
 python -m tools.rescore --yes     # score stored jobs again after changing a prompt, the model or the resume
 python -m tools.check --filters   # no model: filter saved jobs that your current title, company and years rules would skip
+
 python -m tools.check --blockers  # no model: block saved 
 a clearance or citizenship, and clear their descriptions
 python -m tools.check --availability  # are the saved jobs that have documents still open? marks the closed ones
@@ -161,7 +162,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 
 ## Documentation
 
-- **[How it works](docs/how-it-works.md)**: filters (title, company, job-type patterns, years, applicants, duplicates and hard blockers)
+- **[How it works](docs/how-it-works.md)**: filters and how to change them (title, company, years, applicants, duplicates and hard blockers),
   scoring and calibration, the compatibility percentage (including how licenses and certifications are flagged), and the
   tailored documents with their standard, bridge and boilerplate modes.
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and

@@ -4,6 +4,27 @@
 
 ## Filters (`core\filters.py`)
 
+### Changing the filters
+
+Edit `config/filter_rules.py`, or copy a setting into `profiles/<name>/profile.py` to change it for one profile only.
+A profile's list **replaces** the global one, so copy the whole list and then add to it.
+
+| To block... | Edit | Notes |
+|---|---|---|
+| A kind of job or seniority (call center, "manager") | `BLOCKED_TITLE_WORDS` | Regex, case-insensitive, whole words. For word endings use `\w*`, e.g. `r"telemarket\w*"` |
+| A whole company | `BLOCKED_COMPANIES` | Plain lower-case names, matched as whole words in the company name |
+| Engineer III / IV / V style levels | `LEVEL_SUFFIX_PATTERN` | One regex |
+| Jobs asking for too many years | `MAX_MIN_YEARS`, `MY_YEARS_EXPERIENCE` | Skipped only if every experience requirement is above the number |
+| Clearance or citizenship | `BLOCKER_PATTERNS`, `NO_BLOCKER_PATTERN` | Regex lists |
+| LinkedIn jobs with many applicants | `MAX_APPLICANTS` (`config/settings.py`) | `None` turns it off |
+
+After a change:
+
+1. `python -m tools.profile check NAME` catches bad regexes and misspelled setting names.
+2. Try a title: `python -c "from core.filters import filter_reason; print(filter_reason('Call Center Representative', 'Acme'))"` (`None` means the job would be kept).
+3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.check --filters` lists what the rules would now skip and asks before marking them; `apply_jobs.py` also skips them on every run.
+4. To loosen a rule, `python -m tools.rescore --include-filtered` re-checks jobs already marked `filtered` and scores the ones that now pass (uses the model).
+
 Cheap rules that skip jobs before they cost model time. Skipped jobs are saved with status `filtered` and the
 reason, so they're never re-fetched. All the rules come from the active profile.
 
