@@ -50,6 +50,7 @@ from db.repo import init_db, record_application, record_parked, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 from applying.form_filler import fill_form, open_application
 from applying.fill_report import save_fill_report
+from core.filters import filter_reason
 from core.job_status import check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
@@ -389,6 +390,22 @@ def print_report(report) -> None:
 # --------------------------------------------------------------------------------- CLI
 
 
+def drop_filtered(jobs: list[dict]) -> list[dict]:
+    """Leave out jobs the current filter rules would skip (title, company, years of experience).
+    Nothing is saved: they stay in the database as they are. `python -m tools.check --filters` marks them filtered for good."""
+    keep = []
+    for job in jobs:
+        reason = filter_reason(job["title"], job["company"], job.get("description"))
+        if reason:
+            decision("skip", f"skip: {job['title']} - {job['company']}: {reason.removeprefix('Filtered: ')}")
+        else:
+            keep.append(job)
+    if len(keep) < len(jobs):
+        note(f"{len(jobs) - len(keep)} job(s) skipped by your current filters. "
+             "Run  python -m tools.check --filters  to mark them filtered for good.")
+    return keep
+
+
 def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS) -> None:
     init_db()
     if url:   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
@@ -397,6 +414,12 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     if not jobs:
         tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
         return
+    
+    if not url:   # --url names a job on purpose, so it is never skipped
+        jobs = drop_filtered(jobs)
+        if not jobs:
+            tag("APPLY", "No jobs left to apply to after your current filters.")
+            return
 
     if AUTO_FIND_LINKS:
         find_employer_links(jobs)

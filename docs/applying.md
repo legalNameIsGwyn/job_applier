@@ -172,6 +172,7 @@ Whatever it finds is saved once per job. A lookup that fails is tried up to `LIN
   documents again. An unclear result counts as open. Scripts, styles and comments in a page are ignored when looking
   for "no longer accepting applications" text.
 - **Already handled:** a job with an application row (applied, skipped, closed) or a `status` in the applications list is skipped.
+- **Filters:** jobs your current filter rules would skip (blocked titles and companies, years of experience) are left out of each run, even if they were scored before you added the rule. `python -m tools.check --filters` marks them filtered for good.
 
 ### Answering questions
 
