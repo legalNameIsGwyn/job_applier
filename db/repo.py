@@ -11,6 +11,7 @@ from db.session import (
     active_profile_name, create_tables, current_profile_id, get_engine, get_or_create_profile, session_scope,
 )
 from core.console import tag
+from core.runlog import log as run_log
 
 # match_score stored when scoring failed, so failures differ from a real 0 (auto-reject).
 FAILED_SCORE = -1.0
@@ -114,6 +115,7 @@ def set_apply_url(job_url: str, apply_url: str, db_path: str = DB_PATH) -> bool:
         if row is None:
             return False
         row.apply_url = apply_url
+        run_log("DB", "apply_url", job=job_url, apply_url=apply_url)
         return True
 
 
@@ -134,6 +136,7 @@ def record_application(job_url: str, status: str, apply_url: str | None = None,
             app.ats = ats or app.ats
             app.note = note or app.note
             app.updated_at = utcnow()
+        run_log("DB", "application", job=job_url, status=status, ats=ats, apply_url=apply_url, note=note)
         return True
 
 
@@ -161,4 +164,5 @@ def record_parked(job_url: str, reason: str, detail: str = "", apply_url: str | 
             app.park_detail = detail or None
             app.park_tries = (app.park_tries or 0) + 1
             app.updated_at = now
+        run_log("DB", "parked", job=job_url, reason=reason, detail=detail, ats=ats, apply_url=apply_url)
         return True

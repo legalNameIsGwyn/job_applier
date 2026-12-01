@@ -55,6 +55,7 @@ from core.filters import filter_reason
 from core.job_status import check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
+from core import runlog
 
 # Optional settings (defaults apply if config/apply_settings.py doesn't have them yet)
 GENERIC_AUTO_ADVANCE = getattr(_cfg, "GENERIC_AUTO_ADVANCE", True)
@@ -373,6 +374,14 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
 
 
 def print_report(report) -> None:
+
+    if report.uploaded:
+        runlog.log("FILL", "upload", files=", ".join(report.uploaded))
+    for label, value, source in report.filled:
+        runlog.log("FILL", label, source=source, value=value)
+    for label, why in report.attention:
+        runlog.log("ATTENTION", label, why=why)
+
     if report.uploaded:
         say("upload", ", ".join(report.uploaded), color="mint")
     for label, value, source in report.filled:
@@ -677,6 +686,7 @@ if __name__ == "__main__":
     add_profile_arguments(parser)
     args = parser.parse_args()
     apply_profile_arguments(args)
+    runlog.start("apply", profile=active_profile_name())
     show_banner("FULL-AUTO", args.min_score)
 
     if args.login:

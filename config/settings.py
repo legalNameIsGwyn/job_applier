@@ -196,5 +196,10 @@ CONSOLE_TAG_COLORS = {        # the [TAG] at the start of a line
     "SUMMARY": "white", "TRACK": "pink", "SYNC":"gold",
 }
 
+# ------------------------------------------------------------------------------ run log
+LOG_ENABLED = True                         # write every action to a log file (one file per day)
+LOG_DIR = PROJECT_DIR / "data" / "logs"    # e.g. data/logs/2026-11-30.log
+LOG_KEEP_DAYS = 30                         # older log files are deleted when a run starts
+
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

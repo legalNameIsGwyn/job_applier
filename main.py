@@ -29,6 +29,7 @@ from core.calibration import blend, keyword_score
 from core.compat import compute as compute_compat, describe as describe_compat, drop_reason
 from core.availability import ask_about, can_ask, mark_closed_elsewhere, recheck_stored
 from core.console import banner, decision, job_block, job_head, note, say, section, step, tag
+from core import runlog
 from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as reset_stop, soft_stop, stop_requested
 
 from config.settings import AVAILABILITY_ASK, AVAILABILITY_RECHECK, CHECK_AVAILABILITY
@@ -502,7 +503,9 @@ async def main(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Scrape, filter, score and save jobs, then make documents.")
     add_profile_arguments(parser)
-    apply_profile_arguments(parser.parse_args())
+    args = parser.parse_args()
+    apply_profile_arguments(args)
+    runlog.start("scrape", profile=active_profile_name())
     # Search terms, location and the other settings still come from config/settings.py (profiles: phase 2).
     asyncio.run(main(
         site_names=SITES,

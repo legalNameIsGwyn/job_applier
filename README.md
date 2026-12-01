@@ -139,6 +139,18 @@ python -m tools.csv_sync --resolve     # you and the program disagree: compare b
 
 Details: [Applications list](docs/applying.md#status-sync-sheet-and-database).
 
+
+## Run log
+
+Every run writes each action to `data\logs\YYYY-MM-DD.log` (one file per day), one line per action:
+
+    [2026-11-30 15:38:02]: PARKED/sign-in needed | job="https://..." | company="Acme"
+
+`HEADER/action`, then `key=value` pairs after each ` | ` (text in double quotes, so a program can read it).
+A crash is logged as `ERROR/crash`. Settings: `LOG_ENABLED`, `LOG_DIR`, `LOG_KEEP_DAYS` (older files are deleted at the start of a run).
+Filled form answers are logged too, so keep `data\` private.
+
+
 ## Profiles
 
 One profile per kind of job search (software, IT support, accounting...). Each has its own search terms, prompts,

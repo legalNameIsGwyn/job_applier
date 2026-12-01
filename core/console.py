@@ -13,6 +13,7 @@ import sys
 import textwrap
 
 import config.settings as _settings
+from core.runlog import log as _log
 
 if os.name == "nt":
     os.system("")   # switches ANSI colors on in older Windows consoles
@@ -143,6 +144,7 @@ def banner(profile: str, mode: str, model: str, name: str, min_score, when: str,
 
 def step(n, title: str, desc: str = "", right: str = "") -> None:
     """ ━━ 2  PRE-FILTER ━━━━━━━━   (n=None leaves the number out; right is shown at the end of the rule)"""
+    _log("STEP", title, number=n, detail=desc or None, right=right or None)
     head = f" ━━ {n}  {title} " if n is not None else f" ━━ {title} "
     tail = f" {right}" if right else ""
     fill = max(3, WIDTH - len(head) - len(tail))
@@ -156,6 +158,7 @@ def step(n, title: str, desc: str = "", right: str = "") -> None:
 
 def job_head(title: str, company: str, url: str = "") -> None:
     """   Title · Company   (wrapped)  then the URL on its own line."""
+    _log("JOB", title, company=company or None, url=url or None)
     text = f"{title} · {company}" if company else title
     lines = textwrap.wrap(text, WIDTH - len(INDENT)) or [""]
     split = len(title)
@@ -177,6 +180,7 @@ def job_head(title: str, company: str, url: str = "") -> None:
 
 def decision(kind: str, text: str) -> None:
     """   ✔ scored: ...   The word before the first ':' is bold in the decision's color."""
+    _log("RESULT", kind, text=text)
     mark, color = _DECISIONS.get(kind, ("•", "white"))
     word, sep, rest = text.partition(":")
     lead = INDENT + paint(mark, color, True) + " "
@@ -191,11 +195,13 @@ def decision(kind: str, text: str) -> None:
 
 def say(label: str, text: str, color: str | None = None) -> None:
     """   found    84 unique jobs ...   (label gray, padded to LABEL)"""
+    _log("SAY", label, text=text)
     first = INDENT + paint(label.ljust(LABEL), role("label")) + " "
     print(wrap(text, first, INDENT + " " * (LABEL + 1), color=color))
 
 
 def note(text: str) -> None:
+    _log("NOTE", text)
     print(wrap(text, color="gray"))
 
 
@@ -204,6 +210,7 @@ def tag(name: str, text: str = "", kind: str | None = None) -> None:
 
     kind "bad" or "warn" adds a red ✗ or a yellow ⚠ after the tag and colors the text to match.
     """
+    _log(name, text, kind=kind)
     color = TAG_COLORS.get(name.upper(), "white")
     label = paint("[", "gray") + paint(name.upper(), color, True) + paint("]", "gray")
     first, rest = INDENT + label + " ", INDENT + " " * (len(name) + 3)
