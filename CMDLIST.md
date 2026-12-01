@@ -29,6 +29,7 @@ Every command takes `--profile NAME`.
 | `python apply_jobs.py --top 3` | Fill the 3 best applications in the browser (never submits) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
+| `python apply_jobs.py --full-auto` | Unattended: never asks, parks what needs you |
 
 While `main.py` runs, each job gets `[FILTER] Checking job: …` and then `Removed: …` (with the reason) or `Accepted: …`.
 A job removed for a clearance or citizenship requirement (in its title, or in its description) is saved with status `blocked`, the reason and no description.

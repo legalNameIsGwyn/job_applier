@@ -14,6 +14,7 @@ config/apply_settings.py decides. The tool never tries to solve or get around a 
 """
 
 import config.apply_settings as _cfg
+from core.runlog import log as _log
 
 # Why a job was blocked. The value is what is stored and shown, so keep these short and stable.
 NO_APPLY_BUTTON = "no Apply button found"
@@ -35,6 +36,7 @@ class Blocked(Exception):
     def __init__(self, reason: str, detail: str = ""):
         self.reason = reason
         self.detail = detail
+        _log("BLOCKED", reason, detail=detail or None)
         super().__init__(f"{reason}: {detail}" if detail else reason)
 
     def __str__(self) -> str:

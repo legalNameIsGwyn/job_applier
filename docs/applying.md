@@ -131,6 +131,19 @@ Enter (not yet). Because the copies are deleted afterwards, an account you creat
 
 The terminal output is colored like `main.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\settings.py`.
 
+### Unattended mode (`--full-auto`)
+
+`python apply_jobs.py --full-auto` never asks you anything: a job that needs you is parked (see
+`python apply_jobs.py --parked`) and the run moves on. It can't be combined with `--login`, `--parked`
+or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/end`:
+
+| Code | Meaning |
+|---|---|
+| 0 | finished, or nothing to do |
+| 1 | error (crash, or refused to start) |
+| 2 | another run holds the lock (added later) |
+| 3 | stopped by you (Ctrl-C or the control file) |
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

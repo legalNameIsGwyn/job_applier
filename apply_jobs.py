@@ -56,6 +56,8 @@ from core.job_status import check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
 from core import runlog
+from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
+from core.stop import request_stop, stop_requested
 
 # Optional settings (defaults apply if config/apply_settings.py doesn't have them yet)
 GENERIC_AUTO_ADVANCE = getattr(_cfg, "GENERIC_AUTO_ADVANCE", True)
@@ -295,7 +297,7 @@ def show_parked_summary(parked: list[dict]) -> None:
 def offer_parked(parked: list[dict]) -> None:
     """After a normal run: do the jobs parked in this run now? PARKED_AFTER_RUN = "ask" (y/n), "auto" (no question) or "never"."""
     mode = str(PARKED_AFTER_RUN).strip().lower()
-    if not parked or mode == "never":
+    if not parked or mode == "never" or full_auto():   # unattended: nobody to ask, so the jobs stay parked
         return
     if mode != "auto":   # "ask", and anything unrecognised
         print()
@@ -324,6 +326,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         pages_filled.append(report)
         print_report(report)             # looked up when called, so the parallel worker's replacement still applies
 
+    runlog.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
     try:
@@ -367,6 +370,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         raise
     finally:
         page.close()
+        runlog.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
         saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result)
         if saved:
             note(f"Fill report saved: {saved}")
@@ -418,7 +422,7 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
 
 def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS) -> None:
     init_db()
-    if url:   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
+    if url and not full_auto():   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
         set_parking(False)
     if not list_only:
         auto_sync()   # a status you typed in the sheet is saved before jobs are chosen
@@ -487,6 +491,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                     status = apply_to_job(context, job, link, ats)
                 except KeyboardInterrupt:
                     print()
+                    request_stop()
                     tag("APPLY", "Stopped.")
                     break
                 except Blocked as b:
@@ -634,6 +639,7 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
                     status = apply_to_job(context, job, link, ats)
                 except KeyboardInterrupt:
                     print()
+                    request_stop()
                     tag("APPLY", "Stopped. The rest stay on the parked list.")
                     break
                 except Exception as e:
@@ -660,6 +666,15 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
     tag("APPLY", f"{finished} parked job(s) finished. {waiting} still on the parked list.")
     auto_sync()
 
+def full_auto_conflict(args) -> str | None:
+    """Why --full-auto can't be combined with the other flags, or None."""
+    if args.login:
+        return "--full-auto can't be combined with --login (signing in needs you at the keyboard)."
+    if args.parked:
+        return "--full-auto can't be combined with --parked (that run asks you questions)."
+    if args.parallel > 1:
+        return "--full-auto can't be combined with --parallel above 1 (each window asks you questions)."
+    return None
 
 def show_banner(mode: str, min_score) -> None:
     """The same header main.py prints, so you can see which profile this run loaded."""
@@ -683,24 +698,38 @@ if __name__ == "__main__":
     parser.add_argument("--parked", action="store_true", help="work through the jobs set aside because they needed you (--list shows them, --url picks one)")
     parser.add_argument("--list", action="store_true", help="show what would be filled; open nothing")
     parser.add_argument("--parallel", type=int, default=PARALLEL_JOBS, help="applications open at once, each in its own window (1 = one at a time here)")
+    parser.add_argument("--full-auto", action="store_true", help="unattended: never ask you anything, park what needs you")
     add_profile_arguments(parser)
     args = parser.parse_args()
     apply_profile_arguments(args)
     runlog.start("apply", profile=active_profile_name())
-    show_banner("FULL-AUTO", args.min_score)
+    if args.full_auto:
+        problem = full_auto_conflict(args)
+        if problem:
+            runlog.log("RUN", "refused", reason=problem)
+            tag("APPLY", problem, "bad")
+            finish(EXIT_ERROR)
+        set_full_auto(True)
+    show_banner("FULL-AUTO (unattended)" if args.full_auto else "FULL-AUTO", args.min_score)
 
-    if args.login:
-        login(args.login)
-        raise SystemExit
-    if args.parked:
-        run_parked(args.top, args.url, args.list, min_score=args.min_score)
-        raise SystemExit
-    if args.recheck_links:
-        init_db()
-        tag("APPLY", f"Cleared {forget_missing_links()} 'no link found' result(s).")
-    if args.set_url:
-        init_db()
-        ok = set_apply_url(*args.set_url)
-        tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
-    else:
-        run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
+    try:
+        if args.login:
+            login(args.login)
+        elif args.parked:
+            run_parked(args.top, args.url, args.list, min_score=args.min_score)
+        else:
+            if args.recheck_links:
+                init_db()
+                tag("APPLY", f"Cleared {forget_missing_links()} 'no link found' result(s).")
+            if args.set_url:
+                init_db()
+                ok = set_apply_url(*args.set_url)
+                tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
+            else:
+                run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
+    except KeyboardInterrupt:
+        request_stop()
+    except Exception:
+        log_end(EXIT_ERROR)   # the crash itself is logged by core/runlog.py, then Python prints it and exits 1
+        raise
+    finish(EXIT_STOPPED if stop_requested() else EXIT_OK)
