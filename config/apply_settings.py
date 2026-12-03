@@ -46,6 +46,7 @@ BROWSER_PROFILE_DIR = PROJECT_DIR / "browser_profile"   # keeps your logins betw
 PARALLEL_JOBS = 1  # applications open at once, each in its own terminal + browser window (1 = one at a time)
 PARALLEL_PROFILE_DIR = PROJECT_DIR / "browser_profile_workers"   # temporary copies of your profile
 HEADLESS = False           # leave False: you need to see and review the form
+BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window starts minimized; attended runs open it normally
 SLOW_MO_MS = 0             # slow every browser action by this many ms (try 100 to watch it work)
 PAGE_TIMEOUT_MS = 30000    # how long to wait for a page to load
 

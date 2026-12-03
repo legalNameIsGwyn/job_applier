@@ -16,6 +16,8 @@ from urllib.parse import urlsplit, urlunsplit
 from applying.blocked import (Blocked, NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, STUCK, parking_enabled,
                               stop_or_ask)
 from applying.form_filler import fill_form
+from core import runlog
+from core.console import tag
 from core.job_status import closed_in_text
 
 NEXT_BUTTONS = ('[data-automation-id="pageFooterNextButton"], '
@@ -121,7 +123,9 @@ def _in_application_already(page) -> bool:
 def _start_application(page, resume_file, ask) -> None:
     """From the job posting, press Apply and choose to autofill from the resume (or apply manually)."""
     apply = _find_apply_button(page)
+    runlog.log("WORKDAY", "apply button", found=apply is not None, url=page.url)
     if apply is not None:
+        runlog.log("WORKDAY", "click", target="Apply button")
         apply.click(timeout=5000)
         page.wait_for_timeout(2500)
     elif not _in_application_already(page):
@@ -129,13 +133,13 @@ def _start_application(page, resume_file, ask) -> None:
         parts = urlsplit(page.url)
         path = parts.path.rstrip("/")
         if not path.endswith("/apply"):
-            print("  Couldn't find the Apply button; opening the posting's /apply address instead.")
+            tag("WORKDAY", "Couldn't find the Apply button; opening the posting's /apply address instead.")
             try:
                 page.goto(urlunsplit((parts.scheme, parts.netloc, path + "/apply", parts.query, "")),
                           timeout=45000, wait_until="domcontentloaded")
                 page.wait_for_timeout(3000)
             except Exception as e:
-                print(f"  (could not open it: {type(e).__name__})")
+                tag("WORKDAY", f"Could not open it: {type(e).__name__}", "warn")
         if not _in_application_already(page):
             stop_or_ask(NO_APPLY_BUTTON, "\n  Still no Apply button. Click Apply yourself in the browser window "
                         "(leave the page on the sign-in or autofill step), then press Enter here: ", ask,
@@ -144,27 +148,32 @@ def _start_application(page, resume_file, ask) -> None:
     autofill = page.locator('[data-automation-id="autofillWithResume"]').or_(
         page.get_by_text(re.compile(r"autofill with resume", re.I))).filter(visible=True)
     if _visible(autofill) and resume_file and resume_file.exists():
+        runlog.log("WORKDAY", "click", target="Autofill with Resume")
         autofill.first.click(timeout=5000)
         page.wait_for_timeout(1500)
         try:
+            runlog.log("WORKDAY", "upload", file=resume_file.name)
             page.locator("input[type=file]").first.set_input_files(str(resume_file), timeout=8000)
             page.wait_for_timeout(5000)  # Workday reads the resume
             cont = page.get_by_role("button", name=re.compile(r"^continue$", re.I)).or_(
                 page.locator('[data-automation-id="pageFooterNextButton"]')).filter(visible=True)
             if _visible(cont):
+                runlog.log("WORKDAY", "click", target="Continue after autofill")
                 cont.first.click(timeout=5000)
         except Exception as e:
-            print(f"  (could not use Autofill with Resume: {type(e).__name__}; continuing manually)")
+            tag("WORKDAY", f"Could not use Autofill with Resume: {type(e).__name__}; continuing manually", "warn")
         return
     manual = page.locator('[data-automation-id="applyManually"]').or_(
         page.get_by_text(re.compile(r"apply manually", re.I))).filter(visible=True)
     if _visible(manual):
+        runlog.log("WORKDAY", "click", target="Apply Manually")
         manual.first.click(timeout=5000)
 
 
-def run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
-                    auto_advance=True, max_steps=12) -> str:
+def _run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
+                     auto_advance=True, max_steps=12) -> str:
     """Walk the Workday wizard. Returns "review" (ready for you), "closed" or "stopped"."""
+    runlog.log("WORKDAY", "open page", url=link)
     page.goto(link, timeout=45000, wait_until="domcontentloaded")
     page.wait_for_timeout(3000)
     if closed_in_text(_body_text(page)) and not _visible(page.locator('[data-automation-id="adventureButton"]')):
@@ -187,9 +196,11 @@ def run_application(page, link, answerer, resume_file, letter_file, ask=input, s
         title = _step_title(page)
         repeats = repeats + 1 if title == last_title else 0
         last_title = title
+        runlog.log("WORKDAY", "page", title=title or "(untitled)", url=page.url, same_as_last=bool(repeats))
         show(f"\n  --- Workday page: {title or '(untitled)'} ---")
 
         report = fill_form(page, answerer, resume_file, letter_file)
+        runlog.log("WORKDAY", "page filled", title=title or "(untitled)", filled=len(report.filled), needs_you=len(report.attention))
         if show_report:
             show_report(report)
 
@@ -225,13 +236,29 @@ def run_application(page, link, answerer, resume_file, letter_file, ask=input, s
             button = _next_button(page)
             if button is None:
                 continue
+        runlog.log("WORKDAY", "click", target="Save and Continue", page=title or "(untitled)")
         button.click(timeout=5000)
         page.wait_for_timeout(2500)
         if _visible(page.locator('[data-automation-id="errorBanner"]')) or re.search(
                 r"errors? found", _body_text(page), re.I):
+            runlog.log("WORKDAY", "the site reports errors", page=title or "(untitled)")
             reply = stop_or_ask(PAGE_ERRORS, "  Workday reports errors on that page. Fix them in the browser, then "
                                 "press Enter (q = stop here): ", ask, detail=title)
             if reply.strip().lower().startswith("q"):
                 return "stopped"
     show("  Stopped after the maximum number of pages (WORKDAY_MAX_STEPS).")
     return "stopped"
+
+
+def run_application(page, link, *args, **kwargs):
+    """_run_application, with the start and the outcome in the run log."""
+    runlog.log("WORKDAY", "start", url=link)
+    try:
+        outcome = _run_application(page, link, *args, **kwargs)
+    except Blocked:
+        raise   # Blocked logs itself
+    except Exception as e:
+        runlog.log("WORKDAY", "error", url=link, error=type(e).__name__, message=" ".join(str(e).split())[:200])
+        raise
+    runlog.log("WORKDAY", "result", outcome=outcome, url=page.url)
+    return outcome

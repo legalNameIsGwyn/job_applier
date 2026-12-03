@@ -173,6 +173,15 @@ waits like it does for "nothing new" before trying again. `--cycles N` ends the 
 stage after it); `--cycles 0` never scrapes. `--full-auto` can't be combined with `--include-opened`. Pause, resume and stop
 work while it waits. Nothing is ever submitted yet.
 
+**Minimized browser.** In a `--full-auto` run the browser window starts minimized (`BROWSER_MINIMIZED = True` in
+`config/apply_settings.py`; Chromium only, attended runs always open normally). Chromium is also told not to slow down
+a minimized window. The run log's `BROWSER/open` line says `minimized=True` or `False`. If a filler misbehaves while
+minimized, set it to `False` and tell me which site.
+
+**The run log.** Every filler action is logged under its own header: `FORM` (the shared form filler), `GENERIC`,
+`WORKDAY`, `LINKEDIN` (link finding), `ATS` (company job-board lookups) and `BROWSER`. Each field is logged with its
+label, the answer and where the answer came from, so `data\logs\<date>.log` shows exactly what was filled.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

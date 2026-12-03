@@ -15,6 +15,8 @@ import re
 import time
 from difflib import SequenceMatcher
 
+from core import runlog
+
 try:
     import requests
 except ImportError:  # pragma: no cover
@@ -71,18 +73,25 @@ def fetch_board(ats: str, slug: str, get=None) -> list[dict] | None:
     """The company's open postings on that system, or None if it has no board there."""
     get = get or (requests.get if requests else None)
     if get is None:
+        runlog.log("ATS", "board not fetched", ats=ats, slug=slug, why="the requests package is missing")
         return None
     url = BOARD_APIS[ats].format(slug=slug)
     for attempt in range(2):
         try:
+            runlog.log("ATS", "fetch board", ats=ats, slug=slug, attempt=attempt + 1)
             resp = get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
             if resp.status_code == 429 and attempt == 0:   # rate limited: wait once and retry
+                runlog.log("ATS", "rate limited", ats=ats, slug=slug, wait_seconds=3)
                 time.sleep(3)
                 continue
             if resp.status_code != 200:
+                runlog.log("ATS", "no board", ats=ats, slug=slug, status=resp.status_code)
                 return None
-            return _normalize_postings(ats, resp.json())
-        except Exception:
+            postings = _normalize_postings(ats, resp.json())
+            runlog.log("ATS", "board fetched", ats=ats, slug=slug, postings=len(postings))
+            return postings
+        except Exception as e:
+            runlog.log("ATS", "board fetch failed", ats=ats, slug=slug, error=type(e).__name__)
             return None
     return None
 
@@ -126,13 +135,16 @@ class LinkFinder:
         return self.boards[key]
 
     def find(self, company: str, title: str, location: str = "") -> str | None:
+        runlog.log("ATS", "look up", company=company, title=title, location=location or None)
         for slug in slug_candidates(company):
             for ats in BOARD_APIS:
                 postings = self.board(ats, slug)
                 if postings:
                     url = match_posting(title, location, postings)
                     if url:
+                        runlog.log("ATS", "match", ats=ats, slug=slug, url=url)
                         return url
+        runlog.log("ATS", "no match", company=company, title=title)
         return None
 
 

@@ -153,11 +153,20 @@ def find_employer_links(jobs: list[dict]) -> int:
     return len(todo)
 
 
-def _open_profile(playwright, profile_dir=None):
-    runlog.log("BROWSER", "open", browser=BROWSER, profile=str(profile_dir or BROWSER_PROFILE_DIR))
+# Chromium keeps a minimized or covered window running at full speed with these (otherwise it may pause timers and
+# redraws, and the fillers wait for a page that never finishes).
+MINIMIZED_ARGS = ["--start-minimized", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                  "--disable-background-timer-throttling"]
 
+
+def _open_profile(playwright, profile_dir=None):
+    """Open the saved browser profile. In a --full-auto run the window starts minimized (BROWSER_MINIMIZED, chromium only)."""
+    minimized = bool(getattr(_cfg, "BROWSER_MINIMIZED", True)) and full_auto() and BROWSER == "chromium" and not HEADLESS
+    runlog.log("BROWSER", "open", browser=BROWSER, profile=str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS,
+               minimized=minimized)
     return getattr(playwright, BROWSER).launch_persistent_context(
-        str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS, slow_mo=SLOW_MO_MS, no_viewport=True)
+        str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS, slow_mo=SLOW_MO_MS, no_viewport=True,
+        args=MINIMIZED_ARGS if minimized else [])
 
 
 def resolve_via_linkedin(jobs: list[dict]) -> int:

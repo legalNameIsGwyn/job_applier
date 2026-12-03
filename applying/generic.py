@@ -19,6 +19,7 @@ import re
 from urllib.parse import urlsplit
 
 from applying.blocked import Blocked, NO_FORM, SIGN_IN, STUCK, parking_enabled, stop_or_ask
+from core import runlog
 from core.job_status import closed_in_text
 from applying.form_filler import FORM_FIELDS, SCAN_JS, fill_form
 
@@ -54,20 +55,25 @@ def find_form_frame(page):
 
 def open_application(page, url, timeout_ms=30000):
     """Go to the page; if it is a job description, press Apply (up to twice) to reach a form."""
+    runlog.log("GENERIC", "open page", url=url)
     page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
     for attempt in range(3):
         for _ in range(10):  # up to ~5 s for a script-built form to appear
             frame = find_form_frame(page)
             if frame or needs_sign_in(page):
+                runlog.log("GENERIC", "form found" if frame else "sign-in page found", url=page.url, attempt=attempt + 1)
                 return frame
             page.wait_for_timeout(500)
         button = page.locator('a:has-text("Apply"), button:has-text("Apply"), [role=button]:has-text("Apply")') \
             .filter(visible=True).first
         try:
+            runlog.log("GENERIC", "click", target="Apply button", url=page.url)
             button.click(timeout=3000)
-        except Exception:
+        except Exception as e:
+            runlog.log("GENERIC", "no Apply button to click", url=page.url, error=type(e).__name__)
             break
         page.wait_for_timeout(1500)
+    runlog.log("GENERIC", "no form found", url=page.url)
     return None
 
 
@@ -124,8 +130,8 @@ def _signature(page, frame) -> str:
     return page.url + "|" + "|".join(labels)
 
 
-def run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
-                    auto_advance=True, max_steps=10, timeout_ms=30000) -> str:
+def _run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
+                     auto_advance=True, max_steps=10, timeout_ms=30000) -> str:
     """Fill the application. Returns "review" (ready for you), "closed", "noform" or "stopped"."""
     frame = open_application(page, link, timeout_ms)
     body = _body_text(page)
@@ -163,12 +169,15 @@ def run_application(page, link, answerer, resume_file, letter_file, ask=input, s
         stuck = stuck + 1 if signature == last_signature else 0
         last_signature = signature
 
+        runlog.log("GENERIC", "page", step=step, url=page.url, same_as_last=bool(stuck))
         show(f"\n  --- Page {step} of the application ---")
         report = fill_form(frame, answerer, resume_file, letter_file)
+        runlog.log("GENERIC", "page filled", step=step, filled=len(report.filled), needs_you=len(report.attention))
         if show_report:
             show_report(report)
 
         next_button, final = forward_buttons(page)
+        runlog.log("GENERIC", "buttons", next=next_button is not None, final=final)
         if next_button is None:
             if final:
                 show("  Reached the last page (only Submit / Review is left). Check everything, then send it yourself.")
@@ -197,10 +206,26 @@ def run_application(page, link, answerer, resume_file, letter_file, ask=input, s
             if next_button is None:
                 return "review"
         try:
+            runlog.log("GENERIC", "click", target="Next button", text=_button_text(next_button), step=step)
             next_button.click(timeout=5000)
         except Exception as e:
+            runlog.log("GENERIC", "Next button not clicked", step=step, error=type(e).__name__)
             show(f"  Couldn't press Next ({type(e).__name__}). Go on yourself.")
             return "stopped"
         page.wait_for_timeout(2500)
     show("  Stopped after the maximum number of pages (GENERIC_MAX_STEPS).")
     return "stopped"
+
+
+def run_application(page, link, *args, **kwargs) -> str:
+    """_run_application, with the start and the outcome in the run log."""
+    runlog.log("GENERIC", "start", url=link)
+    try:
+        outcome = _run_application(page, link, *args, **kwargs)
+    except Blocked:
+        raise   # Blocked logs itself
+    except Exception as e:
+        runlog.log("GENERIC", "error", url=link, error=type(e).__name__, message=" ".join(str(e).split())[:200])
+        raise
+    runlog.log("GENERIC", "result", outcome=outcome, url=page.url)
+    return outcome

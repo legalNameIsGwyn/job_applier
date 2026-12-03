@@ -11,6 +11,7 @@ from pathlib import Path
 
 from applying.answering import Answerer, pick_option
 from applying.blocked import Blocked
+from core import runlog
 
 SCAN_JS = r"""
 () => {
@@ -129,20 +130,25 @@ def find_form_frame(page):
 
 def open_application(page, url: str, timeout_ms: int = 30000):
     """Go to the application page and return the frame holding the form (or None)."""
+    runlog.log("FORM", "open page", url=url)
     page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
     for attempt in range(2):
         for _ in range(12):  # up to ~6 s for a script-built form to appear
             frame = find_form_frame(page)
             if frame:
+                runlog.log("FORM", "form found", url=page.url, attempt=attempt + 1)
                 return frame
             page.wait_for_timeout(500)
         if attempt == 0:  # a job description page: click its Apply button and look again
             button = page.locator('a:has-text("Apply"), button:has-text("Apply")').filter(visible=True).first
             try:
+                runlog.log("FORM", "click", target="Apply button", url=page.url)
                 button.click(timeout=3000)
-            except Exception:
+            except Exception as e:
+                runlog.log("FORM", "no Apply button to click", url=page.url, error=type(e).__name__)
                 break
             page.wait_for_load_state("domcontentloaded")
+    runlog.log("FORM", "no form found", url=page.url)
     return None
 
 
@@ -151,8 +157,11 @@ def _letter_text(path: Path | None) -> str:
         return ""
     try:
         from docx import Document
-        return "\n\n".join(p.text for p in Document(str(path)).paragraphs if p.text.strip())
-    except Exception:
+        text = "\n\n".join(p.text for p in Document(str(path)).paragraphs if p.text.strip())
+        runlog.log("FORM", "cover letter read", file=path.name, characters=len(text))
+        return text
+    except Exception as e:
+        runlog.log("FORM", "cover letter not read", file=path.name, error=type(e).__name__)
         return ""
 
 
@@ -162,6 +171,12 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
     resume_done = False
     letter_text = _letter_text(letter_file)
     fields = frame.evaluate(SCAN_JS)
+    runlog.log("FORM", "scan", fields=len(fields), resume=resume_file.name if resume_file else None,
+               cover_letter=letter_file.name if letter_file else None)
+
+    def need(label_: str, why: str) -> None:
+        report.attention.append((label_, why))
+        runlog.log("FORM", "needs you", field=label_, why=why)
 
     def loc(field_id: str):
         return frame.locator(f'[data-aj="{field_id}"]')
@@ -176,22 +191,25 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 if path and path.exists() and (is_letter or not resume_done or re.search(r"resume|cv", lowered)):
                     loc(f["id"]).set_input_files(str(path))
                     report.uploaded.append(path.name)
+                    runlog.log("FORM", "upload", field=label, file=path.name)
                     resume_done = resume_done or not is_letter
                 elif f["required"]:
-                    report.attention.append((label.strip(), "needs a file upload"))
+                    need(label.strip(), "needs a file upload")
                 continue
 
             if kind == "checkbox":
                 if f["required"]:
-                    report.attention.append((label, "required checkbox, left for you"))
+                    need(label, "required checkbox, left for you")
                 continue
 
             if f["value"]:  # already filled in (pre-filled by the site, or by an earlier run)
+                runlog.log("FORM", "skip", field=label, why="already filled in")
                 continue
 
             if kind == "textarea" and re.search(r"cover letter", label, re.IGNORECASE) and letter_text:
                 loc(f["id"]).fill(letter_text)
                 report.filled.append((label, "(your cover letter)", "file"))
+                runlog.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
                 continue
 
             options = f["options"]
@@ -205,11 +223,15 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             if value is None:
                 if f["required"] or source == "never":
                     why = "left for you (legal statement)" if source == "never" else "required, no answer"
-                    report.attention.append((label, why))
+                    need(label, why)
+                else:
+                    runlog.log("FORM", "skip", field=label, why="optional, no answer")
                 continue
             if value == "":
                 if f["required"]:  # a rule says "leave blank", but the site wants something here
-                    report.attention.append((label, "required, but resume.json has no value for it"))
+                    need(label, "required, but resume.json has no value for it")
+                else:
+                    runlog.log("FORM", "skip", field=label, why="a rule says leave it blank")
                 continue
 
             if kind in ("text", "textarea"):
@@ -228,13 +250,14 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
 
             shown = value if len(value) <= 60 else value[:57] + "..."
             report.filled.append((label, shown, source))
+            runlog.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
             if source == "draft":
-                report.attention.append((label, "drafted by the model: read it before sending"))
+                need(label, "drafted by the model: read it before sending")
         except Blocked:
             raise   # the job needs you: let the run park it instead of listing this as a field problem
         except Exception as e:  # one bad field must not stop the rest
             detail = " ".join(str(e).split())[:90]
-            report.attention.append((label, f"could not fill it ({type(e).__name__}: {detail})"))
+            need(label, f"could not fill it ({type(e).__name__}: {detail})")
     return report
 
 
@@ -243,31 +266,38 @@ def _open_combobox_options(frame, box) -> list[str]:
     try:
         box.click(timeout=2000)
         frame.wait_for_timeout(300)
-        return [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts() if t.strip()]
-    except Exception:
+        options = [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts() if t.strip()]
+        runlog.log("FORM", "dropdown opened", options=len(options))
+        return options
+    except Exception as e:
+        runlog.log("FORM", "dropdown not opened", error=type(e).__name__)
         return []
 
 
 def _close_dropdown(frame) -> None:
     try:
         (frame.page if hasattr(frame, "page") else frame).keyboard.press("Escape")
-    except Exception:
-        pass
+        runlog.log("FORM", "dropdown closed")
+    except Exception as e:
+        runlog.log("FORM", "dropdown not closed", error=type(e).__name__)
 
 
 def _choose_combobox(frame, box, value: str) -> None:
     """Pick `value` from a dropdown widget, typing to filter if the list loads on typing."""
     if not frame.locator(OPTIONS).filter(visible=True).count():  # not already open from reading its options
+        runlog.log("FORM", "click", target="dropdown")
         box.click(timeout=2000)
     texts = [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts()]
     if not texts:
         try:
+            runlog.log("FORM", "type into dropdown", value=value)
             box.fill(value)  # a type-to-search box (not available on button dropdowns)
-        except Exception:
-            pass
+        except Exception as e:
+            runlog.log("FORM", "dropdown can't be typed into", error=type(e).__name__)
         frame.wait_for_timeout(500)
         texts = [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts()]
     chosen = pick_option(value, texts) or (texts[0] if texts else None)
     if not chosen:
         raise ValueError("no options appeared")
+    runlog.log("FORM", "choose option", option=chosen)
     frame.locator(OPTIONS).filter(has_text=chosen).filter(visible=True).first.click(timeout=2000)
