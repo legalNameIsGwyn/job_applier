@@ -153,6 +153,10 @@ parks at once. Other blockers (sign-in, no Apply button, a bot check) always par
 Nothing is ever submitted yet. A page that says the posting is closed, a filler that stopped early, or fields that need
 you (required checkboxes, legal attestations) park the job instead. `--include-opened` offers `filled` jobs again.
 
+**One run at a time.** A `--full-auto` run takes a lock (a small file in `data\locks\`) and refuses to start while any other
+run is going; while it runs, `apply_jobs.py` and `main.py` refuse to start (exit code 2). `--list` and `--set-url` never
+need the lock. A lock left behind by a crash or reboot is detected and removed by the next run.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

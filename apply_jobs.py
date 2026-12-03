@@ -55,7 +55,7 @@ from core.filters import filter_reason
 from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
-from core import runlog
+from core import lock, runlog
 from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
 from core.stop import request_stop, stop_requested
 
@@ -743,6 +743,8 @@ if __name__ == "__main__":
             finish(EXIT_ERROR)
         set_full_auto(True)
     show_banner("FULL-AUTO (unattended)" if args.full_auto else "FULL-AUTO", args.min_score)
+    if not (args.list or args.set_url):   # these two only read or write one value: no browser, so no lock
+        lock.acquire_or_exit(lock.FULL_AUTO if args.full_auto else lock.ATTENDED)
 
     try:
         if args.login:
