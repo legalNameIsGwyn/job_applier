@@ -121,6 +121,15 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `--recheck-links` | Search again for jobs marked "no link found" |
 | `--login` / `--login indeed` | Log in to LinkedIn (or Indeed) by hand, once |
 
+## Pause, resume, stop: `tools.control`
+| Command | Meaning |
+|---|---|
+| `python -m tools.control pause` | The run waits before its next job |
+| `python -m tools.control resume` | It carries on |
+| `python -m tools.control stop` | It finishes the current job, then ends (exit code 3) |
+| `python -m tools.control status` | Control word, what is running, last log lines |
+| `python -m tools.control unlock` | Remove lock files left by a run that is gone (asks first) |
+
 ## Tracking: `tools.track`
 `<job>` can be the job's number, its URL, or part of the company or title. Dates: `2026-11-09`, `11/09`, `today`, `tomorrow`, `+7`.
 

@@ -157,6 +157,12 @@ you (required checkboxes, legal attestations) park the job instead. `--include-o
 run is going; while it runs, `apply_jobs.py` and `main.py` refuse to start (exit code 2). `--list` and `--set-url` never
 need the lock. A lock left behind by a crash or reboot is detected and removed by the next run.
 
+**Pause, resume, stop.** From another terminal: `python -m tools.control pause | resume | stop | status`. A pause waits
+before the next job (the browser stays open); a stop finishes the job it is on, then ends the run (exit code 3).
+`status` shows the control word, what is running and the last log lines; `unlock` removes a lock file left by a run
+that is really gone. The same thing is a one-word file, `data\control.txt` (`run`, `pause` or `stop`), if you prefer to
+edit it by hand. Ctrl-C still works.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

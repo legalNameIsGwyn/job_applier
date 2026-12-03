@@ -55,7 +55,7 @@ from core.filters import filter_reason
 from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
-from core import lock, runlog
+from core import control, lock, runlog
 from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
 from core.stop import request_stop, stop_requested
 
@@ -516,6 +516,10 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         context = _open_profile(p)
         try:
             for number, (job, link, ats) in enumerate(batch, 1):
+                if not control.checkpoint(f"before job {number}/{len(batch)}"):
+                    tag("APPLY", "Stopped.")
+                    break
+
                 step(None, "APPLYING", right=f"score {fmt_score(job['match_score'])}")
                 print()
                 job_head(job["title"], job["company"], link)
@@ -663,6 +667,9 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
         context = _open_profile(p)
         try:
             for number, (job, link, ats) in enumerate(ready, 1):
+                if not control.checkpoint(f"before parked job {number}/{len(ready)}"):
+                    tag("APPLY", "Stopped. The rest stay on the parked list.")
+                    break
                 step(None, "APPLYING", right=f"parked {number}/{len(ready)}  score {fmt_score(job['match_score'])}")
                 print()
                 job_head(job["title"], job["company"], link)
@@ -745,6 +752,8 @@ if __name__ == "__main__":
     show_banner("FULL-AUTO (unattended)" if args.full_auto else "FULL-AUTO", args.min_score)
     if not (args.list or args.set_url):   # these two only read or write one value: no browser, so no lock
         lock.acquire_or_exit(lock.FULL_AUTO if args.full_auto else lock.ATTENDED)
+        control.reset()
+        control.start_watcher()
 
     try:
         if args.login:

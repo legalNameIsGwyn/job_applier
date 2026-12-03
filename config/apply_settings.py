@@ -65,6 +65,7 @@ PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" =
 
 # --------------------------------------------------- unattended mode (apply_jobs.py --full-auto)
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
+CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)
 LOCK_DIR = PROJECT_DIR / "data" / "locks"             # one small file per running program, so runs don't overlap
 
 from config.profile_loader import apply_overrides  # noqa: E402
