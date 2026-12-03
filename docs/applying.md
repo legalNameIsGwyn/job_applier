@@ -163,6 +163,16 @@ before the next job (the browser stays open); a stop finishes the job it is on, 
 that is really gone. The same thing is a one-word file, `data\control.txt` (`run`, `pause` or `stop`), if you prefer to
 edit it by hand. Ctrl-C still works.
 
+**The loop.** `--full-auto` keeps going: it applies to every ready job (pass after pass, until one handles nothing),
+then runs a scrape (the same as `python main.py`), then applies again. A scrape that finds nothing new makes the next one
+wait `LOOP_BACKOFF_START_MINUTES` (60), then double each time up to `LOOP_BACKOFF_MAX_MINUTES` (360); new jobs set it back.
+A scrape never starts sooner than `SCRAPE_MIN_GAP_MINUTES` (30) after the previous one. The wait is saved per profile in
+`data\loop_state.json` (shown by `tools.control status`), so a restart does not scrape again at once. A job whose filling
+crashes is parked as `error while filling`; 3 crashes in a row (browser or internet trouble) end that pass, and the loop
+waits like it does for "nothing new" before trying again. `--cycles N` ends the run after the Nth scrape (and the apply
+stage after it); `--cycles 0` never scrapes. `--full-auto` can't be combined with `--include-opened`. Pause, resume and stop
+work while it waits. Nothing is ever submitted yet.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

@@ -9,6 +9,7 @@ import threading
 from contextlib import contextmanager
 
 _STOP = threading.Event()
+_REQUESTS = 0   # how many times a stop was asked for; reset() does not clear it (the unattended loop reads it)
 
 
 class Abandon(Exception):
@@ -17,7 +18,14 @@ class Abandon(Exception):
 
 def request_stop() -> None:
     """Ask the running loop to stop at the next safe point."""
+    global _REQUESTS
+    _REQUESTS += 1
     _STOP.set()
+
+
+def stop_requests() -> int:
+    """How many stop requests there have been since the program started, even ones reset() cleared."""
+    return _REQUESTS
 
 
 def stop_requested() -> bool:

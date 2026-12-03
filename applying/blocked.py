@@ -28,6 +28,7 @@ STUCK = "the page did not change"
 PAGE_CLOSED = "page says the posting is closed"
 FIELDS_NEED_YOU = "fields need you"
 FILLER_STOPPED = "the form filler stopped early"
+FILL_ERROR = "error while filling"
 
 _parking: bool | None = None   # None = use PARK_BLOCKED from config/apply_settings.py
 

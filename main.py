@@ -30,6 +30,7 @@ from core.compat import compute as compute_compat, describe as describe_compat, 
 from core.availability import ask_about, can_ask, mark_closed_elsewhere, recheck_stored
 from core.console import banner, decision, job_block, job_head, note, say, section, step, tag
 from core import lock, runlog
+from applying.auto_mode import full_auto
 from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as reset_stop, soft_stop, stop_requested
 
 from config.settings import AVAILABILITY_ASK, AVAILABILITY_RECHECK, CHECK_AVAILABILITY
@@ -177,7 +178,7 @@ def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PE
     stopped_at = None
     # Bridge lines are reviewed only in bridge mode (create_application decides), only when REVIEW_BRIDGES is on,
     # and only when someone is at the keyboard.
-    review = bool(getattr(_settings, "REVIEW_BRIDGES", False)) and can_ask()
+    review = bool(getattr(_settings, "REVIEW_BRIDGES", False)) and can_ask() and not full_auto()
     restore_ctrl_c = enable_soft_stop()   # Ctrl-C now means: finish this job's documents, then stop
     for n, job in enumerate(jobs, start=1):
         if stop_requested():
@@ -234,7 +235,7 @@ def recheck_saved(scraped: set[str]) -> list:
 def ask_unanswered(rows: list) -> None:
     """After the summary, only when AVAILABILITY_ASK is on: open the link of each saved job no site would answer for,
     one at a time, and ask whether it is still open. Never breaks a run."""
-    if not (rows and AVAILABILITY_ASK and can_ask()):
+    if not (rows and AVAILABILITY_ASK and can_ask()) or full_auto():   # unattended: nobody to ask
         return
     step(None, "CHECK YOURSELF", f"{len(rows)} saved job(s) could not be checked automatically. Each link opens in your browser; tell me if it is still open.")
     try:
@@ -294,7 +295,7 @@ async def main(
         asyncio.run(main(["linkedin"], ["junior software engineer", "python developer"], "Norfolk, VA"))
     """
     init_db()
-    banner(active_profile_name(), "SEMI-AUTO", MODEL, load_resume().get("name", "unknown"),
+    banner(active_profile_name(), "FULL-AUTO (scrape)" if full_auto() else "SEMI-AUTO", MODEL, load_resume().get("name", "unknown"),
            doc_min_score, datetime.now().strftime("%a %Y-%m-%d %H:%M"))
     auto_sync()   # a status you typed in the sheet is saved before anything is scraped, scored or skipped
 

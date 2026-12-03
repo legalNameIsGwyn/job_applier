@@ -33,7 +33,7 @@ from pathlib import Path
 
 import db.tracking as tracking
 from applying.answering import Answerer
-from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
+from applying.blocked import Blocked, FIELDS_NEED_YOU, FILL_ERROR, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
 from applying.notify import notify
 from documents.application_maker import create_application, job_folder, name_fields, render_name
 from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, application_url, detect_ats,
@@ -58,6 +58,7 @@ from core.console import INDENT, banner, decision, fmt_score, job_head, note, pa
 from core import control, lock, runlog
 from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
 from core.stop import request_stop, stop_requested
+from applying.loop import PassResult, run_loop
 
 def check_open(url: str) -> str:
     """core.job_status.check_open, with the answer written to the run log."""
@@ -243,9 +244,11 @@ def show_line(text: str) -> None:
     if text.startswith("\n"):
         print()
     if not body:
-        runlog.log("FILL", "progress", text=body)
         return
+
+    runlog.log("FILL", "progress", text=body)
     heading = re.match(r"-+\s*(.*?)\s*-+$", body)
+    
     if heading:
         print(section(heading.group(1)))
     elif body.lower().startswith("reached"):
@@ -452,7 +455,9 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
     return keep
 
 
-def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS) -> None:
+def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS) -> PassResult:
+    """One apply pass. Returns a PassResult for the --full-auto loop: how many jobs got a status, whether too many
+    failed in a row, and whether a stop ended the pass. Attended runs ignore it."""
     init_db()
     if url and not full_auto():   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
         set_parking(False)
@@ -461,13 +466,13 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     jobs = get_candidates(min_score, days, include_opened, url)
     if not jobs:
         tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
-        return
+        return PassResult()
     
     if not url:   # --url names a job on purpose, so it is never skipped
         jobs = drop_filtered(jobs)
         if not jobs:
             tag("APPLY", "No jobs left to apply to after your current filters.")
-            return
+            return PassResult()
 
     if AUTO_FIND_LINKS:
         find_employer_links(jobs)
@@ -475,6 +480,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         resolve_via_linkedin(jobs)
 
     ready = []
+    handled = 0   # jobs that got a status this pass
     for job in jobs:
         link, ats, reason = target_for(job)
         print()
@@ -485,6 +491,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         elif status == "closed":
             decision("bad", "closed: the posting is no longer open")
             record_application(job["job_url"], "closed", apply_url=link, ats=ats)
+            handled += 1
         else:
             decision("ok", f"ready: {ats}{' (generic filler, best effort)' if ats in GENERIC_SITES else ''}")
             if status == "maybe_closed":
@@ -494,22 +501,26 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
 
     if list_only or not ready or limit <= 0:
-        return
+        return PassResult(handled=handled)
 
     if parallel > 1 and len(ready[:limit]) > 1:
         from applying.worker import launch_all
         set_parking(False)   # the separate windows ask you instead of parking
         launch_all(ready[:limit], parallel, prepare=document_files)
         auto_sync()   # what the windows applied to goes into the sheet
-        return
+        return PassResult(handled=handled)
 
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         tag("APPLY", "Playwright isn't installed. Run:  pip install playwright   then   playwright install chromium")
-        return
+        if full_auto():
+            raise RuntimeError("Playwright isn't installed")   # the loop must not carry on without a browser
+        return PassResult(handled=handled)
 
     done = 0
+    failures = 0       # jobs in a row whose filling crashed (--full-auto only)
+    trouble = False
     batch = ready[:limit]
     parked = []   # jobs set aside this run
     with sync_playwright() as p:
@@ -532,11 +543,24 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                     break
                 except Blocked as b:
                     park_job(job, link, ats, b, number, len(batch), parked)
+                    handled += 1
+                    failures = 0
                     continue
                 except Exception as e:
                     decision("bad", f"failed: {e}")
+                    runlog.log("ERROR", "apply failed", job=job["job_url"], ats=ats, message=str(e))
+                    if full_auto():   # record it, or the loop would pick this job again and again
+                        park_job(job, link, ats, Blocked(FILL_ERROR, " ".join(str(e).split())[:120]), number, len(batch), parked)
+                        handled += 1
+                        failures += 1
+                        if failures >= MAX_CONSECUTIVE_FAILURES:
+                            trouble = True
+                            tag("APPLY", f"{failures} failures in a row: ending this pass.", "bad")
+                            break
                     continue
                 record_application(job["job_url"], status, apply_url=link, ats=ats)
+                handled += 1
+                failures = 0
                 if status == "applied":
                     try:
                         tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
@@ -552,6 +576,24 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     show_parked_summary(parked)
 
     offer_parked(parked)
+    return PassResult(handled=handled, trouble=trouble, stopped=stop_requested())
+
+
+def scrape_new_jobs() -> int:
+    """One scrape-and-score run, the same as python main.py. Returns how many jobs were handled for the first time."""
+    import asyncio
+    from main import main as scrape_and_score   # imported here: main.py is large and only the loop needs it
+    from config.settings import LOCATION, SEARCH_TERMS, SITES
+    from db.repo import get_scored_urls
+    before = len(get_scored_urls())
+    asyncio.run(scrape_and_score(site_names=SITES, search_term=SEARCH_TERMS, location=LOCATION))
+    return len(get_scored_urls()) - before
+
+
+def run_unattended_loop(args) -> None:
+    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble) are in applying/loop.py."""
+    run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
+             scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles)
 
 
 def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
@@ -713,6 +755,8 @@ def full_auto_conflict(args) -> str | None:
         return "--full-auto can't be combined with --parked (that run asks you questions)."
     if args.parallel > 1:
         return "--full-auto can't be combined with --parallel above 1 (each window asks you questions)."
+    if args.include_opened and not (args.list or args.url):
+        return "--full-auto can't be combined with --include-opened (the loop would offer the same jobs forever)."
     return None
 
 def show_banner(mode: str, min_score) -> None:
@@ -737,9 +781,12 @@ if __name__ == "__main__":
     parser.add_argument("--parked", action="store_true", help="work through the jobs set aside because they needed you (--list shows them, --url picks one)")
     parser.add_argument("--list", action="store_true", help="show what would be filled; open nothing")
     parser.add_argument("--parallel", type=int, default=PARALLEL_JOBS, help="applications open at once, each in its own window (1 = one at a time here)")
-    parser.add_argument("--full-auto", action="store_true", help="unattended: never ask you anything, park what needs you")
+    parser.add_argument("--full-auto", action="store_true", help="unattended: never ask you anything, park what needs you, and keep going: apply, scrape, repeat")
+    parser.add_argument("--cycles", type=int, default=None, help="--full-auto: stop after this many scrapes (0 = apply to what is there and never scrape)")
     add_profile_arguments(parser)
     args = parser.parse_args()
+    if args.cycles is not None and (not args.full_auto or args.cycles < 0):
+        parser.error("--cycles needs --full-auto and a number of 0 or more")
     apply_profile_arguments(args)
     runlog.start("apply", profile=active_profile_name())
     if args.full_auto:
@@ -769,7 +816,10 @@ if __name__ == "__main__":
                 ok = set_apply_url(*args.set_url)
                 tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
             else:
-                run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
+                if args.full_auto and not (args.list or args.url or args.top <= 0):
+                    run_unattended_loop(args)   # apply, scrape, repeat until you stop it
+                else:
+                    run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
     except KeyboardInterrupt:
         request_stop()
     except Exception:

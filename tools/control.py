@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 import config.settings as _settings
+from applying.loop import describe_states
 from core import control, lock, runlog
 from core.console import decision, note, say, tag
 
@@ -34,6 +35,8 @@ def show_status() -> None:
         say("running", "nothing is running")
     for holder in running:
         say("running", lock.describe(holder))
+    for line in describe_states():
+        say("loop", line)
     lines = last_log_lines()
     if lines:
         print()

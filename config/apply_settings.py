@@ -35,7 +35,6 @@ LINKEDIN_CLICK_APPLY = True      # opt-in; set False to turn it off
 LINKEDIN_CLICK_MAX = 15         # most LinkedIn postings to click through per run
 LINKEDIN_CLICK_ATTEMPTS = 3      # tries per posting before it is left for the next run
 LINKEDIN_CLICK_DELAY = (8, 20)   # random pause in seconds between postings
-LINKEDIN_CLICK_ATTEMPTS = 3      # tries per posting before it is left for the next run
 CHECK_STILL_OPEN = True
 WORKDAY_AUTO_ADVANCE = True
 WORKDAY_MAX_STEPS = 12
@@ -67,6 +66,10 @@ PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" =
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
 CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)
 LOCK_DIR = PROJECT_DIR / "data" / "locks"             # one small file per running program, so runs don't overlap
+LOOP_BACKOFF_START_MINUTES = 60   # --full-auto: a scrape that finds nothing new, wait this long before the next one
+LOOP_BACKOFF_MAX_MINUTES = 360    # ...doubling each time up to this; back to the start value when new jobs appear
+SCRAPE_MIN_GAP_MINUTES = 30       # a scrape never starts sooner than this after the previous one started
+LOOP_STATE_FILE = PROJECT_DIR / "data" / "loop_state.json"   # remembers the wait between restarts (one entry per profile)
 
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())
