@@ -53,7 +53,7 @@ to the form's wording (for example "Asian" or "I am not a protected veteran"); e
 | `jobs` | the scraped posting, stored once (`job_url` is unique), with `apply_url`, `salary`, `is_duplicate`, `last_checked` (when the posting was last confirmed open or closed) |
 | `job_scores` | one row per job and profile: status (`scored`, `scoring_failed`, `filtered`, `blocked`, `closed`, `duplicate`), final `match_score` (`-1` = failed, `0` = rejected), `model_score`, `keyword_score`, `compat_pct`, `compat_detail_pct`, `compat_missing`, `compat_capped`, `matched_skills`, `gaps` |
 | `ratings`, `calibrations` | your hand ratings and every fit of the score blend, per profile |
-| `applications` | one row per job you opened to apply: `applied`, `skipped`, `opened` or `closed` |
+| `applications` | one row per job you opened to apply: `applied`, `skipped`, `opened`, `filled`, or `closed` |
 | `tracking`, `tracking_events` | application stage, contact, dates and notes, and the history behind `tools.stats` |
 
 Older databases are upgraded automatically (new columns are added on start). `python -m db.migrate` copies a database

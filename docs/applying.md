@@ -144,6 +144,15 @@ or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/e
 | 2 | another run holds the lock (added later) |
 | 3 | stopped by you (Ctrl-C or the control file) |
 
+**Questions.** When a required question has no answer rule, `--full-auto` asks in the terminal and waits
+`QUESTION_WAIT_SECONDS` (300). Your answer is used and saved to `learned_answers.json`; no answer parks the job with the
+question saved, so you can answer it later with `python apply_jobs.py --parked`. With no terminal (a scheduled task) it
+parks at once. Other blockers (sign-in, no Apply button, a bot check) always park at once.
+
+**Filled, not submitted.** A form that is filled with nothing left for you is recorded as `filled` and its page is closed.
+Nothing is ever submitted yet. A page that says the posting is closed, a filler that stopped early, or fields that need
+you (required checkboxes, legal attestations) park the job instead. `--include-opened` offers `filled` jobs again.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

@@ -33,7 +33,7 @@ from pathlib import Path
 
 import db.tracking as tracking
 from applying.answering import Answerer
-from applying.blocked import Blocked, NO_FORM, parking_enabled, set_parking
+from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
 from applying.notify import notify
 from documents.application_maker import create_application, job_folder, name_fields, render_name
 from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, application_url, detect_ats,
@@ -52,12 +52,18 @@ from core.sheet_sync import auto_sync
 from applying.form_filler import fill_form, open_application
 from applying.fill_report import save_fill_report
 from core.filters import filter_reason
-from core.job_status import check_open, closed_in_text
+from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
 from core import runlog
 from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
 from core.stop import request_stop, stop_requested
+
+def check_open(url: str) -> str:
+    """core.job_status.check_open, with the answer written to the run log."""
+    status = _check_open(url)
+    runlog.log("CHECK", "still open", url=url, status=status)
+    return status
 
 # Optional settings (defaults apply if config/apply_settings.py doesn't have them yet)
 GENERIC_AUTO_ADVANCE = getattr(_cfg, "GENERIC_AUTO_ADVANCE", True)
@@ -147,6 +153,8 @@ def find_employer_links(jobs: list[dict]) -> int:
 
 
 def _open_profile(playwright, profile_dir=None):
+    runlog.log("BROWSER", "open", browser=BROWSER, profile=str(profile_dir or BROWSER_PROFILE_DIR))
+
     return getattr(playwright, BROWSER).launch_persistent_context(
         str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS, slow_mo=SLOW_MO_MS, no_viewport=True)
 
@@ -221,7 +229,7 @@ def forget_missing_links(db_path: str = DB_PATH) -> int:
 # Color of where a filled answer came from; the same words are written to fill_report.txt.
 SOURCE_COLORS = {"rule": "green", "learned": "sky", "draft": "orange", "asked": "gold",
                  "blank": "gray", "never": "red", "unknown": "red"}
-RESULT_KINDS = {"applied": "ok", "skipped": "skip", "closed": "bad", "opened": "warn"}
+RESULT_KINDS = {"applied": "ok", "filled": "ok", "skipped": "skip", "closed": "bad", "opened": "warn"}
 CLOSED_TEXT = "The page text says this posting is closed. Not recording it as closed; check it in the browser."
 
 
@@ -235,6 +243,7 @@ def show_line(text: str) -> None:
     if text.startswith("\n"):
         print()
     if not body:
+        runlog.log("FILL", "progress", text=body)
         return
     heading = re.match(r"-+\s*(.*?)\s*-+$", body)
     if heading:
@@ -259,6 +268,9 @@ def style_prompt(prompt: str) -> str:
 
 
 def ask_you(prompt: str = "") -> str:
+    if full_auto():   # nobody to ask: "q" means "stop here" to every question that can still get this far
+        runlog.log("ASK", "unattended: answered q", prompt=" ".join(prompt.split()))
+        return "q"
     return input(style_prompt(prompt))
 
 
@@ -312,6 +324,16 @@ def offer_parked(parked: list[dict]) -> None:
 
 # ----------------------------------------------------------------------------- one job
 
+def unattended_block(outcome: str, pages: list) -> Blocked | None:
+    """--full-auto: why this form can't be recorded as filled (it needs you), or None when it can."""
+    if outcome == "closed":
+        return Blocked(PAGE_CLOSED)
+    if outcome != "review":
+        return Blocked(FILLER_STOPPED, outcome)
+    needs = [label for report in pages for label, _why in report.attention]
+    if needs:
+        return Blocked(FIELDS_NEED_YOU, "; ".join(" ".join(n.split())[:40] for n in needs)[:120])
+    return None
 
 def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None) -> str:
     """Fill one application and wait for you. Returns applied | skipped | opened | closed.
@@ -327,8 +349,10 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         print_report(report)             # looked up when called, so the parallel worker's replacement still applies
 
     runlog.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
+
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
+    outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
     try:
         if ats == "workday":
             import applying.workday as workday
@@ -352,6 +376,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 body = ""
             closed = closed_in_text(body[:20000]) and frame is None
             if closed:
+                outcome = "closed"
                 warn(CLOSED_TEXT)
             if frame is None:
                 if parking_enabled() and not closed:
@@ -361,10 +386,17 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 if closed_in_text(body[:3000]):
                     warn("The page mentions the job being closed or unavailable. Check before filling in more.")
                 capture(fill_form(frame, answerer, resume_file, letter_file))
-        reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
-                    "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
-        reply = reply.strip().lower()
-        result = "applied" if reply.startswith("a") else "skipped" if reply.startswith("s") else "opened"
+        if full_auto():   # nobody is here to answer: park what needs you, record the rest as filled (it is never submitted)
+            problem = unattended_block(outcome, pages_filled)
+            if problem:
+                raise problem
+            result = "filled"
+            note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
+        else:
+            reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
+                        "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
+            reply = reply.strip().lower()
+            result = "applied" if reply.startswith("a") else "skipped" if reply.startswith("s") else "opened"
     except Blocked:
         result = "parked"
         raise

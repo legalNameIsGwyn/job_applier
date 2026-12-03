@@ -107,7 +107,7 @@ def _counts(counts: dict, keys) -> str:
     return paint(" · ", "gray").join(f"{name} {paint(counts.get(key, 0), 'white', True)}" for key, name in keys)
 
 
-APP_COLORS = {"applied": "green", "opened": "yellow", "closed": "gray", "skipped": "gray", "interview": "magenta",
+APP_COLORS = {"applied": "green", "opened": "yellow", "filled": "yellow", "closed": "gray", "skipped": "gray", "interview": "magenta",
               "offer": "lime", "rejected": "red"}
 
 

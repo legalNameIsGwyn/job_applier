@@ -63,5 +63,8 @@ PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, u
 NOTIFY_BEEP = True    # one short beep when a job is parked (Windows only)
 PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply_jobs.py --parked
 
+# --------------------------------------------------- unattended mode (apply_jobs.py --full-auto)
+QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
+
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

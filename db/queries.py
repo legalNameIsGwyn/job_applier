@@ -119,7 +119,7 @@ def get_candidates(min_score: float, days: float, include_opened: bool = False, 
             fresh = Application.status.is_(None)
             q = q.where(JobScore.status == "scored", JobScore.match_score >= min_score,
                         JobScore.scored_at >= _since(days), Job.is_duplicate.is_(False),
-                        or_(fresh, Application.status == "opened") if include_opened else fresh)
+                        or_(fresh, Application.status.in_(("opened", "filled"))) if include_opened else fresh)
             q = q.order_by(JobScore.match_score.desc())
         rows = [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
                      description=j.description, match_score=score or 0.0, apply_url=j.apply_url, site=j.site)
@@ -245,7 +245,7 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
 def unfinished_applications(limit: int = 10, db_path: str = DB_PATH) -> list[dict]:
     with session_scope(db_path) as s:
         q = (select(Job.title, Job.company, Job.job_url).join(Application, Application.job_id == Job.id)
-             .where(Application.status == "opened").order_by(Application.updated_at.desc()).limit(limit))
+             .where(Application.status.in_(("opened", "filled"))).order_by(Application.updated_at.desc()).limit(limit))
         return [dict(title=t, company=c, job_url=u) for t, c, u in s.execute(q).all()]
 
 

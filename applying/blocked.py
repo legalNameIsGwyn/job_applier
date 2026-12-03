@@ -25,6 +25,9 @@ NO_CONTINUE = "Continue button not found"
 UNKNOWN_QUESTION = "unknown required question"
 PAGE_ERRORS = "the site reported errors on a page"
 STUCK = "the page did not change"
+PAGE_CLOSED = "page says the posting is closed"
+FIELDS_NEED_YOU = "fields need you"
+FILLER_STOPPED = "the form filler stopped early"
 
 _parking: bool | None = None   # None = use PARK_BLOCKED from config/apply_settings.py
 

@@ -22,6 +22,12 @@ from config.apply_settings import (
 )
 from config.settings import DESCRIPTION_CHARS_WRITING
 from core.console import INDENT, paint
+import config.apply_settings as _cfg
+from applying.auto_mode import full_auto
+from applying.notify import notify
+from core import runlog
+from core.prompt import has_terminal, timed_input
+
 
 STATES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
@@ -188,8 +194,12 @@ class Answerer:
 
         if self.ask_unknown:
             if parking_enabled():
-                raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])
-            value = self._ask_user(label, kind, options)
+                # --full-auto: you may be at the terminal, so wait a while for an answer; otherwise park the job
+                value = self._wait_for_answer(label, kind, options) if full_auto() else None
+                if value is None:
+                    raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])
+            else:
+                value = self._ask_user(label, kind, options)
             if value is not None:
                 self._remember(key, value)
                 return value, "asked"
@@ -233,7 +243,9 @@ class Answerer:
 
     # -- asking you
 
-    def _ask_user(self, label: str, kind: str, options: list[str]) -> str | None:
+    def _ask_user(self, label: str, kind: str, options: list[str], ask=None) -> str | None:
+
+        ask = ask or self.ask
         print()
         print(INDENT + paint("? ", "gold", True) + paint(label, "white", True) + paint("   (no answer rule)", "gray"))
         if kind in CHOICE_KINDS and options:
@@ -248,6 +260,21 @@ class Answerer:
         reply = self.ask("    Your answer (Enter to skip): ").strip()
         return reply or None
 
+    def _wait_for_answer(self, label: str, kind: str, options: list[str]) -> str | None:
+        """--full-auto: ask in the terminal like _ask_user, but give up after QUESTION_WAIT_SECONDS.
+        None = nobody answered (no terminal, the time ran out, a stop, or you pressed Enter to skip)."""
+        seconds = float(getattr(_cfg, "QUESTION_WAIT_SECONDS", 300))
+        question = " ".join(label.split())[:120]
+        if seconds <= 0 or not has_terminal():
+            runlog.log("ASK", "not asked", question=question, why="no terminal" if not has_terminal() else "wait is 0")
+            return None
+        notify(dict(state="question", title=self.job.get("title"), company=self.job.get("company"),
+                    reason=f"needs your answer within {seconds / 60:g} min: {question}"))
+        runlog.log("ASK", "waiting for you", question=question, seconds=seconds)
+        value = self._ask_user(label, kind, options, ask=lambda prompt: timed_input(prompt, seconds) or "")
+        runlog.log("ASK", "answered" if value else "no answer", question=question)
+        return value
+
     def _remember(self, key: str, value: str) -> None:
         # Re-read the file first so answers saved by other windows aren't lost, then write atomically.
         try:
@@ -260,6 +287,7 @@ class Answerer:
             tmp = self.learned_file.with_name(f"{self.learned_file.name}.{os.getpid()}.tmp")
             tmp.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self.learned_file)
+            runlog.log("ANSWER", "saved to learned answers", question=key)
         except OSError as e:
             print(f"  (could not save the answer: {e})")
 
@@ -267,6 +295,7 @@ class Answerer:
 
     def _draft_with_model(self, question: str) -> str | None:
         """Draft a short first-person answer from the resume and the posting. You review it."""
+        runlog.log("MODEL", "draft answer", question=" ".join(question.split())[:120])
         from documents.application_maker import _ask, _resume_facts, clean_style  # heavy import, only needed here
         from config.writing_style import STYLE_RULES, TRUTH_RULES
 
@@ -285,6 +314,7 @@ class Answerer:
         try:
             text = clean_style(str(_ask(prompt, schema).get("answer", "")).strip())
         except Exception as e:
+            runlog.log("ERROR", "draft failed", message=str(e))
             print(f"  (the model could not draft an answer: {e})")
             return None
         if DRAFT_SELF_CHECK and text:
@@ -318,9 +348,11 @@ class Answerer:
             unsupported = [str(c) for c in result.get("unsupported") or [] if str(c).strip()]
             corrected = str(result.get("corrected", "")).strip()
         except Exception as e:
+            runlog.log("ERROR", "draft self-check failed", message=str(e))
             print(f"  (could not check the draft against your resume: {e}; not using it)")
             return None
         if not unsupported:
             return draft
+        runlog.log("MODEL", "self-check removed claims", count=len(unsupported))
         print(f"  (self-check removed {len(unsupported)} claim(s) your resume doesn't support)")
         return corrected or None

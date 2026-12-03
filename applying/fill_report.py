@@ -14,6 +14,7 @@ RESULTS = {
     "applied": "you said you submitted it",
     "skipped": "you skipped this job",
     "opened": "left open, not submitted yet",
+    "filled": "filled by --full-auto, not submitted",
     "closed": "posting closed",
     "parked": "parked: it needed you",
     "error": "stopped by an error",

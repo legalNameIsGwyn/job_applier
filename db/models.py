@@ -113,7 +113,7 @@ class Calibration(Base):
 
 
 class Application(Base):
-    """What happened when you opened a job to apply. status: applied | skipped | opened | closed | parked."""
+    """What happened when you opened a job to apply. status: applied | skipped | opened | filled | closed | parked"""
     __tablename__ = "applications"
 
     id: Mapped[int] = mapped_column(primary_key=True)
