@@ -21,10 +21,10 @@ python main.py                       (semi-auto: this is all you need)
    -> add each job to profiles/<name>/applications.xlsx
    -> print a summary of what's new and what needs you
 
-python apply_jobs.py                 (full-auto: a separate command you run on purpose)
+python apply_jobs.py                 (a separate command you run on purpose)
    -> find the employer's application link, check the posting is still open
-   -> open up to PARALLEL_JOBS browser windows, each with its documents attached
-   -> fill the form, then STOP (it never clicks Submit)
+   -> fill the form with your documents attached, then STOP (it never clicks Submit yet)
+   -> add --full-auto to run it as an unattended loop that parks what needs you
 ```
 
 **Status:** scraping, filtering, duplicate detection, profiles (one per kind of job search), scoring, per-profile
@@ -123,6 +123,27 @@ yet, are retried on the next run.
 **Stopping a run.** Ctrl-C while documents are being made finishes the current job's resume and letter, then stops; the jobs still without
 documents are made on the next run.
 ---
+
+## Full-auto (unattended)
+
+`python apply_jobs.py --full-auto` runs without you: it applies to every eligible job, scrapes for more, and repeats
+until you stop it. It never asks a question. What it can't do, it **parks** for you. **Nothing is submitted yet.**
+
+```powershell
+python apply_jobs.py --full-auto                # the loop (Ctrl-C, or the control file, stops it)
+python apply_jobs.py --full-auto --cycles 0     # apply to what is there, never scrape
+python apply_jobs.py --parked --list            # jobs waiting for you, and why
+python -m tools.control status                  # state of the loop, today's counts, the submit policy
+```
+
+- **Pause, resume, stop** from another window by writing `run`, `pause` or `stop` in `data\control.txt`.
+- **Safety rails:** a daily ceiling on LinkedIn page opens, random pauses, optional daily caps, and a circuit breaker
+  that stops the run after repeated failures. Details: [Applying](docs/applying.md#safety-rails-linkedin-account-caps-pauses-the-circuit-breaker).
+- **Checkboxes:** only required boxes clearly about privacy, terms, data processing or being contacted are ticked.
+  Anything else parks the job (`AUTO_TICK_BOXES` in `config\apply_settings.py`).
+- **Dry-run:** after each job is filled, the program says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`)
+  and shows the count at the end of the run. Details: [Submit policy](docs/applying.md#submit-policy-nothing-is-submitted-yet).
+- Exit codes: 0 ok, 1 error, 2 another run holds the lock, 3 stopped.
 
 ## Status sync (sheet and database)
 

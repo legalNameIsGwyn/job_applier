@@ -178,9 +178,10 @@ work while it waits. Nothing is ever submitted yet.
 a minimized window. The run log's `BROWSER/open` line says `minimized=True` or `False`. If a filler misbehaves while
 minimized, set it to `False` and tell me which site.
 
-**The run log.** Every filler action is logged under its own header: `FORM` (the shared form filler), `GENERIC`,
-`WORKDAY`, `LINKEDIN` (link finding), `ATS` (company job-board lookups) and `BROWSER`. Each field is logged with its
-label, the answer and where the answer came from, so `data\logs\<date>.log` shows exactly what was filled.
+**The run log.** Every filler action is logged under its own header:`WORKDAY`, `LINKEDIN` (link finding), `ATS` (company 
+job-board lookups), `BROWSER`, `BUDGET` and `PACING` (daily counts and pauses),`POLICY` (checkbox decisions), `SUBMIT` 
+(the dry-run verdict) and `LOOP`. Each field is logged with its label, the answer and where the answer came from, so 
+`data\logs\<date>.log` shows exactly what was filled.
 
 ### Submit policy (nothing is submitted yet)
 In `--full-auto`, the program ticks only required checkboxes it clearly identifies as consent (privacy policy, terms,
