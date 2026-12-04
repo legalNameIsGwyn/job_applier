@@ -28,7 +28,7 @@ ENABLED_SITES = {
 GENERIC_AUTO_ADVANCE = True   # click Next/Continue on its own when nothing on the page needs you
 GENERIC_MAX_STEPS = 10        # most pages to walk through on one application
 
-AUTO_FIND_LINKS = False
+AUTO_FIND_LINKS = True    # look for the employer's link on the company's own Greenhouse/Lever/Ashby board first, so LinkedIn is opened less
 FIND_LINKS_MAX = 25   # most LinkedIn pages to read per run
 
 LINKEDIN_CLICK_APPLY = True      # opt-in; set False to turn it off
@@ -71,6 +71,20 @@ LOOP_BACKOFF_START_MINUTES = 60   # --full-auto: a scrape that finds nothing new
 LOOP_BACKOFF_MAX_MINUTES = 360    # ...doubling each time up to this; back to the start value when new jobs appear
 SCRAPE_MIN_GAP_MINUTES = 30       # a scrape never starts sooner than this after the previous one started
 LOOP_STATE_FILE = PROJECT_DIR / "data" / "loop_state.json"   # remembers the wait between restarts (one entry per profile)
+
+# ------------------------------------------- safety rails: the LinkedIn account, daily caps, pauses, the circuit breaker
+LINKEDIN_DAILY_MAX = 35             # most LinkedIn pages opened in your logged-in browser per day, all profiles and runs together (None = no limit)
+LINKEDIN_OPENS_PER_CYCLE = (3, 6)   # --full-auto: each cycle (one apply stage of the loop) may open this many, picked at random
+LINKEDIN_LONG_PAUSE_CHANCE = 0.2    # chance that the pause after a posting is a long one...
+LINKEDIN_LONG_PAUSE_SECONDS = (60, 180)   # ...this many seconds (the usual pause is LINKEDIN_CLICK_DELAY)
+LINKEDIN_COOLDOWN_MINUTES = (20, 60)      # --full-auto: after a login wall or bot check, wait this long (random), then try the same posting again
+LINKEDIN_CHECKS_BEFORE_PARK = 3     # ...after this many walls on the same posting it is parked and LinkedIn is left alone until the next cycle
+JOB_PAUSE_SECONDS = (15, 60)        # --full-auto: random pause after each application (0 = none)
+FIELD_PAUSE_MS = (150, 700)         # --full-auto: random pause after each field the filler fills, in milliseconds (0 = none)
+DAILY_APPLY_CAP = None              # most jobs filled or applied to per day for this profile (None = no cap)
+SITE_DAILY_CAPS = {}                # the same per site, e.g. {"workday": 20, "icims": 10}
+LOOP_BREAKER_FAILURES = 5           # --full-auto: this many failures in a row (scrape crashes, apply stages with trouble) end the run, exit code 1 (None = never)
+DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's LinkedIn opens and application counts; starts over at midnight
 
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

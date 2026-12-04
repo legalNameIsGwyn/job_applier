@@ -182,6 +182,29 @@ minimized, set it to `False` and tell me which site.
 `WORKDAY`, `LINKEDIN` (link finding), `ATS` (company job-board lookups) and `BROWSER`. Each field is logged with its
 label, the answer and where the answer came from, so `data\logs\<date>.log` shows exactly what was filled.
 
+### Safety rails (LinkedIn account, caps, pauses, the circuit breaker)
+Your LinkedIn account is real, so every page the program opens in your logged-in browser is counted. The counts are in
+`data\daily_counts.json` and start over at local midnight; `python -m tools.control status` shows them.
+
+- **Daily ceiling.** `LINKEDIN_DAILY_MAX = 35` pages a day, for every profile and every run together, attended or not
+  (`None` = no limit). Retries count; each page open counts once. At the ceiling, jobs wait for their employer link until tomorrow.
+- **Per cycle.** In `--full-auto` each cycle (one apply stage of the loop) may open `LINKEDIN_OPENS_PER_CYCLE = (3, 6)` pages,
+  picked at random, so the opens are spread over the day instead of arriving in a burst.
+- **Pauses.** Between LinkedIn postings: `LINKEDIN_CLICK_DELAY`, and now and then (`LINKEDIN_LONG_PAUSE_CHANCE`, 20%) a long
+  one (`LINKEDIN_LONG_PAUSE_SECONDS`). In `--full-auto` also `JOB_PAUSE_SECONDS = (15, 60)` after each application and
+  `FIELD_PAUSE_MS = (150, 700)` after each field. `(0, 0)` turns a pause off. There are no random clicks or mouse moves.
+- **Login wall or bot check** (`--full-auto`). The program waits `LINKEDIN_COOLDOWN_MINUTES = (20, 60)` (random; pause and stop
+  work while it waits), then tries the **same** posting again. After `LINKEDIN_CHECKS_BEFORE_PARK = 3` walls on that posting it
+  is parked as "bot or human check" and LinkedIn is left alone until the next cycle. A wall that needs a person (a
+  verification) will not clear by waiting: sign in by hand with `python apply_jobs.py --login`, then run again. Attended
+  runs keep the old behavior: the first wall ends the lookups.
+- **Caps (optional).** `DAILY_APPLY_CAP` (default `None`) and `SITE_DAILY_CAPS` (e.g. `{"workday": 20}`) limit how many jobs are
+  filled or applied to per day, per profile. A job held back by a cap stays a candidate for tomorrow. `--url` ignores the caps.
+- **Circuit breaker** (`--full-auto`). `LOOP_BREAKER_FAILURES = 5` failures in a row (a scrape that crashes, or an apply stage with
+  browser or internet trouble) end the run with exit code 1 and `LOOP/circuit open` in the log. A scrape that works starts the
+  count over. A single crashed scrape is retried after the usual backoff. `None` turns the breaker off.
+- `AUTO_FIND_LINKS` is now on: the company's own job board is searched first, so LinkedIn is opened less.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the
@@ -235,7 +258,7 @@ Most jobs come from LinkedIn, which hides the employer's link from logged-out vi
 2. **Reading the LinkedIn Apply button.** With the saved, logged-in browser profile it opens the job page and reads the
    button's address, which wraps the employer's URL. It only works for jobs whose Apply button is an external link;
    "Easy Apply" jobs are recognized and skipped. It runs when `LINKEDIN_CLICK_APPLY = True`, is capped at
-   `LINKEDIN_CLICK_MAX` jobs per run, pauses `LINKEDIN_CLICK_DELAY` seconds between jobs, and stops at the first login
+   `LINKEDIN_CLICK_MAX` jobs per run (and by the daily ceiling, see "Safety rails"), pauses `LINKEDIN_CLICK_DELAY` seconds between jobs, and stops at the first login
    wall. `python apply_jobs.py --top 0` runs just this step. LinkedIn forbids automation, so keep it low volume.
 3. **The company's public job board** (`applying\ats_lookup.py`), when `AUTO_FIND_LINKS = True`. It looks for the same
    job on the company's public Greenhouse, Lever or Ashby board and returns nothing when it isn't sure.

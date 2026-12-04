@@ -11,7 +11,8 @@ from pathlib import Path
 
 from applying.answering import Answerer, pick_option
 from applying.blocked import Blocked
-from core import runlog
+from applying.auto_mode import full_auto
+from core import pacing, runlog
 
 SCAN_JS = r"""
 () => {
@@ -251,6 +252,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             shown = value if len(value) <= 60 else value[:57] + "..."
             report.filled.append((label, shown, source))
             runlog.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
+            pacing.field_pause(frame, full_auto())
             if source == "draft":
                 need(label, "drafted by the model: read it before sending")
         except Blocked:

@@ -33,7 +33,7 @@ from pathlib import Path
 
 import db.tracking as tracking
 from applying.answering import Answerer
-from applying.blocked import Blocked, FIELDS_NEED_YOU, FILL_ERROR, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
+from applying.blocked import BOT_CHECK, Blocked, FIELDS_NEED_YOU, FILL_ERROR, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
 from applying.notify import notify
 from documents.application_maker import create_application, job_folder, name_fields, render_name
 from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, application_url, detect_ats,
@@ -55,7 +55,7 @@ from core.filters import filter_reason
 from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import MODEL, load_resume
 from core.console import INDENT, banner, decision, fmt_score, job_head, note, paint, say, section, step, tag, wrap
-from core import control, lock, runlog
+from core import budget, control, lock, pacing, runlog
 from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, full_auto, log_end, set_full_auto
 from core.stop import request_stop, stop_requested
 from applying.loop import PassResult, run_loop
@@ -169,24 +169,39 @@ def _open_profile(playwright, profile_dir=None):
         args=MINIMIZED_ARGS if minimized else [])
 
 
-def resolve_via_linkedin(jobs: list[dict]) -> int:
-    """Opt-in: click Apply on LinkedIn (in your logged-in browser) for jobs the board search missed."""
+def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
+    """Opt-in: click Apply on LinkedIn (in your logged-in browser) for jobs the board search missed.
+
+    Limits (core/budget.py): LINKEDIN_DAILY_MAX pages a day for every run together, and in --full-auto
+    LINKEDIN_OPENS_PER_CYCLE pages per cycle. A login wall or bot check in --full-auto waits a cooldown and tries the
+    same posting again; after LINKEDIN_CHECKS_BEFORE_PARK walls on it, that job is parked into `parked`."""
     from applying.linkedin_resolver import resolve_links
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         return 0
     # jobs with no link yet (never searched) or that the board search found nothing for
-    todo = [j for j in jobs if (not j.get("apply_url") or j["apply_url"] == NO_LINK)
-            and "linkedin.com" in j["job_url"]][:LINKEDIN_CLICK_MAX]
-    if not todo:
+    waiting = [j for j in jobs if (not j.get("apply_url") or j["apply_url"] == NO_LINK)
+               and "linkedin.com" in j["job_url"]]
+    if not waiting:
         return 0
-    tag("APPLY", f"Opening {len(todo)} LinkedIn posting(s) in your logged-in browser to find the employer link...")
+    allowed = budget.linkedin_allowance()
+    if allowed <= 0:
+        tag("APPLY", f"Not opening LinkedIn: {budget.linkedin_limit_reason()}. {len(waiting)} posting(s) wait for their employer link.", "warn")
+        runlog.log("APPLY", "LinkedIn lookups skipped", waiting=len(waiting), why=budget.linkedin_limit_reason())
+        return 0
+    todo = waiting[:min(LINKEDIN_CLICK_MAX, allowed)]
+    tag("APPLY", f"Opening up to {len(todo)} LinkedIn posting(s) in your logged-in browser to find the employer link "
+        f"({len(waiting)} waiting)...")
     with sync_playwright() as p:
         context = _open_profile(p)
         try:
-            results = resolve_links(context, [j["job_url"] for j in todo], LINKEDIN_CLICK_DELAY,
-                                    attempts=LINKEDIN_CLICK_ATTEMPTS)
+            results = resolve_links(
+                context, [j["job_url"] for j in todo], LINKEDIN_CLICK_DELAY, attempts=LINKEDIN_CLICK_ATTEMPTS,
+                sleep=lambda seconds: pacing.wait_for(seconds, "between LinkedIn postings"),
+                allow_open=lambda: not stop_requested() and budget.take_linkedin_open(),
+                cooldown=pacing.cooldown if full_auto() else None,
+                max_checks=int(getattr(_cfg, "LINKEDIN_CHECKS_BEFORE_PARK", 3)), pause=pacing.linkedin_pause)
         finally:
             context.close()
     found = closed = retry_later = 0
@@ -205,6 +220,11 @@ def resolve_via_linkedin(jobs: list[dict]) -> int:
         elif outcome == "easy":    # LinkedIn's own form: final answer, no employer link exists
             set_apply_url(job["job_url"], EASY_APPLY)
             job["apply_url"] = EASY_APPLY
+        elif outcome == "blocked":   # the same posting hit a login wall or bot check again and again (--full-auto)
+            park_job(job, job["job_url"], "linkedin", Blocked(BOT_CHECK, "LinkedIn showed a login wall or check "
+                     f"{getattr(_cfg, 'LINKEDIN_CHECKS_BEFORE_PARK', 3)} times on this posting"),
+                     todo.index(job) + 1, len(todo), parked if parked is not None else [])
+            jobs.remove(job)
         elif outcome in ("unknown", "error"):   # still failing after every try: left unmarked for the next run
             retry_later += 1
     tag("APPLY", f"Found {found} employer link(s) through LinkedIn."
@@ -483,13 +503,14 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
             tag("APPLY", "No jobs left to apply to after your current filters.")
             return PassResult()
 
+    parked = []   # jobs set aside this run
     if AUTO_FIND_LINKS:
         find_employer_links(jobs)
     if LINKEDIN_CLICK_APPLY and not list_only:
-        resolve_via_linkedin(jobs)
+        resolve_via_linkedin(jobs, parked)
 
     ready = []
-    handled = 0   # jobs that got a status this pass
+    handled = len(parked)   # jobs that got a status this pass (a posting parked by the LinkedIn step has one)
     for job in jobs:
         link, ats, reason = target_for(job)
         print()
@@ -510,6 +531,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
 
     if list_only or not ready or limit <= 0:
+        show_parked_summary(parked)
         return PassResult(handled=handled)
 
     if parallel > 1 and len(ready[:limit]) > 1:
@@ -531,12 +553,24 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     failures = 0       # jobs in a row whose filling crashed (--full-auto only)
     trouble = False
     batch = ready[:limit]
-    parked = []   # jobs set aside this run
     with sync_playwright() as p:
         context = _open_profile(p)
         try:
             for number, (job, link, ats) in enumerate(batch, 1):
                 if not control.checkpoint(f"before job {number}/{len(batch)}"):
+                    tag("APPLY", "Stopped.")
+                    break
+                if not url:   # --url names a job on purpose, so the caps never hold it back
+                    capped = budget.cap_reason(active_profile_name(), ats)
+                    if capped:
+                        why, whole_day = capped
+                        decision("skip", f"skip: {job['title']} - {job['company']}: {why}")
+                        runlog.log("APPLY", "held back by a cap", job=job["job_url"], ats=ats, why=why)
+                        if whole_day:
+                            tag("APPLY", "Daily cap reached: no more applications today.", "warn")
+                            break
+                        continue
+                if done and not pacing.between_jobs(full_auto()):
                     tag("APPLY", "Stopped.")
                     break
 
@@ -570,6 +604,8 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                 record_application(job["job_url"], status, apply_url=link, ats=ats)
                 handled += 1
                 failures = 0
+                if status in ("applied", "filled"):
+                    budget.record_apply(active_profile_name(), ats)   # counts toward DAILY_APPLY_CAP and SITE_DAILY_CAPS
                 if status == "applied":
                     try:
                         tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
@@ -599,10 +635,11 @@ def scrape_new_jobs() -> int:
     return len(get_scored_urls()) - before
 
 
-def run_unattended_loop(args) -> None:
-    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble) are in applying/loop.py."""
-    run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
-             scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles)
+def run_unattended_loop(args) -> bool:
+    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/loop.py.
+    Each cycle gets its LinkedIn allowance (budget.start_cycle). False = the circuit breaker ended the run."""
+    return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
+                    scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=budget.start_cycle)
 
 
 def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
@@ -826,7 +863,8 @@ if __name__ == "__main__":
                 tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
             else:
                 if args.full_auto and not (args.list or args.url or args.top <= 0):
-                    run_unattended_loop(args)   # apply, scrape, repeat until you stop it
+                    if not run_unattended_loop(args):   # apply, scrape, repeat until you stop it
+                        finish(EXIT_ERROR)              # the circuit breaker ended it
                 else:
                     run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
     except KeyboardInterrupt:
