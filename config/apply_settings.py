@@ -86,5 +86,11 @@ SITE_DAILY_CAPS = {}                # the same per site, e.g. {"workday": 20, "i
 LOOP_BREAKER_FAILURES = 5           # --full-auto: this many failures in a row (scrape crashes, apply stages with trouble) end the run, exit code 1 (None = never)
 DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's LinkedIn opens and application counts; starts over at midnight
 
+# ------------------------------------------- submit policy (nothing is submitted yet; see docs/applying.md)
+AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" acts like "dry-run" until the submit engine exists.
+AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it stays filled, for you). None = the apply minimum score of the run (--min-score)
+AUTO_SUBMIT_DRAFTED = False      # --full-auto: False = an answer the model drafted parks the job; True = drafts are accepted
+AUTO_TICK_BOXES = ["consent"]    # --full-auto: which REQUIRED checkboxes get ticked. "consent" = ONLY boxes clearly about the privacy policy, terms of use, data processing or permission to be contacted. "attestation" = "I certify", signatures, under penalty. "all" = both. [] = none (those jobs park). Any other box ("I am at least 18", "I am authorized to work") is never ticked: the job parks
+
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

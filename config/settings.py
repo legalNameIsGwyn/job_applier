@@ -9,7 +9,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
 
-DEFAULT_PROFILE = "admin"   # the profile used when you don't pass --profile
+DEFAULT_PROFILE = "software"   # the profile used when you don't pass --profile
 MIN_SCORE = 5
 ACTIVE_PROFILE = DEFAULT_PROFILE
 
@@ -40,10 +40,10 @@ SEARCH_TERMS = [
     "associate software engineer",
 ]
 LOCATION = "Norfolk, VA"
-RESULTS_WANTED = 15   # per site, per search term
+RESULTS_WANTED = 5   # per site, per search term
 HOURS_OLD = 24    
 
-LINKEDIN_RESULTS_WANTED = 10   # LinkedIn blocks big pulls
+LINKEDIN_RESULTS_WANTED = 5   # LinkedIn blocks big pulls
 LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS = False  # False = JobSpy won't open every job page
 # main.py's slower fetcher fills descriptions in instead
 

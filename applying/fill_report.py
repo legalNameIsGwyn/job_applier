@@ -21,12 +21,15 @@ RESULTS = {
 }
 
 
-def render_section(job: dict, url: str, ats: str, pages: list, result: str, when: datetime | None = None) -> str:
+def render_section(job: dict, url: str, ats: str, pages: list, result: str, when: datetime | None = None,
+                   verdict=None) -> str:
     """The text of one run: header, then each filled page's fields and the fields that needed you."""
     when = when or datetime.now()
     lines = [f"=== {when:%Y-%m-%d %H:%M}   {job.get('title', '')} - {job.get('company', '')}   [{ats}] ===",
              f"Link:   {url}",
              f"Result: {RESULTS.get(result, result)}"]
+    if verdict is not None:   # --full-auto with AUTO_SUBMIT on or dry-run (applying/policy.py)
+        lines.append(f"Submit: {verdict.line()}")
     if not pages:
         lines.append("Nothing was filled (no form was found or the run stopped before one).")
     for number, report in enumerate(pages, start=1):
@@ -42,12 +45,12 @@ def render_section(job: dict, url: str, ats: str, pages: list, result: str, when
     return "\n".join(lines) + "\n"
 
 
-def save_fill_report(folder: Path, job: dict, url: str, ats: str, pages: list, result: str) -> Path | None:
+def save_fill_report(folder: Path, job: dict, url: str, ats: str, pages: list, result: str, verdict=None) -> Path | None:
     """Append this run to the job's fill_report.txt. Returns the file, or None if it couldn't be written."""
     path = Path(folder) / REPORT_NAME
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        section = render_section(job, url, ats, pages, result)
+        section = render_section(job, url, ats, pages, result, verdict=verdict)
         existing = path.read_text(encoding="utf-8").rstrip("\n") if path.exists() else ""
         path.write_text((existing + "\n\n" if existing else "") + section, encoding="utf-8")
         return path

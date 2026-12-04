@@ -182,6 +182,13 @@ minimized, set it to `False` and tell me which site.
 `WORKDAY`, `LINKEDIN` (link finding), `ATS` (company job-board lookups) and `BROWSER`. Each field is logged with its
 label, the answer and where the answer came from, so `data\logs\<date>.log` shows exactly what was filled.
 
+### Submit policy (nothing is submitted yet)
+In `--full-auto`, the program ticks only required checkboxes it clearly identifies as consent (privacy policy, terms,
+data processing, permission to be contacted). Any other required box, including "I am at least 18" and legal
+statements, is left for you and the job parks. Change this with `AUTO_TICK_BOXES` in `config/apply_settings.py`.
+After each job is filled, a dry-run says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`). The score floor is
+`AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
+
 ### Safety rails (LinkedIn account, caps, pauses, the circuit breaker)
 Your LinkedIn account is real, so every page the program opens in your logged-in browser is counted. The counts are in
 `data\daily_counts.json` and start over at local midnight; `python -m tools.control status` shows them.
@@ -204,6 +211,28 @@ Your LinkedIn account is real, so every page the program opens in your logged-in
   browser or internet trouble) end the run with exit code 1 and `LOOP/circuit open` in the log. A scrape that works starts the
   count over. A single crashed scrape is retried after the usual backoff. `None` turns the breaker off.
 - `AUTO_FIND_LINKS` is now on: the company's own job board is searched first, so LinkedIn is opened less.
+
+### Submit policy (nothing is submitted yet)
+The submit engine itself is a later step. These settings (`config/apply_settings.py`) already work in `--full-auto`, so you can
+see what the program would do before it is allowed to do it. Attended runs are never changed by any of them.
+
+- **`AUTO_TICK_BOXES = ["consent"]`** says which *required* checkboxes `--full-auto` ticks. `"consent"` = **only** boxes clearly
+  about the privacy policy, terms of use, data processing or permission to be contacted. A box the program can't identify
+  (for example "I am at least 18", "I am authorized to work") is **never** ticked, whatever the setting: the job parks as
+  "required checkbox, left for you". `"attestation"` = legal statements (words like certify, signature, attest, declare, under penalty,
+  false statements, perjury). `"all"` = both. `[]` = tick nothing, so every job with a required box parks. A box that isn't ticked is
+  left for you, as before. A box the site already ticked is left alone. Optional boxes are never touched. Every box ticked is
+  logged (`FORM/ticked`, with its label) and listed in the fill report as `ticked`, so you can check what was agreed to for you.
+- **`AUTO_SUBMIT = "dry-run"`** (`"off"` | `"dry-run"` | `"on"`). After each job is filled, the program works out whether it
+  *would* submit it and why not, and shows it on screen, in the job's `fill_report.txt` (`Submit:` line), in the run log
+  (`SUBMIT/verdict`) and as a count at the end of the run ("1 would be submitted and 2 held"). The job is recorded as `filled`
+  either way. `"off"` skips all of this. `"on"` acts like `"dry-run"` until the submit engine exists, and says so.
+- **`AUTO_SUBMIT_MIN_SCORE = None`**: a job below this score is held (still filled, left for you). `None` = the minimum score of the
+  run (`--min-score`).
+- **`AUTO_SUBMIT_DRAFTED = False`**: an answer the local model drafted parks the job, because you should read it first. `True`
+  accepts drafts in `--full-auto` (attended runs always flag them).
+- A job that needs you for any other reason (a question with no answer, a box you didn't allow, a form that stopped early) is
+  parked as before; it never gets a verdict. `python -m tools.control status` shows the current policy on its `submit` line.
 
 ### Jobs that need you (parked jobs)
 

@@ -50,6 +50,7 @@ from db.repo import init_db, record_application, record_parked, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 from core.sheet_sync import auto_sync
 from applying.form_filler import fill_form, open_application
+from applying import policy
 from applying.fill_report import save_fill_report
 from core.filters import filter_reason
 from core.job_status import check_open as _check_open, closed_in_text
@@ -258,7 +259,7 @@ def forget_missing_links(db_path: str = DB_PATH) -> int:
 
 # Color of where a filled answer came from; the same words are written to fill_report.txt.
 SOURCE_COLORS = {"rule": "green", "learned": "sky", "draft": "orange", "asked": "gold",
-                 "blank": "gray", "never": "red", "unknown": "red"}
+                 "blank": "gray", "never": "red", "unknown": "red", "ticked": "mint"}
 RESULT_KINDS = {"applied": "ok", "filled": "ok", "skipped": "skip", "closed": "bad", "opened": "warn"}
 CLOSED_TEXT = "The page text says this posting is closed. Not recording it as closed; check it in the browser."
 
@@ -384,6 +385,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
 
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
+    verdict = None                       # --full-auto: would this filled job be submitted? (applying/policy.py)
     outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
     try:
         if ats == "workday":
@@ -423,6 +425,9 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             if problem:
                 raise problem
             result = "filled"
+            verdict = policy.judge(job, pages_filled)
+            if verdict is not None:
+                decision("ok" if verdict.submit else "warn", verdict.line())
             note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
         else:
             reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
@@ -435,7 +440,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
     finally:
         page.close()
         runlog.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
-        saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result)
+        saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result, verdict)
         if saved:
             note(f"Fill report saved: {saved}")
     return result
@@ -488,6 +493,8 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     """One apply pass. Returns a PassResult for the --full-auto loop: how many jobs got a status, whether too many
     failed in a row, and whether a stop ended the pass. Attended runs ignore it."""
     init_db()
+    policy.reset_tally()
+    policy.set_floor(min_score)   # AUTO_SUBMIT_MIN_SCORE = None follows this run's minimum score
     if url and not full_auto():   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
         set_parking(False)
     if not list_only:
@@ -619,6 +626,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     tag("APPLY", f"Opened {done} application(s).")
     auto_sync()   # what was just applied to goes into the sheet
     show_parked_summary(parked)
+    policy.show_summary()   # --full-auto: how many filled jobs would have been submitted
 
     offer_parked(parked)
     return PassResult(handled=handled, trouble=trouble, stopped=stop_requested())

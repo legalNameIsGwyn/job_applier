@@ -11,6 +11,7 @@ from pathlib import Path
 
 from applying.answering import Answerer, pick_option
 from applying.blocked import Blocked
+from applying import policy
 from applying.auto_mode import full_auto
 from core import pacing, runlog
 
@@ -200,7 +201,27 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
 
             if kind == "checkbox":
                 if f["required"]:
-                    need(label, "required checkbox, left for you")
+                    if f["value"]:
+                        runlog.log("FORM", "skip", field=label, why="already ticked")
+                        continue
+                    box_kind, tick = policy.checkbox_decision(label)   # --full-auto and AUTO_TICK_BOXES decide
+                    if not tick:
+                        need(label, "required checkbox, left for you")
+                        continue
+                    try:
+                        box = loc(f["id"])
+                        try:
+                            box.check(force=True, timeout=2000)
+                        except Exception:
+                            box.locator("xpath=ancestor::label[1]").click(timeout=2000)
+                        if not box.is_checked():
+                            raise RuntimeError("it did not stay ticked")
+                    except Exception as e:
+                        need(label, f"could not tick it ({type(e).__name__})")
+                        continue
+                    report.filled.append((label, "ticked", "ticked"))
+                    runlog.log("FORM", "ticked", field=label, box=box_kind)
+                    pacing.field_pause(frame, full_auto())
                 continue
 
             if f["value"]:  # already filled in (pre-filled by the site, or by an earlier run)
@@ -253,7 +274,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             report.filled.append((label, shown, source))
             runlog.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
             pacing.field_pause(frame, full_auto())
-            if source == "draft":
+            if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto
                 need(label, "drafted by the model: read it before sending")
         except Blocked:
             raise   # the job needs you: let the run park it instead of listing this as a field problem

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import config.settings as _settings
 from applying.loop import describe_states
+from applying import policy
 from core import budget
 from core import control, lock, runlog
 from core.console import decision, note, say, tag
@@ -40,6 +41,7 @@ def show_status() -> None:
         say("loop", line)
     for line in budget.describe():
         say("today", line)
+    say("submit", policy.describe())
     lines = last_log_lines()
     if lines:
         print()
