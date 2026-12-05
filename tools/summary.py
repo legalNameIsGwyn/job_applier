@@ -88,6 +88,17 @@ def _todo(d: dict) -> list[tuple[str, str]]:
     if d["unfinished"]:
         todo.append((f"{len(d['unfinished'])} application(s) opened but not finished",
                      "python apply_jobs.py --include-opened"))
+    apps = d.get("applications", {})
+    if apps.get("submitting"):
+        todo.append((f"{apps['submitting']} application(s) stuck at 'submitting' (a run ended while the Submit button was being clicked): "
+                     "check the employer's site or your email, then set the status to applied or skipped in your sheet",
+                     "python -m tools.csv_sync"))
+    if apps.get("submitted-unverified"):
+        todo.append((f"{apps['submitted-unverified']} application(s) submitted but not confirmed: check each one, then set the status to applied",
+                     "python -m tools.csv_sync"))
+    if apps.get("held"):
+        todo.append((f"{apps['held']} filled application(s) held back by the submit policy: submit them yourself or skip them",
+                     "python -m tools.csv_sync"))
     for f in d.get("follow_ups", []):
         todo.append((f"follow up with {f['company']} ({f['title']}), due {f['follow_up_on']}",
                      f"python -m tools.track show {f['job_id']}"))
@@ -108,6 +119,7 @@ def _counts(counts: dict, keys) -> str:
 
 
 APP_COLORS = {"applied": "green", "opened": "yellow", "filled": "yellow", "closed": "gray", "skipped": "gray", "interview": "magenta",
+              "held": "yellow", "submitting": "red", "submitted-unverified": "orange",
               "offer": "lime", "rejected": "red"}
 
 

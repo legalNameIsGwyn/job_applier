@@ -40,7 +40,7 @@ The sheet's `status` column and the database hold one shared status per job. Thr
 
 | Column | What it holds |
 |---|---|
-| `status` | One word from the dropdown (`STATUS_WORDS` in `config/settings.py`): `applied`, `screening`, `interview`, `offer`, `rejected`, `ghosted`, `withdrawn`, `skipped`, `closed`, `parked`, `other`. Blank = nothing yet. |
+| `status` | One word from the dropdown (`STATUS_WORDS` in `config/settings.py`): `applied`, `screening`, `interview`, `offer`, `rejected`, `ghosted`, `withdrawn`, `skipped`, `closed`, `parked`, `held`, `submitting`, `submitted-unverified`, `other`. Blank = nothing yet. |
 | `changed_by` | `sheet` if you made the latest change by hand, `program` if it came from `apply_jobs.py`, the availability check or `tools.track`. Filled in by the sync; don't type in it. |
 | `notes` | Your own text. Anything you type in `status` that isn't on the list is saved as `other` and the text moves here. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word. |
 
@@ -60,6 +60,8 @@ The sheet's `status` column and the database hold one shared status per job. Thr
 - **Deleting a row** still means "redo this job" and never changes the database.
 - **Clearing a status cell** clears the shared status, but the older tables keep what they hold (an `applied` or
   `closed` application still keeps the job from being offered again).
+
+**Statuses added for auto-submit.** `held` = the form was filled but the submit policy said not to submit it (for example the score is below the floor); you can submit it yourself. `submitting` = the program was about to click Submit when a run ended; check the employer's site or your email, then set `applied` or `skipped`. `submitted-unverified` = Submit was clicked but no confirmation page was recognised; check it, then set `applied`. These show in `tools.summary` under NEEDS YOU and in your sheet's status dropdown.
 
 ## Tracking applications and results
 

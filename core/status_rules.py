@@ -23,13 +23,13 @@ from datetime import datetime
 
 # Defaults. The same names in config/settings.py (STATUS_WORDS, STATUS_SYNONYMS) take priority.
 DEFAULT_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
-                 "skipped", "closed", "parked", "other"]
+                 "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
 DEFAULT_SYNONYMS = {"auto-applied": "applied"}
 
 OTHER = "other"
 STAGE_WORDS = ("applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn")   # tracking.stage
 ADVANCED_STAGES = STAGE_WORDS[1:]                                  # everything after "applied"
-APPLICATION_ONLY = ("skipped", "closed", "parked")                 # applications.status words with no tracking stage
+APPLICATION_ONLY = ("skipped", "closed", "parked", "held", "submitting", "submitted-unverified")   # applications.status words with no tracking stage
 SAME, TO_DB, TO_SHEET, CONFLICT = "same", "to_db", "to_sheet", "conflict"
 
 

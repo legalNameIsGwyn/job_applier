@@ -17,6 +17,9 @@ RESULTS = {
     "filled": "filled by --full-auto, not submitted",
     "closed": "posting closed",
     "parked": "parked: it needed you",
+    "held": "held: filled, but the submit policy said not to submit it",
+    "submitting": "the Submit button was about to be clicked (check the result)",
+    "submitted-unverified": "submitted, but no confirmation page was recognised: check it",
     "error": "stopped by an error",
 }
 

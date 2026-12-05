@@ -31,8 +31,7 @@ KINDS = ("consent", "attestation")
 
 # On top of config.answers.NEVER_ANSWER (signature|certify|attest|under penalty): other wording of a legal statement.
 # The only boxes called "consent": privacy, terms, data processing/protection, and permission to be contacted.
-CONSENT_PATTERN = (r"privacy|terms (of|and)|terms\s*&|data (processing|protection|policy)|gdpr|cookie|at least 18|authorized to work"
-                   r"privacy|terms (of|and)|terms\s*&|data (processing|protection|policy)|gdpr|cookie"
+CONSENT_PATTERN = (r"privacy|terms (of|and)|terms\s*&|data (processing|protection|policy)|gdpr|cookie"
                    r"|(receive|contact(ed)?|reach(ed)?|call(ed)?).{0,40}(text|sms|e-?mail|phone|call|message)"
                    r"|(text|sms|e-?mail|phone|call|message).{0,40}(receive|contact)")
 ATTESTATION_EXTRA = r"declare|true and (correct|complete|accurate)|accurate and complete|truthful|false (statement|information)|misrepresent|perjury|falsif"

@@ -21,7 +21,7 @@ CSV_FORMAT = "xlsx" # "csv"
 # The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
 # and the text you typed moves to the notes column.
 STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
-                "skipped", "closed", "parked", "other"]
+                "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
 STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
 STATUS_SYNC_AUTO = True                         # sync during main.py and apply_jobs.py (python -m tools.csv_sync always works)
 
@@ -137,7 +137,7 @@ SUMMARY_DIR = PROJECT_DIR / "data" / "reports"   # optional: where --html report
 # The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
 # and the text you typed moves to the notes column.
 STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
-                "skipped", "closed", "parked", "other"]
+                "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
 STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
 
 # ------------------------------------------------------------------- rating
