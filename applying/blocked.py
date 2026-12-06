@@ -29,6 +29,9 @@ PAGE_CLOSED = "page says the posting is closed"
 FIELDS_NEED_YOU = "fields need you"
 FILLER_STOPPED = "the form filler stopped early"
 FILL_ERROR = "error while filling"
+SUBMIT_CAPTCHA = "bot check after Submit"
+SUBMIT_CODE = "security code needed to finish"
+SUBMIT_REJECTED = "the site rejected the submission"
 
 _parking: bool | None = None   # None = use PARK_BLOCKED from config/apply_settings.py
 

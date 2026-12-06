@@ -89,6 +89,7 @@ DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's Linke
 # ------------------------------------------- submit policy (nothing is submitted yet; see docs/applying.md)
 AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" acts like "dry-run" until the submit engine exists.
 AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it stays filled, for you). None = the apply minimum score of the run (--min-score)
+SUBMIT_CONFIRM_WAIT_SECONDS = 20   # after Submit is clicked: how long to look for a confirmation page (or a problem) before calling it "submitted-unverified"
 AUTO_SUBMIT_DRAFTED = False      # --full-auto: False = an answer the model drafted parks the job; True = drafts are accepted
 AUTO_TICK_BOXES = ["consent"]    # --full-auto: which REQUIRED checkboxes get ticked. "consent" = ONLY boxes clearly about the privacy policy, terms of use, data processing or permission to be contacted. "attestation" = "I certify", signatures, under penalty. "all" = both. [] = none (those jobs park). Any other box ("I am at least 18", "I am authorized to work") is never ticked: the job parks
 
