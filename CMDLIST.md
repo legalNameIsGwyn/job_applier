@@ -27,7 +27,7 @@ Every command takes `--profile NAME`.
 | `python -m tools.show_jobs` | Top scored jobs |
 | `python apply_jobs.py --list` | Which top jobs can be filled, and which can't and why |
 | `python apply_jobs.py --top 3` | Fill the 3 best applications in the browser (never submits) |
-| `python apply_jobs.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (Greenhouse, Lever, Ashby) |
+| `python apply_jobs.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
 | `python apply_jobs.py --full-auto` | Unattended loop: never asks, parks what needs you; applies, scrapes, repeats until you stop it |

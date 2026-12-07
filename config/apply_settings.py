@@ -87,7 +87,8 @@ LOOP_BREAKER_FAILURES = 5           # --full-auto: this many failures in a row (
 DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's LinkedIn opens and application counts; starts over at midnight
 
 # ------------------------------------------- submit policy (see docs/applying.md)
-AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" really clicks Submit in --full-auto (Greenhouse, Lever, Ashby) for jobs that pass; a job below the score floor becomes "held". Start with "dry-run" and read a few verdicts first.
+AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" really clicks Submit in --full-auto for jobs that pass (on the sites in AUTO_SUBMIT_SITES); a job below the score floor becomes "held". Start with "dry-run" and read a few verdicts first.
+AUTO_SUBMIT_SITES = ["greenhouse", "lever", "ashby"]   # --full-auto with "on": which sites may be submitted. Add "workday" and/or "generic" (every other site) once you trust how they fill. A filled job on any other site is "held"
 AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it becomes "held" when AUTO_SUBMIT = "on", otherwise it stays filled, for you). None = the apply minimum score of the run (--min-score)
 SUBMIT_CONFIRM_WAIT_SECONDS = 20   # after Submit is clicked: how long to look for a confirmation page (or a problem) before calling it "submitted-unverified"
 AUTO_SUBMIT_DRAFTED = False      # --full-auto: False = an answer the model drafted parks the job; True = drafts are accepted

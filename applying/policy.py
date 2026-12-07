@@ -11,7 +11,7 @@ This module does two things, both only in a --full-auto run (apply_jobs.py acts 
      should be submitted and, if not, why: the score is below AUTO_SUBMIT_MIN_SCORE (None = the apply minimum score
      of the run). The verdict goes to the run log (SUBMIT), the job's fill_report.txt and a count at the end of the run.
      "dry-run": nothing is submitted, the job stays "filled" either way.
-     "on": a job that passes is submitted (Greenhouse, Lever, Ashby); one below the floor is recorded as "held".
+     "on": a job that passes is submitted (sites in AUTO_SUBMIT_SITES); one below the floor, or on another site, is recorded as "held".
 
 A model-drafted answer parks the job (it needs you to read it) unless AUTO_SUBMIT_DRAFTED is True.
 Attended runs are never changed by anything here.
@@ -78,6 +78,21 @@ def tick_boxes() -> set[str]:
         else:
             _warn_once(f"box:{name}", f'AUTO_TICK_BOXES: "{entry}" is not "consent", "attestation" or "all": ignored.')
     return kinds
+
+
+def submit_sites() -> set[str]:
+    """AUTO_SUBMIT_SITES as a set of switch names ("greenhouse", "lever", "ashby", "workday", "generic")."""
+    raw = getattr(_cfg, "AUTO_SUBMIT_SITES", ["greenhouse", "lever", "ashby"])
+    if raw is None:
+        raw = []
+    if isinstance(raw, str):
+        raw = [raw]
+    return {str(name).strip().lower() for name in raw}
+
+
+def site_allowed(ats: str | None) -> bool:
+    from applying.ats import site_key   # imported here: applying.ats is only needed for this one check
+    return site_key(ats) in submit_sites()
 
 
 def drafted_ok() -> bool:
@@ -148,7 +163,7 @@ def reset_tally() -> None:
     _held_reasons.clear()
 
 
-def judge(job: dict, pages: list) -> Verdict | None:
+def judge(job: dict, pages: list, ats: str | None = None) -> Verdict | None:
     """The verdict for a job that was just filled, or None (attended run, or AUTO_SUBMIT = "off")."""
     mode = submit_mode()
     if mode == "off" or not full_auto():
@@ -158,13 +173,15 @@ def judge(job: dict, pages: list) -> Verdict | None:
     reasons = []
     if score < floor:
         reasons.append(f"score {score:g} is below the submit floor {floor:g}")
+    if ats is not None and not site_allowed(ats):
+        reasons.append(f"{ats} is not in AUTO_SUBMIT_SITES")
     filled = [item for report in pages for item in report.filled]
     verdict = Verdict(mode=mode, submit=not reasons, reasons=reasons, score=score, floor=floor,
                       drafted=sum(1 for _l, _v, src in filled if src == "draft"),
                       ticked=sum(1 for _l, _v, src in filled if src == "ticked"))
     _tally["would_submit" if verdict.submit else "held"] += 1
     for reason in reasons:
-        key = "score below the floor" if reason.startswith("score") else reason
+        key = "score below the floor" if reason.startswith("score") else "site not in AUTO_SUBMIT_SITES" if "AUTO_SUBMIT_SITES" in reason else reason
         _held_reasons[key] = _held_reasons.get(key, 0) + 1
     runlog.log("SUBMIT", "verdict", job=job.get("job_url"), mode=mode, would_submit=verdict.submit, score=score,
                floor=floor, drafted_answers=verdict.drafted, ticked_boxes=verdict.ticked, reasons="; ".join(reasons) or None)
@@ -201,4 +218,4 @@ def describe() -> str:
     floor = getattr(_cfg, "AUTO_SUBMIT_MIN_SCORE", None)
     return (f'AUTO_SUBMIT = "{submit_mode()}" ({"jobs that pass are SUBMITTED" if submit_mode() == "on" else "nothing is submitted"}); score floor '
             f'{floor if floor is not None else "= the apply minimum score"}; '
-            f'--full-auto ticks required boxes: {boxes}; drafted answers {"allowed" if getattr(_cfg, "AUTO_SUBMIT_DRAFTED", False) else "park the job"}')
+            f'--full-auto ticks required boxes: {boxes}; submits {', '.join(sorted(submit_sites())) or 'no site'}; drafted answers {"allowed" if getattr(_cfg, "AUTO_SUBMIT_DRAFTED", False) else "park the job"}')

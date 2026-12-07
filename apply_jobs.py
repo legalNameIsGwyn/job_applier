@@ -394,7 +394,7 @@ def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) 
         note("Held, not submitted. Review it with  python apply_jobs.py --url <job link> --submit")
         return "held"
     if not form_found:
-        warn(f"The submit engine can't do {ats} yet: it stays filled for you.")
+        warn(f"The {ats} form is not at its last step: it stays filled for you.")
         return "filled"
     if not control.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
         note("Stopped before Submit. The job stays filled.")
@@ -448,10 +448,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
     result = "error"                     # stays "error" if something raises before you answer
     verdict = None                       # --full-auto: would this filled job be submitted? (applying/policy.py)
     outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
-    form_found = False                   # the single-page filler found a form (--submit needs one)
-    if submit and (ats == "workday" or ats in GENERIC_SITES):
-        warn(f"--submit doesn't work on {ats} yet: it is filled and left for you, as before.")
-        submit = False
+    form_found = False                   # the form is filled and the page is at its last step, so Submit can be clicked
     try:
         if ats == "workday":
             import applying.workday as workday
@@ -460,6 +457,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                                               max_steps=WORKDAY_MAX_STEPS)
             if outcome == "closed":
                 warn(CLOSED_TEXT)
+            form_found = outcome == "review"   # the wizard stopped on its Review page
         elif ats in GENERIC_SITES:
             import applying.generic as generic
             outcome = generic.run_application(page, url, answerer, resume_file, letter_file, ask=ask, show=show_line,
@@ -467,6 +465,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                                               max_steps=GENERIC_MAX_STEPS, timeout_ms=PAGE_TIMEOUT_MS)
             if outcome == "closed":
                 warn(CLOSED_TEXT)
+            form_found = outcome == "review"   # it reached the last page (the Submit button check comes next)
         else:
             frame = open_application(page, url, PAGE_TIMEOUT_MS)
             try:
@@ -491,7 +490,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             if problem:
                 raise problem
             result = "filled"
-            verdict = policy.judge(job, pages_filled)
+            verdict = policy.judge(job, pages_filled, ats)
             if verdict is not None:
                 decision("ok" if verdict.submit else "warn", verdict.line())
             if verdict is not None and policy.submit_mode() == "on":
@@ -908,7 +907,7 @@ if __name__ == "__main__":
     parser.add_argument("--parked", action="store_true", help="work through the jobs set aside because they needed you (--list shows them, --url picks one)")
     parser.add_argument("--list", action="store_true", help="show what would be filled; open nothing")
     parser.add_argument("--parallel", type=int, default=PARALLEL_JOBS, help="applications open at once, each in its own window (1 = one at a time here)")
-    parser.add_argument("--submit", action="store_true", help="with --url: after you review the filled form, click Submit for you when you answer y (Greenhouse, Lever, Ashby)")
+    parser.add_argument("--submit", action="store_true", help="with --url: after you review the filled form, click Submit for you when you answer y (on Workday and other multi-page sites, once the form reaches its last page)")
     parser.add_argument("--full-auto", action="store_true", help="unattended: never ask you anything, park what needs you, and keep going: apply, scrape, repeat")
     parser.add_argument("--cycles", type=int, default=None, help="--full-auto: stop after this many scrapes (0 = apply to what is there and never scrape)")
     add_profile_arguments(parser)

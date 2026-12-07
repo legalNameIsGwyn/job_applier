@@ -262,7 +262,9 @@ see what the program would do before it is allowed to do it. Attended runs are n
 ### Submitting unattended (`AUTO_SUBMIT = "on"`)
 
 Set `AUTO_SUBMIT = "on"` in `config/apply_settings.py` (or a profile) and `--full-auto` clicks Submit itself. Try `"dry-run"` first and
-read a few verdicts. Only Greenhouse, Lever and Ashby are submitted; a filled Workday or generic job stays `filled`.
+read a few verdicts. Only sites listed in `AUTO_SUBMIT_SITES` are submitted. The default is `["greenhouse", "lever", "ashby"]`; add `"workday"` and/or
+`"generic"` (every other site) once you have watched them fill well. A filled job on any other site is `held` ("site not in
+`AUTO_SUBMIT_SITES`"), so you can review and send it yourself.
 
 - A job that needed you for any reason (no answer, an unticked box, a draft you must read) is parked before this step, as before.
 - Score below `AUTO_SUBMIT_MIN_SCORE` (or the run's `--min-score`): not submitted, recorded as `held` with the reason as its note.
@@ -275,9 +277,9 @@ read a few verdicts. Only Greenhouse, Lever and Ashby are submitted; a filled Wo
 
 ### Submitting one job (`--submit`)
 
-`python apply_jobs.py --url <job link> --submit` fills the form as usual, then asks `Submit this application?` (`y` clicks Submit, `n` leaves it open, `s` skips the job for good). It works on Greenhouse, Lever and Ashby forms; other sites are filled and left for you, as before. It can't be combined with `--parked`, `--list` or `--full-auto`.
+`python apply_jobs.py --url <job link> --submit` fills the form as usual, then asks `Submit this application?` (`y` clicks Submit, `n` leaves it open, `s` skips the job for good). It works on Greenhouse, Lever and Ashby, and on Workday and generic sites once the form reaches its last page (the Review page or the final page). If the run stopped earlier, it is left open for you as before. You answer `y` for every job, so `AUTO_SUBMIT_SITES` does not apply here. It can't be combined with `--parked`, `--list` or `--full-auto`.
 
-- It finds the button by its words (`Submit`, `Submit application`) and clicks nothing else. No button, several buttons or a disabled button: nothing is clicked and the job is parked as `Submit button not found`.
+- It finds the button by its words (`Submit`, `Submit application`) and clicks nothing else. A last page whose button says `Finish`, `Send` or `Review` is not clicked: the job is parked as `Submit button not found`. No button, several buttons or a disabled button: nothing is clicked and the job is parked as `Submit button not found`.
 - The job is recorded as `submitting` before the click, so a crash can't leave it looking untouched.
 - Afterwards the page is read. `applied` is recorded only when the page says the application was received. If nothing confirms it, the job is `submitted-unverified` (check it by hand). A bot check, a security-code request or an error page parks the job (you are asked first whether you finished it yourself).
 - What the page showed after Submit is saved in the job's application folder as `submit_<date>_<time>.txt` and `.png`.
