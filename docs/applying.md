@@ -139,20 +139,6 @@ screenshot in the job's application folder. To teach it a real confirmation page
 `applying/confirmation.py`. `SUBMIT_CONFIRM_WAIT_SECONDS` (default 20) is how long it looks before giving up.
 Self-test: `python -m applying.confirmation`
 
-### Submit one application (--submit)
-python apply_jobs.py --url <job link> --submit
-Fills the form, then asks "Submit this application?" (y = click Submit, n = not yet, s = skip for good).
-Works on Greenhouse, Lever and Ashby, and on Workday and generic sites once the form reaches its last page.
-"applied" is recorded only after the site's confirmation page is detected; otherwise the job is "submitted-unverified" (check it)
-or parked. Evidence is saved in the job's folder.
-
-### Unattended submit (AUTO_SUBMIT = "on")
-In config/apply_settings.py set AUTO_SUBMIT = "on" and --full-auto submits jobs by itself.
-Below AUTO_SUBMIT_MIN_SCORE a job is "held" (review it with --url <job> --submit). Nothing confirms = "submitted-unverified".
-Bot checks, codes and errors park the job. Start with "dry-run" and read a few verdicts first.
-AUTO_SUBMIT_SITES = ["greenhouse", "lever", "ashby"]   # add "workday" and/or "generic" to submit those too
-Jobs on other sites are "held" (review them with --url <job> --submit).
-
 The terminal output is colored like `main.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\settings.py`.
 
 ### Unattended mode (`--full-auto`)

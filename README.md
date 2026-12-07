@@ -23,7 +23,7 @@ python main.py                       (semi-auto: this is all you need)
 
 python apply_jobs.py                 (a separate command you run on purpose)
    -> find the employer's application link, check the posting is still open
-   -> fill the form with your documents attached, then STOP (it never clicks Submit yet)
+   -> fill the form with your documents attached, then STOP (it clicks Submit only when you ask: --submit, or AUTO_SUBMIT = "on" in --full-auto)
    -> add --full-auto to run it as an unattended loop that parks what needs you
 ```
 
@@ -83,7 +83,7 @@ python -m tools.show_jobs         # browse scored jobs in the same layout as mai
 Open `profiles\<name>\applications.xlsx`, click through the jobs, apply, and write anything in the `status` column
 (applied, rejected, interview...).
 
-**Full-auto: the bot fills the forms and stops before Submit.**
+**By default the bot fills the forms and stops before Submit.** To have it click Submit, see [Submitting applications](#submitting-applications).
 
 ```powershell
 python main.py
@@ -127,7 +127,7 @@ documents are made on the next run.
 ## Full-auto (unattended)
 
 `python apply_jobs.py --full-auto` runs without you: it applies to every eligible job, scrapes for more, and repeats
-until you stop it. It never asks a question. What it can't do, it **parks** for you. **Nothing is submitted yet.**
+until you stop it. It never asks a question. What it can't do, it **parks** for you. **By default nothing is submitted** (`AUTO_SUBMIT = "dry-run"`); see [Submitting applications](#submitting-applications).
 
 ```powershell
 python apply_jobs.py --full-auto                # the loop (Ctrl-C, or the control file, stops it)
@@ -141,9 +141,31 @@ python -m tools.control status                  # state of the loop, today's cou
   that stops the run after repeated failures. Details: [Applying](docs/applying.md#safety-rails-linkedin-account-caps-pauses-the-circuit-breaker).
 - **Checkboxes:** only required boxes clearly about privacy, terms, data processing or being contacted are ticked.
   Anything else parks the job (`AUTO_TICK_BOXES` in `config\apply_settings.py`).
-- **Dry-run:** after each job is filled, the program says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`)
-  and shows the count at the end of the run. Details: [Submit policy](docs/applying.md#submit-policy-nothing-is-submitted-yet).
+- **Dry-run (the default):** after each job is filled, the program says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`)
+  and shows the count at the end of the run. Details: [Submit policy](docs/applying.md#submit-policy).
 - Exit codes: 0 ok, 1 error, 2 another run holds the lock, 3 stopped.
+
+## Submitting applications
+
+The program clicks Submit only when you ask it to, and it records `applied` only after the site's confirmation page is detected.
+
+```powershell
+python apply_jobs.py --url <job link> --submit   # fill one job, review it, then answer y to click Submit
+```
+
+- **`--submit`** asks `Submit this application?` (`y` = click Submit, `n` = not yet, `s` = skip for good). It works on Greenhouse,
+  Lever and Ashby, and on Workday and generic sites once the form reaches its last page.
+- **Unattended:** set `AUTO_SUBMIT = "on"` in `config\apply_settings.py` and `--full-auto` submits jobs that pass the policy on the
+  sites in `AUTO_SUBMIT_SITES` (default Greenhouse, Lever, Ashby; add `"workday"` and `"generic"` when you trust them). A job below
+  `AUTO_SUBMIT_MIN_SCORE`, or on another site, is **held**: review it with `--url <job link> --submit`. Start with `"dry-run"` and read a
+  few verdicts first.
+- **Results:** `applied` = the page confirmed it. `submitted-unverified` = Submit was clicked but nothing confirmed it: check it by
+  hand. A bot check, security code or error page parks the job. `submitting` after a crash = check the employer's site or your email.
+  What the page showed is saved next to the job's documents as `submit_<date>_<time>.txt` and `.png`.
+- Details: [Submit policy](docs/applying.md#submit-policy), [Submitting unattended](docs/applying.md#submitting-unattended-auto_submit--on),
+  [Submitting one job](docs/applying.md#submitting-one-job---submit).
+
+---
 
 ## Status sync (sheet and database)
 
