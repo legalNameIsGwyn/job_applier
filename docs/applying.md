@@ -259,6 +259,16 @@ see what the program would do before it is allowed to do it. Attended runs are n
 - A job that needs you for any other reason (a question with no answer, a box you didn't allow, a form that stopped early) is
   parked as before; it never gets a verdict. `python -m tools.control status` shows the current policy on its `submit` line.
 
+### Submitting one job (`--submit`)
+
+`python apply_jobs.py --url <job link> --submit` fills the form as usual, then asks `Submit this application?` (`y` clicks Submit, `n` leaves it open, `s` skips the job for good). It works on Greenhouse, Lever and Ashby forms; other sites are filled and left for you, as before. It can't be combined with `--parked`, `--list` or `--full-auto`.
+
+- It finds the button by its words (`Submit`, `Submit application`) and clicks nothing else. No button, several buttons or a disabled button: nothing is clicked and the job is parked as `Submit button not found`.
+- The job is recorded as `submitting` before the click, so a crash can't leave it looking untouched.
+- Afterwards the page is read. `applied` is recorded only when the page says the application was received. If nothing confirms it, the job is `submitted-unverified` (check it by hand). A bot check, a security-code request or an error page parks the job (you are asked first whether you finished it yourself).
+- What the page showed after Submit is saved in the job's application folder as `submit_<date>_<time>.txt` and `.png`.
+- `SUBMIT_CONFIRM_WAIT_SECONDS` in `config/apply_settings.py` is how long it waits for the confirmation.
+
 ### Jobs that need you (parked jobs)
 
 **What happens to a parked job:** it is saved on the parked list (the `applications` table, status `parked`, with the

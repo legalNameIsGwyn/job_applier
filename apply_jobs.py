@@ -41,7 +41,7 @@ from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LI
 from config.apply_settings import (
     APPLY_MAX_PER_RUN, APPLY_WINDOW_DAYS, AUTO_FIND_LINKS, BROWSER_PROFILE_DIR, ENABLED_SITES,
     CHECK_STILL_OPEN, FIND_LINKS_MAX, HEADLESS, LINKEDIN_CLICK_APPLY, LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX, PAGE_TIMEOUT_MS,
-    SLOW_MO_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS,
+    SLOW_MO_MS, SUBMIT_CONFIRM_WAIT_SECONDS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS,
 )
 import config.apply_settings as _cfg
 from config.settings import COVER_LETTER_FILENAME, DB_PATH, DOC_WINDOW_DAYS, MAX_CONSECUTIVE_FAILURES, RESUME_FILENAME, MIN_SCORE
@@ -52,6 +52,7 @@ from core.sheet_sync import auto_sync
 from applying.form_filler import fill_form, open_application
 from applying import policy
 from applying.fill_report import save_fill_report
+from applying import confirmation, submitter
 from core.filters import filter_reason
 from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import MODEL, load_resume
@@ -369,8 +370,37 @@ def unattended_block(outcome: str, pages: list) -> Blocked | None:
         return Blocked(FIELDS_NEED_YOU, "; ".join(" ".join(n.split())[:40] for n in needs)[:120])
     return None
 
-def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None) -> str:
-    """Fill one application and wait for you. Returns applied | skipped | opened | closed.
+def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> str:
+    """--submit: you reviewed the form; y clicks Submit, n leaves it open, s skips the job for good.
+    Returns applied | submitted-unverified | skipped | opened. Raises Blocked when the click did not happen or the site refused."""
+    open_items = sum(len(r.attention) for r in report_pages)
+    if open_items:
+        warn(f"{open_items} field(s) above still need you. Fix them in the browser before you answer y.")
+    reply = ask("\n  Review the form and fix anything in the browser.\n"
+                "  Submit this application?  y = click Submit,  n = not yet,  s = skip this job for good: ").strip().lower()
+    if reply.startswith("s"):
+        return "skipped"
+    if not reply.startswith("y"):
+        return "opened"
+    outcome, files = submitter.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
+    if files:
+        note(f"What the page showed after Submit is saved: {files[0].parent}")
+    if outcome.status == confirmation.CONFIRMED:
+        decision("ok", f"submitted: {outcome.detail}")
+        return "applied"
+    if outcome.status == confirmation.UNVERIFIED:
+        decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
+        return "submitted-unverified"
+    decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: you are here, so you may be able to finish it
+    reply = ask("  Finish it in the browser if you can.  a = it went through,  Enter = it did not: ").strip().lower()
+    if reply.startswith("a"):
+        return "applied"
+    raise Blocked(outcome.reason, outcome.detail)
+
+
+def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None, submit: bool = False) -> str:
+    """Fill one application and wait for you. Returns applied | skipped | opened | closed | submitted-unverified.
+    With submit=True (--submit, Greenhouse / Lever / Ashby only) it can click Submit for you after you say y.
     Raises Blocked when the job needs you and parking is on (applying/blocked.py); run() parks it."""
     resume = load_resume()
     resume_file, letter_file = document_files(job)
@@ -388,6 +418,10 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
     result = "error"                     # stays "error" if something raises before you answer
     verdict = None                       # --full-auto: would this filled job be submitted? (applying/policy.py)
     outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
+    form_found = False                   # the single-page filler found a form (--submit needs one)
+    if submit and (ats == "workday" or ats in GENERIC_SITES):
+        warn(f"--submit doesn't work on {ats} yet: it is filled and left for you, as before.")
+        submit = False
     try:
         if ats == "workday":
             import applying.workday as workday
@@ -420,6 +454,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             else:
                 if closed_in_text(body[:3000]):
                     warn("The page mentions the job being closed or unavailable. Check before filling in more.")
+                form_found = True
                 capture(fill_form(frame, answerer, resume_file, letter_file))
         if full_auto():   # nobody is here to answer: park what needs you, record the rest as filled (it is never submitted)
             problem = unattended_block(outcome, pages_filled)
@@ -430,7 +465,11 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             if verdict is not None:
                 decision("ok" if verdict.submit else "warn", verdict.line())
             note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
+        elif submit and form_found and outcome == "review":
+            result = ask_submit(page, job, url, ats, pages_filled, ask)
         else:
+            if submit:
+                warn("No form was found, so there is nothing to submit. It's open in the browser for you.")
             reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
                         "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
             reply = reply.strip().lower()
@@ -490,7 +529,7 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
     return keep
 
 
-def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS) -> PassResult:
+def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS, submit=False) -> PassResult:
     """One apply pass. Returns a PassResult for the --full-auto loop: how many jobs got a status, whether too many
     failed in a row, and whether a stop ended the pass. Attended runs ignore it."""
     init_db()
@@ -586,7 +625,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                 print()
                 job_head(job["title"], job["company"], link)
                 try:
-                    status = apply_to_job(context, job, link, ats)
+                    status = apply_to_job(context, job, link, ats, submit=submit)
                 except KeyboardInterrupt:
                     print()
                     request_stop()
@@ -612,7 +651,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                 record_application(job["job_url"], status, apply_url=link, ats=ats)
                 handled += 1
                 failures = 0
-                if status in ("applied", "filled"):
+                if status in ("applied", "filled", "submitted-unverified"):
                     budget.record_apply(active_profile_name(), ats)   # counts toward DAILY_APPLY_CAP and SITE_DAILY_CAPS
                 if status == "applied":
                     try:
@@ -822,7 +861,7 @@ def show_banner(mode: str, min_score) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Fill job applications in a browser. Never submits.")
+    parser = argparse.ArgumentParser(description="Fill job applications in a browser. Submits only with --url and --submit, after you say y.")
     parser.add_argument("--top", type=int, default=APPLY_MAX_PER_RUN, help="most jobs to open this run")
     parser.add_argument("--min-score", type=float, default=MIN_SCORE)
     parser.add_argument("--days", type=int, default=APPLY_WINDOW_DAYS)
@@ -836,12 +875,17 @@ if __name__ == "__main__":
     parser.add_argument("--parked", action="store_true", help="work through the jobs set aside because they needed you (--list shows them, --url picks one)")
     parser.add_argument("--list", action="store_true", help="show what would be filled; open nothing")
     parser.add_argument("--parallel", type=int, default=PARALLEL_JOBS, help="applications open at once, each in its own window (1 = one at a time here)")
+    parser.add_argument("--submit", action="store_true", help="with --url: after you review the filled form, click Submit for you when you answer y (Greenhouse, Lever, Ashby)")
     parser.add_argument("--full-auto", action="store_true", help="unattended: never ask you anything, park what needs you, and keep going: apply, scrape, repeat")
     parser.add_argument("--cycles", type=int, default=None, help="--full-auto: stop after this many scrapes (0 = apply to what is there and never scrape)")
     add_profile_arguments(parser)
     args = parser.parse_args()
     if args.cycles is not None and (not args.full_auto or args.cycles < 0):
         parser.error("--cycles needs --full-auto and a number of 0 or more")
+    if args.submit and not args.url:
+        parser.error("--submit needs --url: it submits one job you name, after you review it")
+    if args.submit and (args.parked or args.list or args.full_auto):
+        parser.error("--submit can't be combined with --parked, --list or --full-auto")
     apply_profile_arguments(args)
     runlog.start("apply", profile=active_profile_name())
     if args.full_auto:
@@ -875,7 +919,7 @@ if __name__ == "__main__":
                     if not run_unattended_loop(args):   # apply, scrape, repeat until you stop it
                         finish(EXIT_ERROR)              # the circuit breaker ended it
                 else:
-                    run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel)
+                    run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel, args.submit)
     except KeyboardInterrupt:
         request_stop()
     except Exception:

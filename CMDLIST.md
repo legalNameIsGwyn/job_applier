@@ -27,6 +27,7 @@ Every command takes `--profile NAME`.
 | `python -m tools.show_jobs` | Top scored jobs |
 | `python apply_jobs.py --list` | Which top jobs can be filled, and which can't and why |
 | `python apply_jobs.py --top 3` | Fill the 3 best applications in the browser (never submits) |
+| `python apply_jobs.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (Greenhouse, Lever, Ashby) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
 | `python apply_jobs.py --full-auto` | Unattended loop: never asks, parks what needs you; applies, scrapes, repeats until you stop it |
@@ -194,5 +195,5 @@ Ratings are saved as you go; models are revealed with average scores when you st
 - **Database:** `data\jobs_db.sqlite`. All state persists between runs. Jobs are stored once; each profile scores them separately.
 - **Statuses:** `scored`, `scoring_failed`, `filtered` (title, company, years or applicants), `blocked` (clearance or citizenship; no description kept), `closed` (posting closed; no description kept) and `duplicate`. A saved job found closed later gets an `applications` row with status `closed` instead; its score and documents stay.
 - **Licenses and certifications:** list them in `resume.json` (`licenses`, `certifications`). A job that requires one you don't list is flagged with `⚠ license`, never dropped.
-- **Never submits:** `apply_jobs.py` fills forms and stops. You review and send each one yourself.
+- **Submits only when you ask:** `apply_jobs.py` fills forms and stops. Only `--url <job> --submit` can click Submit, one job at a time, after you review it and answer `y`.
 - **More detail:** see the [README](README.md) and the pages in `docs\`.
