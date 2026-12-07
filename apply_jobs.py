@@ -370,6 +370,43 @@ def unattended_block(outcome: str, pages: list) -> Blocked | None:
         return Blocked(FIELDS_NEED_YOU, "; ".join(" ".join(n.split())[:40] for n in needs)[:120])
     return None
 
+def click_submit(page, job: dict, url: str, ats: str):
+    """Click Submit and say what the page did. Returns (status, outcome): status is "applied" (confirmed) or
+    "submitted-unverified", or None for a problem (bot check, code, rejected). Raises Blocked when nothing was clicked."""
+    outcome, files = submitter.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
+    if files:
+        note(f"What the page showed after Submit is saved: {files[0].parent}")
+    if outcome.status == confirmation.CONFIRMED:
+        decision("ok", f"submitted: {outcome.detail}")
+        return "applied", outcome
+    if outcome.status == confirmation.UNVERIFIED:
+        decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
+        return "submitted-unverified", outcome
+    decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: attended, you may be able to finish it
+    return None, outcome
+
+
+def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) -> str:
+    """--full-auto with AUTO_SUBMIT = "on", after a job was filled with nothing left for you. Returns filled | held |
+    applied | submitted-unverified. Raises Blocked when the click did not happen or the site refused the application."""
+    if not verdict.submit:
+        record_application(job["job_url"], "held", apply_url=url, ats=ats, note="; ".join(verdict.reasons)[:200])
+        note("Held, not submitted. Review it with  python apply_jobs.py --url <job link> --submit")
+        return "held"
+    if not form_found:
+        warn(f"The submit engine can't do {ats} yet: it stays filled for you.")
+        return "filled"
+    if not control.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
+        note("Stopped before Submit. The job stays filled.")
+        return "filled"
+    status, outcome = click_submit(page, job, url, ats)
+    if status is None:
+        raise Blocked(outcome.reason, outcome.detail)
+    record_application(job["job_url"], status, apply_url=url, ats=ats, note=outcome.detail[:200])
+    policy.count_submitted(status)
+    return status
+
+
 def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> str:
     """--submit: you reviewed the form; y clicks Submit, n leaves it open, s skips the job for good.
     Returns applied | submitted-unverified | skipped | opened. Raises Blocked when the click did not happen or the site refused."""
@@ -382,16 +419,9 @@ def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> 
         return "skipped"
     if not reply.startswith("y"):
         return "opened"
-    outcome, files = submitter.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
-    if files:
-        note(f"What the page showed after Submit is saved: {files[0].parent}")
-    if outcome.status == confirmation.CONFIRMED:
-        decision("ok", f"submitted: {outcome.detail}")
-        return "applied"
-    if outcome.status == confirmation.UNVERIFIED:
-        decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
-        return "submitted-unverified"
-    decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: you are here, so you may be able to finish it
+    status, outcome = click_submit(page, job, url, ats)
+    if status:
+        return status
     reply = ask("  Finish it in the browser if you can.  a = it went through,  Enter = it did not: ").strip().lower()
     if reply.startswith("a"):
         return "applied"
@@ -464,7 +494,10 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             verdict = policy.judge(job, pages_filled)
             if verdict is not None:
                 decision("ok" if verdict.submit else "warn", verdict.line())
-            note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
+            if verdict is not None and policy.submit_mode() == "on":
+                result = auto_submit(page, job, url, ats, verdict, form_found)
+            else:
+                note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
         elif submit and form_found and outcome == "review":
             result = ask_submit(page, job, url, ats, pages_filled, ask)
         else:

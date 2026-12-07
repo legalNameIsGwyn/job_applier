@@ -1,17 +1,17 @@
 """The submit policy: which required checkboxes --full-auto ticks, and whether a filled job WOULD be submitted.
 
-Nothing is submitted yet (the submit engine is a later phase). Today this module does two things, both only in a
---full-auto run:
+This module does two things, both only in a --full-auto run (apply_jobs.py acts on the verdict; see AUTO_SUBMIT):
 
   1. Required checkboxes. AUTO_TICK_BOXES lists which kinds get ticked: "consent" (ONLY boxes clearly identified as
      privacy policy, terms of use/service, data processing/protection, or permission to be contacted), "attestation"
      (legal statements: "I certify", "signature", "under penalty of perjury"...) and "all" (both of those). A box
      that matches neither ("I am at least 18", "I am authorized to work") is "other": it is NEVER ticked, whatever
      the setting, so the job parks for you. [] ticks nothing. A box that is not ticked is left for you, as always.
-  2. The dry-run verdict. AUTO_SUBMIT = "off" | "dry-run" | "on". After a job is filled, "dry-run" (and "on", which
-     acts like it until the submit engine exists) works out whether the program WOULD submit it and, if not, why:
-     the score is below AUTO_SUBMIT_MIN_SCORE (None = the apply minimum score of the run). The verdict goes to the
-     run log (SUBMIT), the job's fill_report.txt and a count at the end of the run. The job stays "filled" either way.
+  2. The dry-run verdict. AUTO_SUBMIT = "off" | "dry-run" | "on". After a job is filled, the verdict says whether it
+     should be submitted and, if not, why: the score is below AUTO_SUBMIT_MIN_SCORE (None = the apply minimum score
+     of the run). The verdict goes to the run log (SUBMIT), the job's fill_report.txt and a count at the end of the run.
+     "dry-run": nothing is submitted, the job stays "filled" either way.
+     "on": a job that passes is submitted (Greenhouse, Lever, Ashby); one below the floor is recorded as "held".
 
 A model-drafted answer parks the job (it needs you to read it) unless AUTO_SUBMIT_DRAFTED is True.
 Attended runs are never changed by anything here.
@@ -133,16 +133,18 @@ class Verdict:
     ticked: int = 0
 
     def line(self) -> str:
+        if self.mode == "on":
+            return "submitting" if self.submit else "held: " + "; ".join(self.reasons)
         what = "would submit" if self.submit else "would hold: " + "; ".join(self.reasons)
-        return f"{what} ({self.mode}; nothing is submitted yet)"
+        return f"{what} ({self.mode}; nothing is submitted)"
 
 
-_tally = {"would_submit": 0, "held": 0}
+_tally = {"would_submit": 0, "held": 0, "applied": 0, "unverified": 0}
 _held_reasons: dict[str, int] = {}
 
 
 def reset_tally() -> None:
-    _tally.update(would_submit=0, held=0)
+    _tally.update(would_submit=0, held=0, applied=0, unverified=0)
     _held_reasons.clear()
 
 
@@ -151,8 +153,6 @@ def judge(job: dict, pages: list) -> Verdict | None:
     mode = submit_mode()
     if mode == "off" or not full_auto():
         return None
-    if mode == "on":
-        _warn_once("on", 'AUTO_SUBMIT = "on": the submit engine is not built yet, so this acts like "dry-run" (nothing is submitted).')
     score = float(job.get("match_score") or 0)
     floor = submit_floor()
     reasons = []
@@ -171,22 +171,34 @@ def judge(job: dict, pages: list) -> Verdict | None:
     return verdict
 
 
+def count_submitted(status: str) -> None:
+    """apply_jobs tells the policy how a Submit click ended ("applied" or "submitted-unverified"), for the run summary."""
+    _tally["applied" if status == "applied" else "unverified"] += 1
+
+
 def show_summary() -> None:
     """End of a run: how many filled jobs would have been submitted. Silent when there were no verdicts."""
     total = _tally["would_submit"] + _tally["held"]
     if not total:
         return
     held = ", ".join(f"{n} x {why}" for why, n in sorted(_held_reasons.items()))
-    tag("SUBMIT", f"{submit_mode()}: of {total} filled job(s), {_tally['would_submit']} would be submitted and "
-        f"{_tally['held']} held" + (f" ({held})." if held else ".") + " Nothing was submitted.")
+    if submit_mode() == "on":
+        sent = _tally["applied"] + _tally["unverified"]
+        tag("SUBMIT", f"on: of {total} filled job(s), {_tally['applied']} submitted and confirmed, {_tally['unverified']} submitted "
+            f"but unconfirmed (check them), {_tally['held']} held" + (f" ({held})" if held else "")
+            + f", {_tally['would_submit'] - sent} not submitted (parked after the click, stopped, or an unsupported site).",
+            "warn" if _tally["unverified"] else None)
+    else:
+        tag("SUBMIT", f"{submit_mode()}: of {total} filled job(s), {_tally['would_submit']} would be submitted and "
+            f"{_tally['held']} held" + (f" ({held})." if held else ".") + " Nothing was submitted.")
     runlog.log("SUBMIT", "summary", mode=submit_mode(), filled=total, would_submit=_tally["would_submit"],
-               held=_tally["held"], held_because=held or None)
+               held=_tally["held"], submitted=_tally["applied"], unverified=_tally["unverified"], held_because=held or None)
 
 
 def describe() -> str:
     """One line for  python -m tools.control status."""
     boxes = ", ".join(sorted(tick_boxes())) or "none"
     floor = getattr(_cfg, "AUTO_SUBMIT_MIN_SCORE", None)
-    return (f'AUTO_SUBMIT = "{submit_mode()}" (nothing is submitted yet); score floor '
+    return (f'AUTO_SUBMIT = "{submit_mode()}" ({"jobs that pass are SUBMITTED" if submit_mode() == "on" else "nothing is submitted"}); score floor '
             f'{floor if floor is not None else "= the apply minimum score"}; '
             f'--full-auto ticks required boxes: {boxes}; drafted answers {"allowed" if getattr(_cfg, "AUTO_SUBMIT_DRAFTED", False) else "park the job"}')

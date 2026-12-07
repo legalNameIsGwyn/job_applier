@@ -207,12 +207,12 @@ job-board lookups), `BROWSER`, `BUDGET` and `PACING` (daily counts and pauses),`
 (the dry-run verdict) and `LOOP`. Each field is logged with its label, the answer and where the answer came from, so 
 `data\logs\<date>.log` shows exactly what was filled.
 
-### Submit policy (nothing is submitted yet)
+### Submit policy
 In `--full-auto`, the program ticks only required checkboxes it clearly identifies as consent (privacy policy, terms,
 data processing, permission to be contacted). Any other required box, including "I am at least 18" and legal
 statements, is left for you and the job parks. Change this with `AUTO_TICK_BOXES` in `config/apply_settings.py`.
-After each job is filled, a dry-run says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`). The score floor is
-`AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
+After each job is filled, a dry-run says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`, the default). With
+`AUTO_SUBMIT = "on"` it really submits (see below). The score floor is `AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
 
 ### Safety rails (LinkedIn account, caps, pauses, the circuit breaker)
 Your LinkedIn account is real, so every page the program opens in your logged-in browser is counted. The counts are in
@@ -237,7 +237,7 @@ Your LinkedIn account is real, so every page the program opens in your logged-in
   count over. A single crashed scrape is retried after the usual backoff. `None` turns the breaker off.
 - `AUTO_FIND_LINKS` is now on: the company's own job board is searched first, so LinkedIn is opened less.
 
-### Submit policy (nothing is submitted yet)
+### Submit policy
 The submit engine itself is a later step. These settings (`config/apply_settings.py`) already work in `--full-auto`, so you can
 see what the program would do before it is allowed to do it. Attended runs are never changed by any of them.
 
@@ -251,13 +251,27 @@ see what the program would do before it is allowed to do it. Attended runs are n
 - **`AUTO_SUBMIT = "dry-run"`** (`"off"` | `"dry-run"` | `"on"`). After each job is filled, the program works out whether it
   *would* submit it and why not, and shows it on screen, in the job's `fill_report.txt` (`Submit:` line), in the run log
   (`SUBMIT/verdict`) and as a count at the end of the run ("1 would be submitted and 2 held"). The job is recorded as `filled`
-  either way. `"off"` skips all of this. `"on"` acts like `"dry-run"` until the submit engine exists, and says so.
+  either way in `"dry-run"`. `"off"` skips all of this. `"on"` submits for real: see "Submitting unattended" below.
 - **`AUTO_SUBMIT_MIN_SCORE = None`**: a job below this score is held (still filled, left for you). `None` = the minimum score of the
   run (`--min-score`).
 - **`AUTO_SUBMIT_DRAFTED = False`**: an answer the local model drafted parks the job, because you should read it first. `True`
   accepts drafts in `--full-auto` (attended runs always flag them).
 - A job that needs you for any other reason (a question with no answer, a box you didn't allow, a form that stopped early) is
   parked as before; it never gets a verdict. `python -m tools.control status` shows the current policy on its `submit` line.
+
+### Submitting unattended (`AUTO_SUBMIT = "on"`)
+
+Set `AUTO_SUBMIT = "on"` in `config/apply_settings.py` (or a profile) and `--full-auto` clicks Submit itself. Try `"dry-run"` first and
+read a few verdicts. Only Greenhouse, Lever and Ashby are submitted; a filled Workday or generic job stays `filled`.
+
+- A job that needed you for any reason (no answer, an unticked box, a draft you must read) is parked before this step, as before.
+- Score below `AUTO_SUBMIT_MIN_SCORE` (or the run's `--min-score`): not submitted, recorded as `held` with the reason as its note.
+  Open it with `python apply_jobs.py --url <job link> --submit` when you want to send it.
+- Otherwise the same engine as `--submit` clicks the single Submit button and reads the page. `applied` only when the page confirms;
+  `submitted-unverified` when nothing confirms (check it); a bot check, security code or error parks the job.
+- A stop or pause (`python -m tools.control stop|pause`) is checked right before the click, never after it.
+- A crash mid-click leaves the job as `submitting`; it is never retried automatically. Check it by hand.
+- The end-of-run line counts submitted, unconfirmed, held and not-submitted jobs. Confirmed jobs also start tracking, like `applied`.
 
 ### Submitting one job (`--submit`)
 
