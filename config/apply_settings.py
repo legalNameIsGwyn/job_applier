@@ -69,7 +69,7 @@ CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | 
 LOCK_DIR = PROJECT_DIR / "data" / "locks"             # one small file per running program, so runs don't overlap
 LOOP_BACKOFF_START_MINUTES = 60   # --full-auto: a scrape that finds nothing new, wait this long before the next one
 LOOP_BACKOFF_MAX_MINUTES = 360    # ...doubling each time up to this; back to the start value when new jobs appear
-SCRAPE_MIN_GAP_MINUTES = 30       # a scrape never starts sooner than this after the previous one started
+SCRAPE_MIN_GAP_MINUTES = 15       # a scrape never starts sooner than this after the previous one started
 LOOP_STATE_FILE = PROJECT_DIR / "data" / "loop_state.json"   # remembers the wait between restarts (one entry per profile)
 
 # ------------------------------------------- safety rails: the LinkedIn account, daily caps, pauses, the circuit breaker

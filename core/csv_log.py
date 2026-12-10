@@ -393,7 +393,7 @@ def open_rows(path: Path | None = None) -> list[dict]:
     if loaded is None:
         return []
     return [{"job_url": _text(r.get("job_url")), "title": _text(r.get("title")), "company": _text(r.get("company")),
-             "last_checked": _text(r.get("last_checked"))}
+             "last_checked": _text(r.get("last_checked")), "date": _text(r.get("date"))}
             for r in loaded[1] if _text(r.get("job_url")) and not _text(r.get("status"))]
 
 

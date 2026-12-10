@@ -9,7 +9,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
 
-DEFAULT_PROFILE = "software"   # the profile used when you don't pass --profile
+DEFAULT_PROFILE = "admin"   # the profile used when you don't pass --profile
 MIN_SCORE = 5
 ACTIVE_PROFILE = DEFAULT_PROFILE
 
@@ -78,6 +78,8 @@ CHECK_AVAILABILITY_OTHER_SITES = False    # also ask Indeed and other sites whet
 
 AVAILABILITY_ASK = True                   # after the summary, ask you about saved jobs the sites would not answer for (only when you are at the keyboard)
 AVAILABILITY_RECHECK = True               # main.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
+INDEED_BROWSER_CHECK = True               # check Indeed postings in a real browser for Indeed's own "This job has expired" banner (plain requests are refused, so Indeed jobs otherwise end up in "check yourself")
+INDEED_STALE_DAYS = 14                    # ...but only jobs added at least this many days ago AND not checked within this many days (0 = every Indeed job, every time)
 AVAILABILITY_RECHECK_DAYS = 1             # skip a job checked within this many days (0 = check every job every run; python -m tools.check --availability ignores this)
 
 RATE_LIMIT_BACKOFF_SECONDS = 30           # first wait after a 429; doubles/triples on repeats

@@ -11,13 +11,13 @@ runs as a module: `python -m tools.summary`.
 Every command takes `--profile NAME`.
 
 
-| Command | What it does |
-|---|---|
-| `python -m tools.profile list` | Every profile, with its resume and data status |
-| `python -m tools.profile new NAME` | Guided setup; writes `profiles\NAME\profile.py` |
-| `python -m tools.profile show NAME` | What it changes, and where each value comes from |
-| `python -m tools.profile check NAME` | Validate it (prompts, patterns, resume, licenses) without running anything |
-| `python -m tools.profile rename OLD NEW` | Move the folder and keep its scores, ratings and history |
+| Command                                  | What it does                                                               |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `python -m tools.profile list`           | Every profile, with its resume and data status                             |
+| `python -m tools.profile new NAME`       | Guided setup; writes `profiles\NAME\profile.py`                            |
+| `python -m tools.profile show NAME`      | What it changes, and where each value comes from                           |
+| `python -m tools.profile check NAME`     | Validate it (prompts, patterns, resume, licenses) without running anything |
+| `python -m tools.profile rename OLD NEW` | Move the folder and keep its scores, ratings and history                   |
 
 ## Daily use
 | Command | What it does |
@@ -36,7 +36,7 @@ Every command takes `--profile NAME`.
 While `main.py` runs, each job gets `[FILTER] Checking job: …` and then `Removed: …` (with the reason) or `Accepted: …`.
 A job removed for a clearance or citizenship requirement (in its title, or in its description) is saved with status `blocked`, the reason and no description.
 A posting LinkedIn says is closed is saved with status `closed` and no description. After scoring, a `RE-CHECK` step asks each saved job that has documents
-whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Jobs it can't check are left for you if `AVAILABILITY_ASK = True`: each link opens in your browser and you answer
+whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed jobs are read in a browser for the "expired" banner, only once they are `INDEED_STALE_DAYS` (14) days old. Jobs it can't check are left for you if `AVAILABILITY_ASK = True`: each link opens in your browser and you answer
 `o` (open), `c` (closed), `b` (reopen the link), `s` (skip) or `q` (stop).
 
 ## Viewing jobs: `tools.show_jobs`

@@ -22,6 +22,7 @@ from config.settings import (
 )
 from core import csv_log
 from core.console import INDENT, link, tag
+from core import indeed_check
 from core.job_status import check_open
 from core.stop import stop_requested, wait as stop_wait
 
@@ -40,11 +41,23 @@ def mark_closed_elsewhere(df: pd.DataFrame, enabled: bool = CHECK_AVAILABILITY_O
         df["closed"] = False
     if not enabled:
         return df
+    def worth_asking(url: str) -> bool:
+        if indeed_check.is_indeed(url) and indeed_check.enabled():   # Indeed has its own switch and its own staleness rule
+            return indeed_check.is_stale(date.today(), None)   # a job scraped just now is not stale
+        return enabled
     todo = [idx for idx, row in df.iterrows()
-            if "linkedin.com" not in str(row.get("job_url", "")) and str(row.get("job_url", "")).startswith("http")]
+            if "linkedin.com" not in str(row.get("job_url", "")) and str(row.get("job_url", "")).startswith("http")
+            and worth_asking(str(row["job_url"]))]
     if not todo:
         return df
     tag("AVAILABILITY", f"Asking {len(todo)} job(s) on other sites whether they are still open.")
+    try:
+        return _ask_other_sites(df, todo, check, delay)
+    finally:
+        indeed_check.close()
+
+
+def _ask_other_sites(df, todo, check, delay):
     for n, idx in enumerate(todo, start=1):
         if stop_requested():
             tag("AVAILABILITY", "Stopped by you. The jobs not asked about yet are kept as open.", "warn")
@@ -67,13 +80,14 @@ PROTECTED = ("applied", "skipped", "closed")   # an application row in one of th
 
 
 def pick_rows(csv_rows: list, db_jobs: dict, app_status: dict, tracked: set, skip: set,
-              days: float = AVAILABILITY_RECHECK_DAYS, today: date | None = None) -> tuple[list, dict]:
+              days: float = AVAILABILITY_RECHECK_DAYS, today: date | None = None,
+              indeed_days: float | None = None) -> tuple[list, dict]:
     """Which CSV rows (jobs with documents and no status yet) to check. Returns (rows, why the others were left out).
 
     db_jobs: url -> (job id, last_checked datetime or None); app_status: job id -> applications.status.
     """
     today = today or date.today()
-    out, left = [], {"this run": 0, "applied or handled": 0, "checked recently": 0}
+    out, left = [], {"this run": 0, "applied or handled": 0, "checked recently": 0, "Indeed, not stale yet": 0}
     for row in csv_rows:
         url = row["job_url"]
         job_id, stamp = db_jobs.get(url, (None, None))
@@ -88,7 +102,13 @@ def pick_rows(csv_rows: list, db_jobs: dict, app_status: dict, tracked: set, ski
                     last = date.fromisoformat(row["last_checked"][:10])
                 except ValueError:
                     pass
-            if days and last and (today - last) < timedelta(days=days):
+            if indeed_days is not None and indeed_check.is_indeed(url):
+                # Indeed: only jobs added `indeed_days`+ days ago and not checked within that many days
+                if indeed_check.is_stale(row.get("date"), last, indeed_days, today):
+                    out.append(row)
+                else:
+                    left["Indeed, not stale yet"] += 1
+            elif days and last and (today - last) < timedelta(days=days):
                 left["checked recently"] += 1
             else:
                 out.append(row)
@@ -149,7 +169,8 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
         tag("AVAILABILITY", "CSV_LOG is off, so there is no list of jobs with documents to check.")
         return counts
     db_jobs, app_status, tracked = _load(db_path)
-    todo, left = pick_rows(csv_log.open_rows(), db_jobs, app_status, tracked, set(skip_urls), days)
+    todo, left = pick_rows(csv_log.open_rows(), db_jobs, app_status, tracked, set(skip_urls), days,
+                           indeed_days=indeed_check.stale_days() if indeed_check.enabled() else None)
     skipped = ", ".join(f"{n} {why}" for why, n in left.items() if n)
     tag("AVAILABILITY", f"Re-checking {len(todo)} saved job(s) that have documents" + (f" (left out: {skipped})" if skipped else "") + ".")
     updates = {}
@@ -184,6 +205,7 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
                 sleep(random.uniform(*delay))
     finally:   # also on Ctrl-C: what was checked so far is written down
         csv_log.update_rows(updates)
+        indeed_check.close()
     if stop_requested():
         tag("AVAILABILITY", "Stopped by you. The jobs not checked yet are checked next run.", "warn")
     tag("AVAILABILITY", f"{counts['open']} open, {counts['closed']} closed"

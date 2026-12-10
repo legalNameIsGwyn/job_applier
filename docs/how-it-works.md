@@ -56,7 +56,11 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   with a blank `status`) are still open. Skipped: jobs from this run's scrape, jobs you applied to, skipped or tracked, and jobs checked within
   `AVAILABILITY_RECHECK_DAYS` days. A closed one gets an `applications` row with status `closed` (score and documents stay) and `closed` in the applications list `status`.
   Every answer stamps `last_checked` (database and applications list). A job a site won't answer for is tried again next run, and with `AVAILABILITY_ASK = True` you are
-  asked about it after the summary: each link opens in your browser and you answer open / closed / skip. `python -m tools.check --availability` does the
+  asked about it after the summary: each link opens in your default browser (not the applier's) and you answer open / closed / skip.
+  **Indeed** refuses plain requests, so its postings are read in a real browser (`core\indeed_check.py`, `INDEED_BROWSER_CHECK`): a page showing Indeed's
+  "This job has expired on Indeed" banner is `closed`, a normal job page is `open`, and a bot check or unreadable page is "no answer" (never guessed). Only **stale**
+  Indeed jobs are opened: added at least `INDEED_STALE_DAYS` days ago (default 14) and not checked within that many days. A short window opens (no login, no saved
+  profile), and after the first bot check in a run the other Indeed jobs wait for the next run. `python -m tools.check --availability` does the
   same on demand, and `python -m tools.check --mark URL` marks a job closed by hand.
 - **Drops after the detailed check:** a required item whose kind is in `DROP_ON_MISSING_KINDS` (default: clearance) that your
   resume doesn't show drops the job the same way (status `blocked`, no description). Licenses and certifications are only
