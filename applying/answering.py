@@ -24,7 +24,7 @@ from config.settings import DESCRIPTION_CHARS_WRITING
 from core.console import INDENT, paint
 import config.apply_settings as _cfg
 from applying.auto_mode import full_auto
-from applying.notify import notify
+from applying.notify import notify, ping
 from core import runlog
 from core.prompt import has_terminal, timed_input
 
@@ -199,6 +199,7 @@ class Answerer:
                 if value is None:
                     raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])
             else:
+                ping()   # --url / --parked: a question is waiting for you
                 value = self._ask_user(label, kind, options)
             if value is not None:
                 self._remember(key, value)

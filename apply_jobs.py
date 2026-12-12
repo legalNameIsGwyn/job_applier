@@ -34,7 +34,7 @@ from pathlib import Path
 import db.tracking as tracking
 from applying.answering import Answerer
 from applying.blocked import BOT_CHECK, Blocked, FIELDS_NEED_YOU, FILL_ERROR, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled, set_parking
-from applying.notify import notify
+from applying.notify import notify, ping
 from documents.application_maker import create_application, job_folder, name_fields, render_name
 from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, application_url, detect_ats,
                  site_key)
@@ -314,7 +314,7 @@ def show_result(status: str) -> None:
 
 
 def park_job(job: dict, link: str, ats: str, blocked: Blocked, number: int, total: int, parked: list) -> None:
-    """Put a job that needs you on the parked list, tell you (terminal line and beep), and remember it for this run's summary."""
+    """Put a job that needs you on the parked list, tell you (a terminal line, no beep), and remember it for this run's summary."""
     try:
         record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats)
     except Exception as e:   # a database hiccup must not stop the run; the job is simply offered again next time
@@ -348,6 +348,7 @@ def offer_parked(parked: list[dict]) -> None:
         return
     if mode != "auto":   # "ask", and anything unrecognised
         print()
+        ping()   # a question is waiting for you
         try:
             reply = ask_you(f"Do the {len(parked)} job(s) parked in this run now? (y/n): ")
         except (KeyboardInterrupt, EOFError):
@@ -413,6 +414,7 @@ def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> 
     open_items = sum(len(r.attention) for r in report_pages)
     if open_items:
         warn(f"{open_items} field(s) above still need you. Fix them in the browser before you answer y.")
+    ping()   # a question is waiting for you
     reply = ask("\n  Review the form and fix anything in the browser.\n"
                 "  Submit this application?  y = click Submit,  n = not yet,  s = skip this job for good: ").strip().lower()
     if reply.startswith("s"):
@@ -422,6 +424,7 @@ def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> 
     status, outcome = click_submit(page, job, url, ats)
     if status:
         return status
+    ping()   # a question is waiting for you
     reply = ask("  Finish it in the browser if you can.  a = it went through,  Enter = it did not: ").strip().lower()
     if reply.startswith("a"):
         return "applied"

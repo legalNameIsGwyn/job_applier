@@ -2,6 +2,15 @@
 
 Patterns are regular expressions (case-insensitive) in raw strings, so write a
 backslash once, e.g. r"\bsenior\b".
+
+WHERE EACH RULE IS USED (a job meets them in this order)
+  1. Before the description is fetched:  BLOCKED_TITLE_WORDS, LEVEL_SUFFIX_PATTERN, BLOCKED_COMPANIES   (core/filters.py)
+  2. After the description is fetched:   MAX_MIN_YEARS                                                  (core/filters.py)
+  3. While scoring (the score becomes 0): BLOCKER_PATTERNS, unless NO_BLOCKER_PATTERN matches            (core/scorer.py)
+  4. In the detailed check:              HARD_REQ_KINDS, HARD_REQ_CAP, DROP_ON_MISSING_KINDS            (core/compat.py; set in config/settings.py)
+
+WHICH VALUE WINS: a profile's profile.py beats this file. A list set there REPLACES the whole list here, so a profile
+that sets BLOCKED_TITLE_WORDS = ["lead"] no longer blocks "senior" unless it lists it too.
 """
 
 # ------------------------------------------------- skipped before descriptions are fetched
@@ -9,7 +18,7 @@ backslash once, e.g. r"\bsenior\b".
 # Regular expressions, case-insensitive, matched as whole words, so a plural needs its own ending (r"telemarketers?").
 BLOCKED_TITLE_WORDS = [
     "senior", r"sr\.?", r"team lead", r"tech(nical)? lead", r"(lead|staff) (software )?(engineer|developer)",
-    "principal", "manager", "director", "head of", "architect", "vp", "vice president", "chief", "distinguished",
+    "principal", "manager", "director", "head of", "architect", "vp", "vice president", "chief", "distinguished", "agent", "special",
     r"call cent(er|re)", r"telemarket\w*",
 ]
 

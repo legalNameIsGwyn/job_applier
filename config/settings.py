@@ -2,6 +2,15 @@
 
 The code reads these values when it starts. Your resume is NOT in this folder:
 it stays at RESUME_FILE below.
+
+WHICH VALUE WINS (highest first)
+  1. A command-line flag for that run (--min-score, --days, --top, --profile ...).
+  2. The active profile's profiles/<name>/profile.py. A profile that EXTENDS another beats its parent.
+     A list or dict set there REPLACES the whole list in this file; it is not added to it.
+  3. An environment variable, where one exists (OLLAMA_MODEL, JOBS_DB). A profile's OLLAMA_MODEL still beats it.
+  4. The value in this file.
+Machine-wide settings (files, database, browser, timeouts...) can't be changed by a profile: see LOCKED in
+config/profile_loader.py. What a profile changes, and where each value comes from:  python -m tools.profile show NAME
 """
 
 import os
@@ -9,13 +18,13 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
 
-DEFAULT_PROFILE = "admin"   # the profile used when you don't pass --profile
+DEFAULT_PROFILE = "admin-lomita"   # the profile used when you don't pass --profile
 MIN_SCORE = 5
 ACTIVE_PROFILE = DEFAULT_PROFILE
 
 # A CSV of jobs to click through and apply to by hand, next to each profile's applications folder.
 CSV_LOG = True
-CSV_FORMAT = "xlsx" # "csv"
+CSV_FORMAT = "xlsx"   # the applications list's file type: "xlsx" or "csv"
 
 # ------------------------------------------------------------ status sync (sheet <-> database)
 # The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
@@ -134,13 +143,6 @@ SUMMARY_AFTER_RUN = True      # print the summary at the end of main.py
 SUMMARY_DAYS = 1              # how far back "new" reaches
 SUMMARY_TOP = 5              # best matches listed
 SUMMARY_DIR = PROJECT_DIR / "data" / "reports"   # optional: where --html reports are saved
-
-# ------------------------------------------------------------ status sync (sheet <-> database)
-# The words the sheet's status column may hold (this is also its dropdown). Anything else becomes "other"
-# and the text you typed moves to the notes column.
-STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
-                "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
-STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
 
 # ------------------------------------------------------------------- rating
 

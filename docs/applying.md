@@ -23,7 +23,7 @@
   `compat_pct` are stored as numbers.
 - Close the file in Excel before a run, or the new rows are added on the next run. `CSV_LOG = False` turns the list
   off; `CSV_LOG_PATH` moves it.
-- **File type:** `LOG_FORMAT = "xlsx"` (default) or `"csv"` in `config/settings.py`. With `"csv"` you get
+- **File type:** `CSV_FORMAT = "xlsx"` (default) or `"csv"` in `config/settings.py`. With `"csv"` you get
   `applications.csv` instead (same sorting, no links). The first time the `.xlsx` is read, an existing
   `applications.csv` beside it is imported once and left untouched.
 - `python -m tools.csv_sync` syncs the `status` and `notes` columns with the database in both directions (see
@@ -280,14 +280,14 @@ how many jobs were set aside, why, and how many are waiting in total. Jobs you n
 couldn't fill, it stops on that page and hands over to you at the review prompt instead of parking.
 
 When a job can't go on without you (no Apply button, a sign-in page, a required question with no answer), the
-tool parks it, prints `[PARKED 3/12] Job title - Company: reason`, beeps, and moves on to the next job.
+tool parks it, prints `[PARKED 3/12] Job title - Company: reason`, and moves on to the next job. A parked job makes no sound.
 It never tries to get past a bot check.
 
 
 | Setting (`config/apply_settings.py`) | What it does |
 |---|---|
 | `PARK_BLOCKED = True` | Park blocked jobs. `False` = pause and ask you in the terminal, as before. |
-| `NOTIFY_BEEP = True` | One short beep when a job is parked (Windows only). |
+| `NOTIFY_BEEP = True` | One short beep when the program is waiting for your answer to a question (Windows only): a form question in `--full-auto` (during the wait) or in `--url` / `--parked` runs, `Submit this application?` in `--submit`, and `Do the N parked jobs now?` after a run. Parked jobs don't beep. |
 | `PARKED_AFTER_RUN = "ask"` | After a normal run that parked jobs: `"ask"` asks y/n whether to do them now, `"auto"` starts them with no question, `"never"` leaves them for `--parked`. Only the jobs parked in that run are offered. |
 
 Code: `applying/blocked.py` (the `Blocked` signal and the park-or-ask decision) and `applying/notify.py`

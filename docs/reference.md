@@ -65,7 +65,7 @@ from the old single-table layout into this one without changing the old file.
 - Several parents for a profile (`EXTENDS = ["a", "b"]`); the `--profile` lookup still reads `sys.argv` instead of a
   settings lookup
 - `tools.profile check` doesn't validate the compatibility, bridge and boilerplate prompts; the generic profile template
-  doesn't list `COMPAT_DETAIL`, `HARD_REQ_CAP`, `TAILOR_MODE`, `MAX_BRIDGE_LINES` or the applications list settings (`CSV_LOG`, `LOG_FORMAT`)
+  doesn't list `COMPAT_DETAIL`, `HARD_REQ_CAP`, `TAILOR_MODE`, `MAX_BRIDGE_LINES` or the applications list settings (`CSV_LOG`, `CSV_FORMAT`)
 - Showing only the detailed compatibility percentage (the rough one is still shown beside it); a command that fills
   compatibility for old jobs without re-scoring them; an ignore list for vague requirements such as "gain hands-on
   technical expertise"

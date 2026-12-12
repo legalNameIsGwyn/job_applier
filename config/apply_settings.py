@@ -1,7 +1,17 @@
 """Settings for apply_jobs.py (the form filler). Edit freely.
 
-apply_jobs.py opens each application in a browser window, fills in everything it can,
-and then STOPS. It never clicks Submit: you read the form, fix anything wrong, and send it.
+apply_jobs.py opens each application in a browser window and fills in everything it can. A normal run then
+STOPS: you read the form, fix anything wrong, and send it yourself. It clicks Submit only when you ask it to:
+  apply_jobs.py --url <job link> --submit    asks "Submit this application?" for that one job
+  apply_jobs.py --full-auto                  with AUTO_SUBMIT = "on" (see the submit policy section below)
+
+WHICH VALUE WINS (highest first)
+  1. A command-line flag for that run (--top, --days, --min-score, --profile ...).
+  2. The active profile's profiles/<name>/profile.py (a child profile beats its parent). A list or dict set
+     there REPLACES the one in this file; it is not added to it.
+  3. The value in this file.
+Machine-wide settings (browser, paths, the LinkedIn daily limits, PARK_BLOCKED...) can't be changed by a profile: see LOCKED
+in config/profile_loader.py. What a profile changes, and where each value comes from:  python -m tools.profile show NAME
 """
 
 from config.settings import PROJECT_DIR
@@ -60,7 +70,7 @@ DRAFT_SELF_CHECK = True    # True = the model checks each draft against your res
 
 # ------------------------------------------------------------ jobs that need you
 PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, unknown required question) is parked on a saved list and the run moves on; False = pause and ask you instead
-NOTIFY_BEEP = True    # one short beep when a job is parked (Windows only)
+NOTIFY_BEEP = True    # one short beep when the program is waiting for your answer to a question (Windows only); a parked job makes no sound
 PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply_jobs.py --parked
 
 # --------------------------------------------------- unattended mode (apply_jobs.py --full-auto)

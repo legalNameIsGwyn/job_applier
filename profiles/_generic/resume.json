@@ -24,22 +24,39 @@
     "transgender": ""
   },
   "summary": "Two or three plain sentences about you and the kind of work you want.",
-  "skills": ["First skill", "Second skill"],
+  "skills": [
+    "First skill",
+    "Second skill"
+  ],
   "certifications": [
-    {"name": "Certification name", "date": "Month Year", "credential_id": ""}
+    {
+      "name": "Certification name",
+      "date": "Month Year",
+      "credential_id": ""
+    }
   ],
   "licenses": [
-    {"name": "License name", "state": "", "expires": ""}
+    {
+      "name": "License name",
+      "state": "",
+      "expires": ""
+    }
   ],
   "education": [
-    {"degree": "Degree, Major", "school": "School name", "years": "Start - End"}
+    {
+      "degree": "Degree, Major",
+      "school": "School name",
+      "years": "Start - End"
+    }
   ],
   "experience": [
     {
       "role": "Job title",
       "company": "Company name",
       "years": "Start - End",
-      "bullets": ["One real thing you did, naming the tool or the result."],
+      "bullets": [
+        "One real thing you did, naming the tool or the result."
+      ],
       "description": ""
     }
   ],
@@ -47,11 +64,19 @@
     {
       "name": "Project name",
       "url": "",
-      "bullets": ["What it does and what you built it with."],
+      "bullets": [
+        "What it does and what you built it with."
+      ],
       "description": "",
-      "skills": ["First skill"]
+      "skills": [
+        "First skill"
+      ]
     }
   ],
-  "interests": ["helping people learn new tools"],
-  "transferable_experience": ["daily contact with the employees who used the internal tools I maintained"]
+  "interests": [
+    "helping people learn new tools"
+  ],
+  "transferable_experience": [
+    "daily contact with the employees who used the internal tools I maintained"
+  ]
 }

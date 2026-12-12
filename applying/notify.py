@@ -3,10 +3,13 @@
 notify(event) hands one event to every handler in HANDLERS. Today there are two: a terminal line and a
 beep. A phone, chat or webhook handler later is one more function added with register().
 
+The beep is only for moments the program is waiting for YOUR answer (state "question", or ping() for a prompt
+in the terminal). A parked job prints its line but makes no sound.
+
 An event is a plain dict:
     number   this job's place in the run (3)         total   jobs in the run (12)
     title    the job title                           company the employer
-    state    "parked"                                reason  why (see applying/blocked.py)
+    state    "parked" or "question"                  reason  why (see applying/blocked.py)
     url      the link that was being opened
 Handlers must never raise: a notification failing must not stop an application run (notify() also
 guards each handler).
@@ -28,7 +31,7 @@ def terminal_handler(event: dict) -> None:
     tag(name, f"{event.get('title', '?')} - {event.get('company', '?')}: {event.get('reason', '')}", "warn")
 
 
-def beep_handler(event: dict) -> None:
+def _beep() -> None:
     """One short beep, only if NOTIFY_BEEP is on and the machine can beep."""
     if not getattr(_cfg, "NOTIFY_BEEP", True) or winsound is None:
         return
@@ -36,6 +39,18 @@ def beep_handler(event: dict) -> None:
         winsound.Beep(880, 250)
     except Exception:
         pass
+
+
+def beep_handler(event: dict) -> None:
+    """Beep only when the program is waiting for your answer (state "question"). A parked job makes no sound."""
+    if event.get("state") == "question":
+        _beep()
+
+
+def ping() -> None:
+    """Beep once: a prompt in the terminal is waiting for you. Call it just before asking. It does nothing
+    when NOTIFY_BEEP is off, and prints nothing."""
+    _beep()
 
 
 HANDLERS = [terminal_handler, beep_handler]

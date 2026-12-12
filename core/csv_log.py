@@ -4,9 +4,9 @@ It sits next to the applications folder (profiles/<name>/applications.xlsx), one
 A job whose URL is already in the file is never added twice. Every write re-sorts the whole list (see sort_rows):
 newest date first, then jobs without a status, then highest score, then highest compat_pct. Sorting by hand in
 Excel is therefore undone the next time the list is written.
-Turn it off with CSV_LOG = False in config/settings.py. LOG_FORMAT = "xlsx" (default) or "csv" picks the file type.
+Turn it off with CSV_LOG = False in config/settings.py. CSV_FORMAT = "xlsx" (default) or "csv" picks the file type.
 
-If LOG_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it,
+If CSV_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it,
 the CSV's rows are imported the first time the list is written. The CSV itself is left untouched.
 
 The function names (log_job, known_urls, handled_urls, sync_statuses, open_rows, update_rows, read_rows,
@@ -51,16 +51,17 @@ def enabled() -> bool:
 
 
 def log_format() -> str:
-    """"xlsx" or "csv" from LOG_FORMAT in settings (default xlsx). Anything else falls back to xlsx."""
-    fmt = str(getattr(_settings, "LOG_FORMAT", "xlsx")).strip().lower()
+    """"xlsx" or "csv" from CSV_FORMAT in settings (default xlsx). The old name LOG_FORMAT is still read when
+    CSV_FORMAT is missing. Anything else falls back to xlsx."""
+    fmt = str(getattr(_settings, "CSV_FORMAT", None) or getattr(_settings, "LOG_FORMAT", "xlsx")).strip().lower()
     if fmt not in FORMATS:
-        _once("badformat", f'LOG_FORMAT = "{fmt}" is not "xlsx" or "csv"; using "xlsx".')
+        _once("badformat", f'CSV_FORMAT = "{fmt}" is not "xlsx" or "csv"; using "xlsx".')
         return "xlsx"
     return fmt
 
 
 def csv_path() -> Path:
-    """CSV_LOG_PATH in settings if set (its extension follows LOG_FORMAT), otherwise applications.<format>
+    """CSV_LOG_PATH in settings if set (its extension follows CSV_FORMAT), otherwise applications.<format>
     beside the applications folder."""
     suffix = "." + log_format()
     custom = getattr(_settings, "CSV_LOG_PATH", None)
