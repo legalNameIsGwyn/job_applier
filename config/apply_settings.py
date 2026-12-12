@@ -5,6 +5,8 @@ STOPS: you read the form, fix anything wrong, and send it yourself. It clicks Su
   apply_jobs.py --url <job link> --submit    asks "Submit this application?" for that one job
   apply_jobs.py --full-auto                  with AUTO_SUBMIT = "on" (see the submit policy section below)
 
+This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
+
 WHICH VALUE WINS (highest first)
   1. A command-line flag for that run (--top, --days, --min-score, --profile ...).
   2. The active profile's profiles/<name>/profile.py (a child profile beats its parent). A list or dict set
@@ -16,11 +18,15 @@ in config/profile_loader.py. What a profile changes, and where each value comes 
 
 from config.settings import PROJECT_DIR
 
-# ------------------------------------------------------------------- which jobs
-APPLY_MAX_PER_RUN = 10      # most jobs to open per run
-APPLY_WINDOW_DAYS = 7     # only jobs scraped in the last N days
+# ==================================================================================================
+# EVERYDAY SETTINGS: the ones you will actually change. Everything under ADVANCED can usually be left alone.
+# ==================================================================================================
 
-# ------------------------------------------------------------- which sites to fill
+# ---- how many
+APPLY_MAX_PER_RUN = 10      # most jobs to open per run
+DAILY_APPLY_CAP = None              # most jobs filled or applied to per day for this profile (None = no cap)
+
+# ---- which sites to fill
 # True = fill applications on that site. Greenhouse, Lever, Ashby, Workday and "generic" have fillers.
 # "linkedin" (Easy Apply) and "indeed" (Indeed's own forms) have NO filler yet: True or False only changes
 # the notice shown for those jobs ("filler isn't built yet" vs "turned off").
@@ -34,6 +40,23 @@ ENABLED_SITES = {
     "generic": True,     
     # iCIMS, Taleo, SmartRecruiters, Workable, employer career pages...
 }
+
+# ---- submitting (see docs/applying.md)
+AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" really clicks Submit in --full-auto for jobs that pass (on the sites in AUTO_SUBMIT_SITES); a job below the score floor becomes "held". Start with "dry-run" and read a few verdicts first.
+AUTO_SUBMIT_SITES = ["greenhouse", "lever", "ashby"]   # --full-auto with "on": which sites may be submitted. Add "workday" and/or "generic" (every other site) once you trust how they fill. A filled job on any other site is "held"
+
+# ---- safety (machine-wide: a profile can't change these two)
+LINKEDIN_DAILY_MAX = 35             # most LinkedIn pages opened in your logged-in browser per day, all profiles and runs together (None = no limit)
+BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window starts minimized; attended runs open it normally
+
+# ==================================================================================================
+# ADVANCED: usually left alone
+# ==================================================================================================
+
+
+# ------------------------------------------------------------------- which jobs
+APPLY_WINDOW_DAYS = 7     # only jobs scraped in the last N days
+
 
 GENERIC_AUTO_ADVANCE = True   # click Next/Continue on its own when nothing on the page needs you
 GENERIC_MAX_STEPS = 10        # most pages to walk through on one application
@@ -56,7 +79,6 @@ BROWSER_PROFILE_DIR = PROJECT_DIR / "browser_profile"   # keeps your logins betw
 PARALLEL_JOBS = 1  # applications open at once, each in its own terminal + browser window (1 = one at a time)
 PARALLEL_PROFILE_DIR = PROJECT_DIR / "browser_profile_workers"   # temporary copies of your profile
 HEADLESS = False           # leave False: you need to see and review the form
-BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window starts minimized; attended runs open it normally
 SLOW_MO_MS = 0             # slow every browser action by this many ms (try 100 to watch it work)
 PAGE_TIMEOUT_MS = 30000    # how long to wait for a page to load
 
@@ -83,7 +105,6 @@ SCRAPE_MIN_GAP_MINUTES = 15       # a scrape never starts sooner than this after
 LOOP_STATE_FILE = PROJECT_DIR / "data" / "loop_state.json"   # remembers the wait between restarts (one entry per profile)
 
 # ------------------------------------------- safety rails: the LinkedIn account, daily caps, pauses, the circuit breaker
-LINKEDIN_DAILY_MAX = 35             # most LinkedIn pages opened in your logged-in browser per day, all profiles and runs together (None = no limit)
 LINKEDIN_OPENS_PER_CYCLE = (3, 6)   # --full-auto: each cycle (one apply stage of the loop) may open this many, picked at random
 LINKEDIN_LONG_PAUSE_CHANCE = 0.2    # chance that the pause after a posting is a long one...
 LINKEDIN_LONG_PAUSE_SECONDS = (60, 180)   # ...this many seconds (the usual pause is LINKEDIN_CLICK_DELAY)
@@ -91,14 +112,11 @@ LINKEDIN_COOLDOWN_MINUTES = (20, 60)      # --full-auto: after a login wall or b
 LINKEDIN_CHECKS_BEFORE_PARK = 3     # ...after this many walls on the same posting it is parked and LinkedIn is left alone until the next cycle
 JOB_PAUSE_SECONDS = (15, 60)        # --full-auto: random pause after each application (0 = none)
 FIELD_PAUSE_MS = (150, 700)         # --full-auto: random pause after each field the filler fills, in milliseconds (0 = none)
-DAILY_APPLY_CAP = None              # most jobs filled or applied to per day for this profile (None = no cap)
 SITE_DAILY_CAPS = {}                # the same per site, e.g. {"workday": 20, "icims": 10}
 LOOP_BREAKER_FAILURES = 5           # --full-auto: this many failures in a row (scrape crashes, apply stages with trouble) end the run, exit code 1 (None = never)
 DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's LinkedIn opens and application counts; starts over at midnight
 
 # ------------------------------------------- submit policy (see docs/applying.md)
-AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" really clicks Submit in --full-auto for jobs that pass (on the sites in AUTO_SUBMIT_SITES); a job below the score floor becomes "held". Start with "dry-run" and read a few verdicts first.
-AUTO_SUBMIT_SITES = ["greenhouse", "lever", "ashby"]   # --full-auto with "on": which sites may be submitted. Add "workday" and/or "generic" (every other site) once you trust how they fill. A filled job on any other site is "held"
 AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it becomes "held" when AUTO_SUBMIT = "on", otherwise it stays filled, for you). None = the apply minimum score of the run (--min-score)
 SUBMIT_CONFIRM_WAIT_SECONDS = 20   # after Submit is clicked: how long to look for a confirmation page (or a problem) before calling it "submitted-unverified"
 AUTO_SUBMIT_DRAFTED = False      # --full-auto: False = an answer the model drafted parks the job; True = drafts are accepted

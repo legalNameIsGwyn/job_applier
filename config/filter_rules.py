@@ -3,6 +3,8 @@
 Patterns are regular expressions (case-insensitive) in raw strings, so write a
 backslash once, e.g. r"\bsenior\b".
 
+This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
+
 WHERE EACH RULE IS USED (a job meets them in this order)
   1. Before the description is fetched:  BLOCKED_TITLE_WORDS, LEVEL_SUFFIX_PATTERN, BLOCKED_COMPANIES   (core/filters.py)
   2. After the description is fetched:   MAX_MIN_YEARS                                                  (core/filters.py)
@@ -13,7 +15,11 @@ WHICH VALUE WINS: a profile's profile.py beats this file. A list set there REPLA
 that sets BLOCKED_TITLE_WORDS = ["lead"] no longer blocks "senior" unless it lists it too.
 """
 
-# ------------------------------------------------- skipped before descriptions are fetched
+# ==================================================================================================
+# EVERYDAY SETTINGS: the ones you will actually change. Everything under ADVANCED can usually be left alone.
+# ==================================================================================================
+
+# ---- titles to skip (checked before the description is fetched)
 # Titles to skip: seniority words and any kind of job you don't want (call center, telemarketing...).
 # Regular expressions, case-insensitive, matched as whole words, so a plural needs its own ending (r"telemarketers?").
 BLOCKED_TITLE_WORDS = [
@@ -22,9 +28,7 @@ BLOCKED_TITLE_WORDS = [
     r"call cent(er|re)", r"telemarket\w*",
 ]
 
-# "Software Engineer III", "Developer 4", ... (I, II, 1 and 2 are allowed)
-LEVEL_SUFFIX_PATTERN = r"\b(?:engineer|developer|analyst|programmer|tester|administrator)\s*(?:iii|iv|v|3|4|5)\b"
-
+# ---- companies to skip
 # Staffing agencies to skip (matched as whole words inside the company name). Empty the list to disable.
 BLOCKED_COMPANIES = [
     "robert half", "randstad", "teksystems", "kforce", "insight global", "jobot", "apex systems",
@@ -32,16 +36,26 @@ BLOCKED_COMPANIES = [
     "experis", "staffmark", "judge group", "yoh",
 ]
 
-# ------------------------------------------------------------ skipped after the description
+# ---- experience (checked after the description)
 # Reject only when EVERY experience requirement in the posting asks for more than this
 # many years (you have roughly 1.5). "1-3 years" passes; "3+ years" does not.
 MAX_MIN_YEARS = 2
 
+# ==================================================================================================
+# ADVANCED: usually left alone
+# ==================================================================================================
+
+# ---- level suffixes in titles
+# "Software Engineer III", "Developer 4", ... (I, II, 1 and 2 are allowed)
+LEVEL_SUFFIX_PATTERN = r"\b(?:engineer|developer|analyst|programmer|tester|administrator)\s*(?:iii|iv|v|3|4|5)\b"
+
+# ---- your years of experience
 # Your years of work experience, used to flag "asks 3+ years, you have about 1.4".
 # None = work it out from the dates in data/resume.json (overlapping roles count once;
 # internships, projects and school are not counted). Or set a number, e.g. 1.5.
 MY_YEARS_EXPERIENCE = None
 
+# ---- clearance and citizenship
 # Postings matching any of these need a clearance or US citizenship.
 # A pattern with "citizen" in it is a citizenship rule; the rest are clearance rules.
 BLOCKER_PATTERNS = [
@@ -78,6 +92,7 @@ NO_BLOCKER_PATTERN = (
     r"|not require (a )?(security )?clearance"
     r"|without (a )?clearance"
 )
+
 
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

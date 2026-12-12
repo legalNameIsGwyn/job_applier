@@ -3,6 +3,8 @@
 The code reads these values when it starts. Your resume is NOT in this folder:
 it stays at RESUME_FILE below.
 
+This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
+
 WHICH VALUE WINS (highest first)
   1. A command-line flag for that run (--min-score, --days, --top, --profile ...).
   2. The active profile's profiles/<name>/profile.py. A profile that EXTENDS another beats its parent.
@@ -18,9 +20,41 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
 
-DEFAULT_PROFILE = "admin-lomita"   # the profile used when you don't pass --profile
-MIN_SCORE = 5
+DEFAULT_PROFILE = "admin"   # the profile used when you don't pass --profile
 ACTIVE_PROFILE = DEFAULT_PROFILE
+
+# ==================================================================================================
+# EVERYDAY SETTINGS: the ones you will actually change. Everything under ADVANCED can usually be left alone.
+# ==================================================================================================
+
+# ---- what to search
+SITES = ["linkedin", "indeed"]
+SEARCH_TERMS = [
+    "junior software engineer",
+    "software developer",
+    "python developer",
+    "associate software engineer",
+]
+LOCATION = "Norfolk, VA"
+RESULTS_WANTED = 5          # per site, per search term
+HOURS_OLD = 24              # only jobs posted in the last N hours
+MAX_APPLICANTS = None       # LinkedIn only: skip jobs with more applicants than this (None = don't filter)
+
+# ---- how good a match to keep
+MIN_SCORE = 5               # the lowest score (0-10) worth documents or an application
+
+# ---- the local model
+# The OLLAMA_MODEL environment variable, if set, overrides the name below:
+#   PowerShell:  $env:OLLAMA_MODEL = "qwen3.5:4b"
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+
+# ---- documents
+MAKE_DOCS = True            # create a resume + cover letter automatically after scoring
+
+# ==================================================================================================
+# ADVANCED: usually left alone
+# ==================================================================================================
+
 
 # A CSV of jobs to click through and apply to by hand, next to each profile's applications folder.
 CSV_LOG = True
@@ -40,31 +74,16 @@ DB_PATH = os.environ.get("JOBS_DB") or str(PROJECT_DIR / "data" / "jobs_db.sqlit
 CALIBRATION_FILE = PROJECT_DIR / "data" / "calibration.json"       # score tuning learned from your ratings
 APPLICATIONS_DIR = PROJECT_DIR / "data" /"applications"           # generated resumes and cover letters
 
-# -------------------------------------------------------------------------- what to search
-SITES = ["linkedin", "indeed"]
-SEARCH_TERMS = [
-    "junior software engineer",
-    "software developer",
-    "python developer",
-    "associate software engineer",
-]
-LOCATION = "Norfolk, VA"
-RESULTS_WANTED = 5   # per site, per search term
-HOURS_OLD = 24    
-
+# -------------------------------------------------------------- scraping: LinkedIn
 LINKEDIN_RESULTS_WANTED = 5   # LinkedIn blocks big pulls
 LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS = False  # False = JobSpy won't open every job page
 # main.py's slower fetcher fills descriptions in instead
 
-# LinkedIn applicant-count filter (read from each job's public page)
-MAX_APPLICANTS = None              # skip LinkedIn jobs with more applicants than this; None = don't filter
+# LinkedIn applicant-count filter (MAX_APPLICANTS is under EVERYDAY SETTINGS above)
 KEEP_UNKNOWN_APPLICANTS = True   # keep jobs whose page shows no usable count
 
 
-# ----------------------------------------------------------------------------- local model
-# The OLLAMA_MODEL environment variable, if set, overrides the name below:
-#   PowerShell:  $env:OLLAMA_MODEL = "qwen3.5:4b"
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+# ----------------------------------------------------------------------------- local model (more)
 REQUEST_TIMEOUT_SECONDS = 180      # a stuck model call is abandoned after this long
 SCORING_TEMPERATURE = 0            # 0 = most repeatable scoring
 WRITING_TEMPERATURE = 0.3          # a little variety for summaries and cover letters
@@ -103,7 +122,6 @@ USER_AGENT = (
 STOP_FETCH_THEN_SCORE = True   # True = score the descriptions already downloaded; False = go straight to the summary
 
 # ----------------------------------------------------------------------------- documents
-MAKE_DOCS = True          # create a resume + cover letter automatically after scoring
 MAX_DOCS_PER_RUN = None     # most NEW jobs to make documents for per run
 DOC_WINDOW_DAYS = 7       # only consider jobs scraped in the last N days
 MAX_PROJECTS = 4          # projects shown on the resume
@@ -163,7 +181,6 @@ TAILOR_AUTO_BRIDGE_BELOW = 60       # compatibility under this uses bridge
 TAILOR_AUTO_BOILERPLATE_BELOW = 30  # compatibility under this uses boilerplate
 
 # Console look: None = automatic (colors only in a terminal, symbols only if it can show them)
-# Console look
 CONSOLE_COLOR = None   # None = automatic (colors only in a terminal), True = always color, False = never
 CONSOLE_LINKS = None   # None = automatic, True = clickable "open posting" links, False = always show the full URL
 
