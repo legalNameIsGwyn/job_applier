@@ -252,13 +252,13 @@ class Answerer:
         if kind in CHOICE_KINDS and options:
             for i, option in enumerate(options, 1):
                 print(INDENT + "  " + paint(f"{i:>2}.", "gray") + " " + option)
-            reply = self.ask("    Number or text (Enter to skip): ").strip()
+            reply = ask("    Number or text (Enter to skip): ").strip()
             if not reply:
                 return None
             if reply.isdigit() and 1 <= int(reply) <= len(options):
                 return options[int(reply) - 1]
             return pick_option(reply, options)
-        reply = self.ask("    Your answer (Enter to skip): ").strip()
+        reply = ask("    Your answer (Enter to skip): ").strip()
         return reply or None
 
     def _wait_for_answer(self, label: str, kind: str, options: list[str]) -> str | None:
