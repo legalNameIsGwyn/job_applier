@@ -123,6 +123,18 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `--recheck-links` | Search again for jobs marked "no link found" |
 | `--login` / `--login indeed` | Log in to LinkedIn (or Indeed) by hand, once |
 
+## See and change settings: `tools.settings`
+
+| Command | What it does |
+|---|---|
+| `python -m tools.settings` | The everyday settings, with their values and where each comes from (default, profile, preset) |
+| `python -m tools.settings show --all` | Every setting, grouped by file. Add `--profile NAME` for one profile |
+| `python -m tools.settings explain NAME` | What a setting does, its default, whether a profile can change it, which profiles set it, which code reads it |
+| `python -m tools.settings set NAME VALUE --profile NAME` | Change it for one profile (writes `profiles\NAME\profile.py`) |
+| `python -m tools.settings set NAME VALUE --global` | Change the shared default for every profile (writes `config\`) |
+| `python -m tools.settings set ... --dry-run` | Show the change without writing it |
+| `python -m tools.settings why "Job title" --company X --text "posting text"` | Why a job would be skipped, and which setting did it (`--profile NAME` uses that profile's rules) |
+
 ## Pause, resume, stop: `tools.control`
 | Command | Meaning |
 |---|---|
