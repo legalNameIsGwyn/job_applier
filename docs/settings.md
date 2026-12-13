@@ -5,6 +5,55 @@
 **Every editable setting lives in `config/`, and a profile can override most of them.** `profiles\<name>\resume.json`
 is the one exception. The code reads these files when it starts, so restart a running script after editing.
 
+## I want to...
+
+Everyday settings sit at the top of each file in `config/`, under an `EVERYDAY SETTINGS` banner. Everything under
+`ADVANCED` is usually left alone. You never have to open the files: `python -m tools.settings` shows the everyday ones
+and changes them.
+
+**See my settings**
+
+```
+python -m tools.settings                      # everyday settings, with where each value comes from
+python -m tools.settings show --all           # every setting
+python -m tools.settings show --profile NAME  # as that profile sees them
+python -m tools.settings explain NAME         # what it does, its default, who sets it, what reads it
+```
+
+**Change a setting**
+
+```
+python -m tools.settings set MIN_SCORE 7 --profile NAME   # for one profile
+python -m tools.settings set MIN_SCORE 7 --global         # for every profile
+python -m tools.settings set MIN_SCORE 7 --profile NAME --dry-run   # look first, write nothing
+```
+
+It checks the value against the setting's current type and the preset words, refuses settings a profile can't change, and
+will not write a file that no longer parses. Restart a running script afterwards.
+
+**Apply to more or fewer jobs / change how fast it goes**: `APPLY_MAX_PER_RUN`, `DAILY_APPLY_CAP`, `PACING`
+(`"cautious"`, `"normal"`, `"fast"`).
+
+**Turn Submit on or off**: `SUBMIT_MODE` (`"off"`, `"dry-run"`, `"safe-sites"`, `"all-sites"`). `"dry-run"` fills the form and stops.
+
+**Change what gets searched**: `SITES`, `SEARCH_TERMS`, `LOCATION`, `RESULTS_WANTED`, `HOURS_OLD`.
+
+**Change when a job counts as too old**: `STALE_AFTER_DAYS`. One setting: older jobs get no new documents and are not applied to.
+
+**Change how hard it checks a posting is still open**: `CHECK_IF_OPEN` (`"off"`, `"basic"`, `"thorough"`).
+
+**Find out why a job was skipped**
+
+```
+python -m tools.settings why "Senior Data Engineer" --company "Acme Staffing" --text "posting text"
+```
+
+It walks the filter stages in order and names the setting that stopped the job. `--profile NAME` uses that profile's rules.
+The detailed compatibility check (stage 4) is not run by `why`.
+
+**Skip more (or fewer) titles, companies or experience levels**: `BLOCKED_TITLE_WORDS`, `BLOCKED_COMPANIES`, `MAX_MIN_YEARS`
+in `config/filter_rules.py`. A list set in a profile replaces the default list.
+
 ## Which value wins
 
 Highest first:
