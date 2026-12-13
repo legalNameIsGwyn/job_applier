@@ -1,0 +1,79 @@
+"""LinkedIn job links: check them, clean them, read the public posting page (no sign-in, plain web request)."""
+
+import re
+from urllib.parse import parse_qs, urlsplit
+
+from intake import IntakeError, Posting, clean_text
+
+NAME = "linkedin"
+
+_VIEW_ID = re.compile(r"/jobs/view/(?:[^/?#]*?-)?(\d{6,})(?:[/?#]|$)")
+
+
+def owns(host: str) -> bool:
+    return host == "linkedin.com" or host.endswith(".linkedin.com")
+
+
+def canonical(url: str) -> str:
+    """https://www.linkedin.com/jobs/view/<id>  (the form the scraper stores, so the same job is never saved twice)."""
+    parts = urlsplit(url)
+    job_id = None
+    match = _VIEW_ID.search(parts.path)
+    if match:
+        job_id = match.group(1)
+    else:   # a search or collection page with one job selected: ?currentJobId=123
+        ids = parse_qs(parts.query).get("currentJobId", [])
+        if ids and ids[0].isdigit():
+            job_id = ids[0]
+    if not job_id:
+        raise IntakeError("That's a LinkedIn link, but not to one job. Open the job so its own page shows, "
+                          "then copy the link (it looks like linkedin.com/jobs/view/1234567890).")
+    return f"https://www.linkedin.com/jobs/view/{job_id}"
+
+
+def _first(soup, selectors: list[str]) -> str:
+    for selector in selectors:
+        node = soup.select_one(selector)
+        if node and clean_text(node.get_text(" ")):
+            return clean_text(node.get_text(" "))
+    return ""
+
+
+def parse(html: str, url: str) -> Posting:
+    """A Posting from LinkedIn's public job page HTML. Fields the page doesn't have stay empty."""
+    from bs4 import BeautifulSoup
+    from core import scraper   # its parsers are the ones the normal scrape uses
+
+    soup = BeautifulSoup(html, "html.parser")
+    posting = Posting(
+        site=NAME, job_url=url,
+        title=_first(soup, ["h2.top-card-layout__title", "h1.top-card-layout__title", "h2.topcard__title", "h1"]),
+        company=_first(soup, ["a.topcard__org-name-link", "span.topcard__flavor:not(.topcard__flavor--bullet)",
+                              "a.top-card-layout__company-url"]),
+        location=_first(soup, ["span.topcard__flavor--bullet", "span.top-card-layout__bullet"]),
+        description=scraper._parse_linkedin_description(html),
+        apply_url=scraper._parse_linkedin_apply_link(html),
+        applicants=scraper._parse_linkedin_applicants(html),
+        closed=scraper._linkedin_page_says_closed(html),
+    )
+    return posting
+
+
+def fetch(url: str) -> Posting:
+    import requests
+    from core import scraper
+
+    session = requests.Session()
+    session.headers.update(scraper.REQUEST_HEADERS)
+    job_id = url.rsplit("/", 1)[-1]
+    try:
+        html = scraper._fetch_linkedin_page(session, job_id)
+    except scraper._RateLimited:
+        raise IntakeError("LinkedIn says too many requests right now. Wait a few minutes and try again.") from None
+    except scraper._PostingGone:
+        raise IntakeError("LinkedIn says this posting no longer exists.") from None
+    except requests.RequestException as e:
+        raise IntakeError(f"Couldn't reach LinkedIn ({e.__class__.__name__}). Check your connection.") from None
+    if not html.strip():
+        raise IntakeError("LinkedIn returned an empty page for this job (it may need a sign-in to view).")
+    return parse(html, url)

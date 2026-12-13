@@ -163,6 +163,16 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `python -m tools.track followup <job> <date>` | Follow-up reminder (shows in the summary) |
 | `python -m tools.track sync` | Track jobs already marked "applied" |
 
+## Add a job from its link: `tools.addjob`
+
+| Command | What it does |
+|---|---|
+| `python -m tools.addjob URL` | Checks a LinkedIn or Indeed job link, reads the posting and shows what was found (saves nothing yet) |
+| `python -m tools.addjob URL --check` | Only checks that the link is a usable job link (no network) |
+
+Links with tracking junk, `currentJobId=` search links and `vjk=` Indeed links are cleaned to the job itself. Indeed is read in
+the saved browser, so close any `apply_jobs.py` window first.
+
 ## Maintenance
 | Command | Meaning |
 |---|---|
