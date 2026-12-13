@@ -165,13 +165,25 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 
 ## Add a job from its link: `tools.addjob`
 
+Takes a LinkedIn or Indeed job link, adds the job to your database under the active profile (`--profile NAME`), makes its resume
+and cover letter, and applies. Steps: check the link, read the posting, score it, show which of your filters would have skipped it,
+make the documents, apply.
+
 | Command | What it does |
 |---|---|
-| `python -m tools.addjob URL` | Checks a LinkedIn or Indeed job link, reads the posting and shows what was found (saves nothing yet) |
-| `python -m tools.addjob URL --check` | Only checks that the link is a usable job link (no network) |
+| `python -m tools.addjob URL` | The whole thing, with you at the keyboard: like `apply_jobs.py --url URL --submit` (you answer questions and confirm Submit) |
+| `python -m tools.addjob URL --mode auto` | Nothing is asked; your `SUBMIT_MODE` decides about Submit (like `apply_jobs.py --url URL --full-auto`) |
+| `python -m tools.addjob URL --no-apply` | Stop after scoring and making the documents |
+| `python -m tools.addjob URL --read-only` | Only read the posting and show it (saves nothing) |
+| `python -m tools.addjob URL --check` | Only check that the link is usable (no network) |
+| `python -m tools.addjob URL --again` | Go on even if you already applied to this job |
+| `python -m tools.addjob URL --ignore-filters` | Go on past filter hits and a low score without asking (they are still shown) |
 
-Links with tracking junk, `currentJobId=` search links and `vjk=` Indeed links are cleaned to the job itself. Indeed is read in
-the saved browser, so close any `apply_jobs.py` window first.
+Your filters don't block a job you chose yourself: a hit (blocked title, clearance, too many years, low score, same job as one you
+already have) is shown and you're asked "Continue anyway?". Saying no marks the job `skipped`. With `--mode auto` the job is set aside on
+the parked list instead; carry on with it later using `python apply_jobs.py --parked --url URL`.
+A job already in your database with a score is reused, not read and scored again. Indeed is read in the saved browser, so close any
+`apply_jobs.py` window first. Exit codes: 0 done, 2 link or posting unusable, 3 stopped on purpose, 4 parked.
 
 ## Maintenance
 | Command | Meaning |

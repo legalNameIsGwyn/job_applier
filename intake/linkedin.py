@@ -65,7 +65,7 @@ def fetch(url: str) -> Posting:
 
     session = requests.Session()
     session.headers.update(scraper.REQUEST_HEADERS)
-    job_id = url.rsplit("/", 1)[-1]
+    job_id = canonical(url).rsplit("/", 1)[-1]
     try:
         html = scraper._fetch_linkedin_page(session, job_id)
     except scraper._RateLimited:

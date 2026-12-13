@@ -94,6 +94,34 @@ def get_job_by_url(url: str, db_path: str = DB_PATH) -> dict | None:
                     compat_missing=_json_list(sc.compat_missing) if sc else [], compat_capped=bool(sc and sc.compat_capped),
                     gaps=_json_list(sc.gaps) if sc else [])
 
+def job_state(url: str, db_path: str = DB_PATH) -> dict | None:
+    """One job by its link, for tools.addjob: the job, this profile's score for it, and where it stands.
+
+    Same keys as get_jobs, plus score_status (None when this profile never scored it), application_status (what the
+    program or you did with it) and sheet_status (the status typed in the applications sheet). None if the job isn't saved."""
+    with session_scope(db_path) as s:
+        r = s.execute(select(Job, JobScore, Application.status, JobStatus.status)
+                      .outerjoin(JobScore, _on_score(current_profile_id(s)))
+                      .outerjoin(Application, Application.job_id == Job.id)
+                      .outerjoin(JobStatus, JobStatus.job_url == Job.job_url)
+                      .where(Job.job_url == url)).first()
+        if not r:
+            return None
+        j, sc, app_status, sheet_status = r
+        return dict(id=j.id, site=j.site, title=j.title, company=j.company, location=j.location, job_url=j.job_url,
+                    description=j.description, salary=j.salary, apply_url=j.apply_url, scraped_at=str(j.scraped_at),
+                    is_duplicate=bool(j.is_duplicate),
+                    score_status=sc.status if sc else None,
+                    match_score=sc.match_score if sc else None,
+                    compat_pct=sc.compat_pct if sc else None,
+                    compat_detail_pct=sc.compat_detail_pct if sc else None,
+                    compat_missing=_json_list(sc.compat_missing) if sc else [],
+                    compat_capped=bool(sc and sc.compat_capped),
+                    matched_skills=_json_list(sc.matched_skills) if sc else [],
+                    gaps=_json_list(sc.gaps) if sc else [],
+                    application_status=app_status, sheet_status=sheet_status or None)
+
+
 def application_statuses(statuses=("applied", "closed"), db_path: str = DB_PATH) -> dict[str, str]:
     """{job_url: status} for jobs with an applications row in one of these statuses."""
     with session_scope(db_path) as s:

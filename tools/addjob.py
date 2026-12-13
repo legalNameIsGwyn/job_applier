@@ -1,55 +1,61 @@
-"""Add one job to the pipeline from its link.
+"""Add one job to the pipeline from its link: read it, score it, make its documents, and apply.
 
-    python -m tools.addjob URL            check the link, read the posting, and show what was found
-    python -m tools.addjob URL --check    only check the link (no network, nothing opened)
+    python -m tools.addjob URL                 read, score, make documents, then apply with you at the keyboard (semi)
+    python -m tools.addjob URL --mode auto     the same, but nothing is asked: your SUBMIT_MODE decides about Submit
+    python -m tools.addjob URL --no-apply      stop after the documents
+    python -m tools.addjob URL --read-only     only read the posting and show it (saves nothing)
+    python -m tools.addjob URL --check         only check that the link is usable (no network)
 
-LinkedIn and Indeed job links work. The posting is read with the active profile's settings (--profile NAME).
-This step saves nothing and applies to nothing; later steps (scoring, documents, applying) build on it.
+LinkedIn and Indeed job links work. Everything uses the active profile (--profile NAME): its filters, minimum score and
+resume. Your filters don't block a job you chose yourself, but they are shown, and you are asked whether to go on
+(--mode auto sets the job aside on the parked list instead; --ignore-filters goes on without asking).
+A job you already applied to stops here unless you add --again. semi works like  apply_jobs.py --url URL --submit;
+auto works like  apply_jobs.py --url URL --full-auto.
 """
 
 import argparse
 import sys
 
-from core.console import decision, job_head, say, tag
-from intake import IntakeError, fetch, identify
+from core.console import tag
+from intake import IntakeError, identify
+from intake.pipeline import READ_ONLY_STAGES, STAGES, Run, run_stages
 
 
-def show(posting) -> None:
-    job_head(posting.title or "(no title found)", posting.company or "(no company found)", posting.job_url)
-    say("site", posting.site)
-    say("location", posting.location or "(none found)")
-    if posting.salary:
-        say("pay", posting.salary)
-    if posting.applicants is not None:
-        say("applicants", str(posting.applicants))
-    if posting.apply_url:
-        say("apply link", posting.apply_url)
-    text = posting.description
-    say("description", f"{len(text)} characters" + (f": {text[:160]!r}..." if text else ""))
-    if posting.closed:
-        decision("bad", "this posting says it is closed")
-    for note in posting.notes:
-        decision("warn", note)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Add one job to the pipeline from its link.")
+    parser.add_argument("url", help="a LinkedIn or Indeed job link")
+    parser.add_argument("--mode", choices=["semi", "auto"], default="semi",
+                        help="semi (default): you answer questions and confirm Submit. auto: nothing is asked; SUBMIT_MODE decides")
+    parser.add_argument("--no-apply", action="store_true", help="stop after scoring and making the documents")
+    parser.add_argument("--read-only", action="store_true", help="only read the posting and show it; save nothing")
+    parser.add_argument("--check", action="store_true", help="only check that the link is usable")
+    parser.add_argument("--again", action="store_true", help="go on even if you already applied to this job")
+    parser.add_argument("--ignore-filters", action="store_true",
+                        help="go on past filter hits and a low score without asking (they are still shown)")
+    parser.add_argument("--profile", metavar="NAME", help="which profile to use (default: DEFAULT_PROFILE)")
+    return parser
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Add one job to the pipeline from its link.")
-    parser.add_argument("url", help="a LinkedIn or Indeed job link")
-    parser.add_argument("--check", action="store_true", help="only check that the link is usable")
-    parser.add_argument("--profile", metavar="NAME", help="which profile's settings to use (default: DEFAULT_PROFILE)")
-    args = parser.parse_args(argv)
-    try:
-        source, url = identify(args.url)
+    args = build_parser().parse_args(argv)
+    if args.check:
+        try:
+            source, url = identify(args.url)
+        except IntakeError as e:
+            tag("ADDJOB", str(e), "bad")
+            return 2
         tag("ADDJOB", f"{source.NAME}: {url}", "ok")
-        if args.check:
-            return 0
-        tag("ADDJOB", "Reading the posting...")
-        posting = fetch(args.url)
-    except IntakeError as e:
-        tag("ADDJOB", str(e), "bad")
-        return 2
-    show(posting)
-    return 1 if posting.missing() == ["title", "company", "location", "description"] else 0
+        return 0
+    run = Run(args.url, mode=args.mode, no_apply=args.no_apply, again=args.again,
+              ignore_filters=args.ignore_filters, profile=args.profile)
+    if args.read_only:
+        from intake.services import Services
+        svc = Services.__new__(Services)   # reading needs no database
+        return run_stages(run, svc, READ_ONLY_STAGES)
+    from db.session import apply_profile_arguments
+    apply_profile_arguments(args)
+    from intake.services import Services
+    return run_stages(run, Services(), STAGES)
 
 
 if __name__ == "__main__":
