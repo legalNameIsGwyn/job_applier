@@ -533,6 +533,8 @@ def cmd_show(name: str) -> None:
     problems = PL.problems(res)
     for p in problems:
         print("  " + bad(p))
+    for owner, old, new in res.renamed:
+        print("  " + warn(f"profiles\\{owner}\\profile.py says {old}; it is now called {new} (it still works)"))
     print()
     if not res.overrides:
         print(paint("  This profile changes nothing: every setting is the shared default.", "gray"))

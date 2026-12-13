@@ -19,7 +19,7 @@ import os
 import re
 import runpy
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -40,7 +40,17 @@ LOCKED = {
     "DAILY_COUNTS_FILE", "LINKEDIN_DAILY_MAX", "LINKEDIN_OPENS_PER_CYCLE"
 }
 _INJECTED = {"PROJECT_DIR", "PROFILE_DIR"}   # handed to profile.py so it can build paths; not overrides
-_SKIP_FILES = {"__init__.py", "profile_loader.py"}
+_SKIP_FILES = {"__init__.py", "profile_loader.py", "presets.py"}
+
+# Settings that were renamed or merged. A profile that still uses an old name keeps working: its value moves to the
+# new name (and a note is printed). {old: new}, or {old: (new, {old value: new value})}.
+RENAMED = {
+    "DEFAULT_RESULTS_WANTED": "RESULTS_WANTED",
+    "DEFAULT_HOURS_OLD": "HOURS_OLD",
+    "DOC_WINDOW_DAYS": "STALE_AFTER_DAYS",
+    "APPLY_WINDOW_DAYS": "STALE_AFTER_DAYS",
+    "AUTO_SUBMIT": ("SUBMIT_MODE", {"off": "off", "dry-run": "dry-run", "on": "safe-sites", True: "safe-sites", False: "off"}),
+}
 
 
 class ProfileError(Exception):
@@ -54,6 +64,7 @@ class Resolved:
     overrides: dict      # setting name -> value, parents merged in
     origins: dict        # setting name -> the profile whose file set it
     extends: str | None
+    renamed: list = field(default_factory=list)   # [(profile, old name, new name)] for settings that were renamed
 
 
 # ------------------------------------------------------------------------------- finding profiles
@@ -152,14 +163,26 @@ def resolve(name: str, _seen: tuple = ()) -> Resolved:
         raise ProfileError(f"{name}: EXTENDS with several parents isn't supported yet. Use one parent: EXTENDS = \"name\"")
     if extends is not None and not isinstance(extends, str):
         raise ProfileError(f"{name}: EXTENDS must be a profile name in quotes, like EXTENDS = \"software\"")
+    renamed = []
+    for old, target in RENAMED.items():   # an old name moves to its new name; a new name set in the same file wins
+        if old in own:
+            new, values = (target, {}) if isinstance(target, str) else target
+            value = own.pop(old)
+            try:
+                value = values.get(value, value)
+            except TypeError:
+                pass
+            own.setdefault(new, value)
+            renamed.append((name, old, new))
     if extends:
         parent = resolve(extends, _seen + (name,))
         overrides, origins, chain = dict(parent.overrides), dict(parent.origins), [name] + parent.chain
+        renamed += parent.renamed
     else:
         overrides, origins, chain = {}, {}, [name]
     for key, value in own.items():
         overrides[key], origins[key] = value, name
-    return Resolved(name, chain, overrides, origins, extends)
+    return Resolved(name, chain, overrides, origins, extends, renamed)
 
 
 def problems(res: Resolved) -> list[str]:
@@ -185,6 +208,8 @@ def active() -> Resolved | None:
         found = problems(res)
         if found:
             raise ProfileError("; ".join(found) + ". Run  python -m tools.profile check " + name)
+        for owner, old, new in res.renamed:
+            print(f"[PROFILE] profiles\\{owner}\\profile.py still says {old}; it is now called {new}. It still works: rename it when convenient.", file=sys.stderr)
     except ProfileError as e:
         raise SystemExit(f"[PROFILE] {e}") from None
     return res

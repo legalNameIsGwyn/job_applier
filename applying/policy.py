@@ -1,17 +1,18 @@
 """The submit policy: which required checkboxes --full-auto ticks, and whether a filled job WOULD be submitted.
 
-This module does two things, both only in a --full-auto run (apply_jobs.py acts on the verdict; see AUTO_SUBMIT):
+This module does two things, both only in a --full-auto run (apply_jobs.py acts on the verdict; see SUBMIT_MODE):
 
   1. Required checkboxes. AUTO_TICK_BOXES lists which kinds get ticked: "consent" (ONLY boxes clearly identified as
      privacy policy, terms of use/service, data processing/protection, or permission to be contacted), "attestation"
      (legal statements: "I certify", "signature", "under penalty of perjury"...) and "all" (both of those). A box
      that matches neither ("I am at least 18", "I am authorized to work") is "other": it is NEVER ticked, whatever
      the setting, so the job parks for you. [] ticks nothing. A box that is not ticked is left for you, as always.
-  2. The dry-run verdict. AUTO_SUBMIT = "off" | "dry-run" | "on". After a job is filled, the verdict says whether it
+  2. The dry-run verdict. SUBMIT_MODE = "off" | "dry-run" | "safe-sites" | "all-sites". After a job is filled, the verdict says whether it
      should be submitted and, if not, why: the score is below AUTO_SUBMIT_MIN_SCORE (None = the apply minimum score
      of the run). The verdict goes to the run log (SUBMIT), the job's fill_report.txt and a count at the end of the run.
      "dry-run": nothing is submitted, the job stays "filled" either way.
-     "on": a job that passes is submitted (sites in AUTO_SUBMIT_SITES); one below the floor, or on another site, is recorded as "held".
+     "safe-sites" and "all-sites" (called "on" in the code): a job that passes is submitted (sites in AUTO_SUBMIT_SITES, which
+     SUBMIT_MODE fills in unless you set it); one below the floor, or on another site, is recorded as "held".
 
 A model-drafted answer parks the job (it needs you to read it) unless AUTO_SUBMIT_DRAFTED is True.
 Attended runs are never changed by anything here.
@@ -27,6 +28,7 @@ from core import runlog
 from core.console import tag
 
 MODES = ("off", "dry-run", "on")
+SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> MODES
 KINDS = ("consent", "attestation")
 
 # On top of config.answers.NEVER_ANSWER (signature|certify|attest|under penalty): other wording of a legal statement.
@@ -50,13 +52,12 @@ def _warn_once(key: str, text: str) -> None:
 # ------------------------------------------------------------------------------------------- the settings
 
 def submit_mode() -> str:
-    """AUTO_SUBMIT as "off", "dry-run" or "on". A value that is none of those counts as "off" (and is said once)."""
-    value = getattr(_cfg, "AUTO_SUBMIT", "dry-run")
-    mode = str(value).strip().lower() if value is not None and value is not False else "off"
-    if value is True:
-        mode = "on"
-    if mode not in MODES:
-        _warn_once("mode", f'AUTO_SUBMIT = {value!r} is not "off", "dry-run" or "on": treating it as "off".')
+    """SUBMIT_MODE as "off", "dry-run" or "on" ("safe-sites" and "all-sites" both mean "on"; AUTO_SUBMIT_SITES says
+    which sites). A value that is none of those counts as "off" (and is said once)."""
+    value = getattr(_cfg, "SUBMIT_MODE", "dry-run")
+    mode = SUBMIT_MODES.get(str(value).strip().lower()) if value is not None else None
+    if mode is None:
+        _warn_once("mode", f'SUBMIT_MODE = {value!r} is not "off", "dry-run", "safe-sites" or "all-sites": treating it as "off".')
         return "off"
     return mode
 
@@ -164,7 +165,7 @@ def reset_tally() -> None:
 
 
 def judge(job: dict, pages: list, ats: str | None = None) -> Verdict | None:
-    """The verdict for a job that was just filled, or None (attended run, or AUTO_SUBMIT = "off")."""
+    """The verdict for a job that was just filled, or None (attended run, or SUBMIT_MODE = "off")."""
     mode = submit_mode()
     if mode == "off" or not full_auto():
         return None
@@ -216,6 +217,6 @@ def describe() -> str:
     """One line for  python -m tools.control status."""
     boxes = ", ".join(sorted(tick_boxes())) or "none"
     floor = getattr(_cfg, "AUTO_SUBMIT_MIN_SCORE", None)
-    return (f'AUTO_SUBMIT = "{submit_mode()}" ({"jobs that pass are SUBMITTED" if submit_mode() == "on" else "nothing is submitted"}); score floor '
+    return (f'SUBMIT_MODE = "{getattr(_cfg, "SUBMIT_MODE", "dry-run")}" ({"jobs that pass are SUBMITTED" if submit_mode() == "on" else "nothing is submitted"}); score floor '
             f'{floor if floor is not None else "= the apply minimum score"}; '
             f'--full-auto ticks required boxes: {boxes}; submits {', '.join(sorted(submit_sites())) or 'no site'}; drafted answers {"allowed" if getattr(_cfg, "AUTO_SUBMIT_DRAFTED", False) else "park the job"}')

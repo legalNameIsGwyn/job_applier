@@ -115,7 +115,7 @@ this feature have no percentage until `python -m tools.rescore --yes`.
 
 ## Documents (`documents\application_maker.py`)
 
-`main.py` makes documents for every recent job at or above `MIN_SCORE` that has none yet (`DOC_WINDOW_DAYS`, and
+`main.py` makes documents for every recent job at or above `MIN_SCORE` that has none yet (`STALE_AFTER_DAYS`, and
 `MAX_DOCS_PER_RUN`, where `None` means no limit). The model only chooses **emphasis**: it rewrites the summary, picks
 the most relevant projects, and writes the cover letter body. Employers, titles, dates, education and bullet text
 are copied verbatim from `resume.json`, so the resume can't contain invented experience. Skills and projects the model

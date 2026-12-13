@@ -12,7 +12,7 @@ import pandas as pd
 from jobspy import scrape_jobs
 
 from config.settings import (
-    AVAILABLE_SITES, COUNTRY_INDEED, DEFAULT_HOURS_OLD, DEFAULT_RESULTS_WANTED, DELAY_BETWEEN_SEARCH_TERMS,
+    AVAILABLE_SITES, COUNTRY_INDEED, HOURS_OLD, RESULTS_WANTED, DELAY_BETWEEN_SEARCH_TERMS,
     DESCRIPTION_FETCH_ATTEMPTS, DESCRIPTION_FETCH_DELAY, DESCRIPTION_FETCH_TIMEOUT, RATE_LIMIT_BACKOFF_SECONDS,
     RATE_LIMIT_STOP_AFTER_JOBS,
     CHECK_AVAILABILITY, LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS, LINKEDIN_RESULTS_WANTED, USER_AGENT,
@@ -42,8 +42,8 @@ DESCRIPTION_KWARGS = {
 # "zip_recruiter", "glassdoor", "bayt", "naukri", "bdjobs", "hellowork",
 
 SCRAPE_CONFIG = {
-    "results_wanted": DEFAULT_RESULTS_WANTED,
-    "hours_old": DEFAULT_HOURS_OLD,
+    "results_wanted": RESULTS_WANTED,
+    "hours_old": HOURS_OLD,
 }
 
 LINKEDIN_JOB_API = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}"

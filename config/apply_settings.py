@@ -3,7 +3,7 @@
 apply_jobs.py opens each application in a browser window and fills in everything it can. A normal run then
 STOPS: you read the form, fix anything wrong, and send it yourself. It clicks Submit only when you ask it to:
   apply_jobs.py --url <job link> --submit    asks "Submit this application?" for that one job
-  apply_jobs.py --full-auto                  with AUTO_SUBMIT = "on" (see the submit policy section below)
+  apply_jobs.py --full-auto                  with SUBMIT_MODE = "safe-sites" or "all-sites" (see the submit policy section below)
 
 This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
 
@@ -42,10 +42,11 @@ ENABLED_SITES = {
 }
 
 # ---- submitting (see docs/applying.md)
-AUTO_SUBMIT = "dry-run"          # --full-auto: "off" | "dry-run" | "on". "dry-run" logs, for every filled job, whether it WOULD be submitted and why not. "on" really clicks Submit in --full-auto for jobs that pass (on the sites in AUTO_SUBMIT_SITES); a job below the score floor becomes "held". Start with "dry-run" and read a few verdicts first.
-AUTO_SUBMIT_SITES = ["greenhouse", "lever", "ashby"]   # --full-auto with "on": which sites may be submitted. Add "workday" and/or "generic" (every other site) once you trust how they fill. A filled job on any other site is "held"
+SUBMIT_MODE = "dry-run"   # --full-auto only: "off" = never submit | "dry-run" = fill, then log whether it WOULD be submitted and why not (start here, read a few verdicts) | "safe-sites" = really click Submit on Greenhouse, Lever and Ashby | "all-sites" = also Workday and every other site. A job below the score floor, or on a site that is not allowed, is "held" for you
 
-# ---- safety (machine-wide: a profile can't change these two)
+# ---- speed and safety
+PACING = "normal"   # "cautious" | "normal" | "fast": how long it pauses between postings, fields and applications, and how long it waits after a LinkedIn wall. What each one means: config/presets.py
+# The next two are machine-wide: a profile can't change them.
 LINKEDIN_DAILY_MAX = 35             # most LinkedIn pages opened in your logged-in browser per day, all profiles and runs together (None = no limit)
 BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window starts minimized; attended runs open it normally
 
@@ -54,23 +55,23 @@ BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window sta
 # ==================================================================================================
 
 
-# ------------------------------------------------------------------- which jobs
-APPLY_WINDOW_DAYS = 7     # only jobs scraped in the last N days
+# ------------------------------------------------------------------- filling forms
+AUTO_ADVANCE = True        # click Next/Continue on its own when nothing on the page needs you (every site with a multi-page form)
+MAX_FORM_PAGES = 12        # most pages to walk through on one application
+WORKDAY_AUTO_ADVANCE = None   # None = follow AUTO_ADVANCE. True or False here decides just for Workday
+WORKDAY_MAX_STEPS = None      # None = follow MAX_FORM_PAGES
+GENERIC_AUTO_ADVANCE = None   # the same two, for every other site ("generic")
+GENERIC_MAX_STEPS = None
+CHECK_STILL_OPEN = None       # None = follow CHECK_IF_OPEN (config/settings.py). True = check the posting is still live before filling it
 
-
-GENERIC_AUTO_ADVANCE = True   # click Next/Continue on its own when nothing on the page needs you
-GENERIC_MAX_STEPS = 10        # most pages to walk through on one application
-
+# ------------------------------------------------------------------- LinkedIn
 AUTO_FIND_LINKS = True    # look for the employer's link on the company's own Greenhouse/Lever/Ashby board first, so LinkedIn is opened less
 FIND_LINKS_MAX = 25   # most LinkedIn pages to read per run
 
 LINKEDIN_CLICK_APPLY = True      # opt-in; set False to turn it off
 LINKEDIN_CLICK_MAX = 15         # most LinkedIn postings to click through per run
 LINKEDIN_CLICK_ATTEMPTS = 3      # tries per posting before it is left for the next run
-LINKEDIN_CLICK_DELAY = (8, 20)   # random pause in seconds between postings
-CHECK_STILL_OPEN = True
-WORKDAY_AUTO_ADVANCE = True
-WORKDAY_MAX_STEPS = 12
+LINKEDIN_CLICK_DELAY = None      # None = follow PACING. Random pause in seconds between postings, (min, max)
 # ---------------------------------------------------------------------- browser
 BROWSER = "chromium"   # "firefox" or "chromium"
 BROWSER_PROFILE_DIR = PROJECT_DIR / "browser_profile"   # keeps your logins between runs
@@ -99,28 +100,33 @@ PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" =
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
 CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)
 LOCK_DIR = PROJECT_DIR / "data" / "locks"             # one small file per running program, so runs don't overlap
-LOOP_BACKOFF_START_MINUTES = 60   # --full-auto: a scrape that finds nothing new, wait this long before the next one
-LOOP_BACKOFF_MAX_MINUTES = 360    # ...doubling each time up to this; back to the start value when new jobs appear
+SCRAPE_EVERY = (60, 360)   # --full-auto: a scrape that finds nothing new waits this many minutes (first number) before the next one, doubling each time up to the second number; new jobs set it back to the first
+LOOP_BACKOFF_START_MINUTES = None   # None = the first number of SCRAPE_EVERY
+LOOP_BACKOFF_MAX_MINUTES = None     # None = the second number of SCRAPE_EVERY
 SCRAPE_MIN_GAP_MINUTES = 15       # a scrape never starts sooner than this after the previous one started
 LOOP_STATE_FILE = PROJECT_DIR / "data" / "loop_state.json"   # remembers the wait between restarts (one entry per profile)
 
 # ------------------------------------------- safety rails: the LinkedIn account, daily caps, pauses, the circuit breaker
 LINKEDIN_OPENS_PER_CYCLE = (3, 6)   # --full-auto: each cycle (one apply stage of the loop) may open this many, picked at random
-LINKEDIN_LONG_PAUSE_CHANCE = 0.2    # chance that the pause after a posting is a long one...
-LINKEDIN_LONG_PAUSE_SECONDS = (60, 180)   # ...this many seconds (the usual pause is LINKEDIN_CLICK_DELAY)
-LINKEDIN_COOLDOWN_MINUTES = (20, 60)      # --full-auto: after a login wall or bot check, wait this long (random), then try the same posting again
-LINKEDIN_CHECKS_BEFORE_PARK = 3     # ...after this many walls on the same posting it is parked and LinkedIn is left alone until the next cycle
-JOB_PAUSE_SECONDS = (15, 60)        # --full-auto: random pause after each application (0 = none)
-FIELD_PAUSE_MS = (150, 700)         # --full-auto: random pause after each field the filler fills, in milliseconds (0 = none)
+LINKEDIN_LONG_PAUSE_CHANCE = None    # None = follow PACING. chance that the pause after a posting is a long one...
+LINKEDIN_LONG_PAUSE_SECONDS = None   # None = follow PACING. ...this many seconds (the usual pause is LINKEDIN_CLICK_DELAY)
+LINKEDIN_COOLDOWN_MINUTES = None      # None = follow PACING. --full-auto: after a login wall or bot check, wait this long (random), then try the same posting again
+LINKEDIN_CHECKS_BEFORE_PARK = None     # None = follow PACING. ...after this many walls on the same posting it is parked and LinkedIn is left alone until the next cycle
+JOB_PAUSE_SECONDS = None        # None = follow PACING. --full-auto: random pause after each application (0 = none)
+FIELD_PAUSE_MS = None         # None = follow PACING. --full-auto: random pause after each field the filler fills, in milliseconds (0 = none)
 SITE_DAILY_CAPS = {}                # the same per site, e.g. {"workday": 20, "icims": 10}
 LOOP_BREAKER_FAILURES = 5           # --full-auto: this many failures in a row (scrape crashes, apply stages with trouble) end the run, exit code 1 (None = never)
 DAILY_COUNTS_FILE = PROJECT_DIR / "data" / "daily_counts.json"   # today's LinkedIn opens and application counts; starts over at midnight
 
 # ------------------------------------------- submit policy (see docs/applying.md)
-AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it becomes "held" when AUTO_SUBMIT = "on", otherwise it stays filled, for you). None = the apply minimum score of the run (--min-score)
+AUTO_SUBMIT_SITES = None         # --full-auto with "safe-sites" or "all-sites": which sites may be submitted. None = follow SUBMIT_MODE (safe-sites: greenhouse, lever, ashby; all-sites: those plus workday and generic). A list here wins, e.g. ["greenhouse", "workday"]. A filled job on any other site is "held"
+AUTO_SUBMIT_MIN_SCORE = None     # a job below this score is never auto-submitted (it becomes "held" when SUBMIT_MODE is "safe-sites" or "all-sites", otherwise it stays filled, for you). None = the apply minimum score of the run (--min-score)
 SUBMIT_CONFIRM_WAIT_SECONDS = 20   # after Submit is clicked: how long to look for a confirmation page (or a problem) before calling it "submitted-unverified"
 AUTO_SUBMIT_DRAFTED = False      # --full-auto: False = an answer the model drafted parks the job; True = drafts are accepted
 AUTO_TICK_BOXES = ["consent"]    # --full-auto: which REQUIRED checkboxes get ticked. "consent" = ONLY boxes clearly about the privacy policy, terms of use, data processing or permission to be contacted. "attestation" = "I certify", signatures, under penalty. "all" = both. [] = none (those jobs park). Any other box ("I am at least 18", "I am authorized to work") is never ticked: the job parks
 
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())
+
+from config.presets import finish  # noqa: E402
+finish(globals())

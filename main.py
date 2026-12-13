@@ -35,7 +35,7 @@ from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as res
 
 from config.settings import AVAILABILITY_ASK, AVAILABILITY_RECHECK, CHECK_AVAILABILITY
 from config.settings import (
-    MIN_SCORE, DOC_WINDOW_DAYS, HOURS_OLD, LOCATION, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES,
+    MIN_SCORE, STALE_AFTER_DAYS, HOURS_OLD, LOCATION, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES,
     MAX_DOCS_PER_RUN, RESULTS_WANTED, SEARCH_TERMS, SITES,
 )
 
@@ -149,7 +149,7 @@ def applicant_reason(row, job: dict) -> str | None:
     return None
 
 def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PER_RUN,
-                       days: int = DOC_WINDOW_DAYS) -> int:
+                       days: int = STALE_AFTER_DAYS) -> int:
     """Create a tailored resume + cover letter for the best-scoring recent jobs, and log each in the CSV.
 
     Reads from the database (not just this run), so jobs scored in an earlier or interrupted run still

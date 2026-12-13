@@ -39,12 +39,12 @@ from documents.application_maker import create_application, job_folder, name_fie
 from applying.ats import (EASY_APPLY, GENERIC_SITES, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, application_url, detect_ats,
                  site_key)
 from config.apply_settings import (
-    APPLY_MAX_PER_RUN, APPLY_WINDOW_DAYS, AUTO_FIND_LINKS, BROWSER_PROFILE_DIR, ENABLED_SITES,
+    APPLY_MAX_PER_RUN, AUTO_FIND_LINKS, BROWSER_PROFILE_DIR, ENABLED_SITES,
     CHECK_STILL_OPEN, FIND_LINKS_MAX, HEADLESS, LINKEDIN_CLICK_APPLY, LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX, PAGE_TIMEOUT_MS,
     SLOW_MO_MS, SUBMIT_CONFIRM_WAIT_SECONDS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS,
 )
 import config.apply_settings as _cfg
-from config.settings import COVER_LETTER_FILENAME, DB_PATH, DOC_WINDOW_DAYS, MAX_CONSECUTIVE_FAILURES, RESUME_FILENAME, MIN_SCORE
+from config.settings import COVER_LETTER_FILENAME, DB_PATH, MAX_CONSECUTIVE_FAILURES, RESUME_FILENAME, MIN_SCORE, STALE_AFTER_DAYS
 from db.queries import clear_missing_link_markers, get_candidates, parked_jobs   # get_candidates: also imported by tools/summary.py
 from db.repo import init_db, record_application, record_parked, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
@@ -388,7 +388,7 @@ def click_submit(page, job: dict, url: str, ats: str):
 
 
 def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) -> str:
-    """--full-auto with AUTO_SUBMIT = "on", after a job was filled with nothing left for you. Returns filled | held |
+    """--full-auto with SUBMIT_MODE = "safe-sites" or "all-sites", after a job was filled with nothing left for you. Returns filled | held |
     applied | submitted-unverified. Raises Blocked when the click did not happen or the site refused the application."""
     if not verdict.submit:
         record_application(job["job_url"], "held", apply_url=url, ats=ats, note="; ".join(verdict.reasons)[:200])
@@ -726,7 +726,7 @@ def run_unattended_loop(args) -> bool:
 
 
 def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
-    """Start of a --parked run: a job parked longer than DOC_WINDOW_DAYS is checked still open, then scored again.
+    """Start of a --parked run: a job parked longer than STALE_AFTER_DAYS is checked still open, then scored again.
     Closed ones leave the list as 'closed'; ones that now score below min_score leave it as 'skipped'.
     Returns the jobs that stay, best score first."""
     from datetime import timedelta
@@ -734,12 +734,12 @@ def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
     from db.queries import jobs_for_rescore
     from tools.rescore import rescore
 
-    cutoff = utcnow() - timedelta(days=DOC_WINDOW_DAYS)
+    cutoff = utcnow() - timedelta(days=STALE_AFTER_DAYS)
     old = [j for j in jobs if j.get("parked_at") and j["parked_at"] < cutoff]
     if not old:
         return jobs
     print()
-    tag("APPLY", f"{len(old)} parked job(s) are older than {DOC_WINDOW_DAYS} days: checking they are still open, then scoring them again.")
+    tag("APPLY", f"{len(old)} parked job(s) are older than {STALE_AFTER_DAYS} days: checking they are still open, then scoring them again.")
     gone, streak = set(), 0
     for job in old:
         name = f"{job['title']} - {job['company']}"
@@ -763,7 +763,7 @@ def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
         before, new = job["match_score"], row["match_score"]
         if row["status"] == "filtered" or 0 <= new < min_score:
             record_application(job["job_url"], "skipped", apply_url=link, ats=ats,
-                               note=f"rescored {new:g}, below {min_score:g}, after {DOC_WINDOW_DAYS}+ days parked")
+                               note=f"rescored {new:g}, below {min_score:g}, after {STALE_AFTER_DAYS}+ days parked")
             decision("skip", f"{name}: score {before:g} -> {new:g}, below {min_score:g}: removed from the parked list")
             gone.add(job["job_url"])
         else:
@@ -899,7 +899,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fill job applications in a browser. Submits only with --url and --submit, after you say y.")
     parser.add_argument("--top", type=int, default=APPLY_MAX_PER_RUN, help="most jobs to open this run")
     parser.add_argument("--min-score", type=float, default=MIN_SCORE)
-    parser.add_argument("--days", type=int, default=APPLY_WINDOW_DAYS)
+    parser.add_argument("--days", type=int, default=STALE_AFTER_DAYS)
     parser.add_argument("--url", help="apply to this job (its URL in your database)")
     parser.add_argument("--set-url", nargs=2, metavar=("JOB_URL", "APPLY_URL"),
                         help="save the employer's own application link for a job")

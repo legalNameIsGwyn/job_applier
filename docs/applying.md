@@ -121,7 +121,7 @@ python apply_jobs.py --recheck-links                # search again for jobs mark
 python apply_jobs.py --login                        # log in to LinkedIn by hand, once (or: --login indeed)
 ```
 
-Defaults for count and age come from `config\apply_settings.py` (`APPLY_WINDOW_DAYS` is 7, the same window documents use); the score cutoff is `MIN_SCORE`. Jobs with a status in
+Defaults for count and age come from `config\apply_settings.py` (`STALE_AFTER_DAYS` in `config\settings.py` is 7: the same window documents use, so a job too old for one is too old for both); the score cutoff is `MIN_SCORE`. Jobs with a status in
 `applications.xlsx` are never offered (naming one with `--url` still works).
 
 **Several at once.** The terminal where you ran the command only shows a short summary. Up to `PARALLEL_JOBS`
@@ -175,7 +175,7 @@ edit it by hand. Ctrl-C still works.
 
 **The loop.** `--full-auto` keeps going: it applies to every ready job (pass after pass, until one handles nothing),
 then runs a scrape (the same as `python main.py`), then applies again. A scrape that finds nothing new makes the next one
-wait `LOOP_BACKOFF_START_MINUTES` (60), then double each time up to `LOOP_BACKOFF_MAX_MINUTES` (360); new jobs set it back.
+wait the first number of `SCRAPE_EVERY` (60 minutes), then double each time up to the second (360); new jobs set it back.
 A scrape never starts sooner than `SCRAPE_MIN_GAP_MINUTES` (30) after the previous one. The wait is saved per profile in
 `data\loop_state.json` (shown by `tools.control status`), so a restart does not scrape again at once. A job whose filling
 crashes is parked as `error while filling`; 3 crashes in a row (browser or internet trouble) end that pass, and the loop
@@ -197,8 +197,8 @@ job-board lookups), `BROWSER`, `BUDGET` and `PACING` (daily counts and pauses),`
 In `--full-auto`, the program ticks only required checkboxes it clearly identifies as consent (privacy policy, terms,
 data processing, permission to be contacted). Any other required box, including "I am at least 18" and legal
 statements, is left for you and the job parks. Change this with `AUTO_TICK_BOXES` in `config/apply_settings.py`.
-After each job is filled, a dry-run says whether it *would* be submitted (`AUTO_SUBMIT = "dry-run"`, the default). With
-`AUTO_SUBMIT = "on"` it really submits (see below). The score floor is `AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
+After each job is filled, a dry-run says whether it *would* be submitted (`SUBMIT_MODE = "dry-run"`, the default). With
+`SUBMIT_MODE = "safe-sites"` or `"all-sites"` it really submits (see below). The score floor is `AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
 
 ### Safety rails (LinkedIn account, caps, pauses, the circuit breaker)
 Your LinkedIn account is real, so every page the program opens in your logged-in browser is counted. The counts are in
@@ -234,10 +234,10 @@ see what the program would do before it is allowed to do it. Attended runs are n
   false statements, perjury). `"all"` = both. `[]` = tick nothing, so every job with a required box parks. A box that isn't ticked is
   left for you, as before. A box the site already ticked is left alone. Optional boxes are never touched. Every box ticked is
   logged (`FORM/ticked`, with its label) and listed in the fill report as `ticked`, so you can check what was agreed to for you.
-- **`AUTO_SUBMIT = "dry-run"`** (`"off"` | `"dry-run"` | `"on"`). After each job is filled, the program works out whether it
+- **`SUBMIT_MODE = "dry-run"`** (`"off"` | `"dry-run"` | `"safe-sites"` | `"all-sites"`). After each job is filled, the program works out whether it
   *would* submit it and why not, and shows it on screen, in the job's `fill_report.txt` (`Submit:` line), in the run log
   (`SUBMIT/verdict`) and as a count at the end of the run ("1 would be submitted and 2 held"). The job is recorded as `filled`
-  either way in `"dry-run"`. `"off"` skips all of this. `"on"` submits for real: see "Submitting unattended" below.
+  either way in `"dry-run"`. `"off"` skips all of this. `"safe-sites"` and `"all-sites"` submit for real: see "Submitting unattended" below.
 - **`AUTO_SUBMIT_MIN_SCORE = None`**: a job below this score is held (still filled, left for you). `None` = the minimum score of the
   run (`--min-score`).
 - **`AUTO_SUBMIT_DRAFTED = False`**: an answer the local model drafted parks the job, because you should read it first. `True`
@@ -245,11 +245,11 @@ see what the program would do before it is allowed to do it. Attended runs are n
 - A job that needs you for any other reason (a question with no answer, a box you didn't allow, a form that stopped early) is
   parked as before; it never gets a verdict. `python -m tools.control status` shows the current policy on its `submit` line.
 
-### Submitting unattended (`AUTO_SUBMIT = "on"`)
+### Submitting unattended (`SUBMIT_MODE = "safe-sites"` or `"all-sites"`)
 
-Set `AUTO_SUBMIT = "on"` in `config/apply_settings.py` (or a profile) and `--full-auto` clicks Submit itself. Try `"dry-run"` first and
-read a few verdicts. Only sites listed in `AUTO_SUBMIT_SITES` are submitted. The default is `["greenhouse", "lever", "ashby"]`; add `"workday"` and/or
-`"generic"` (every other site) once you have watched them fill well. A filled job on any other site is `held` ("site not in
+Set `SUBMIT_MODE = "safe-sites"` in `config/apply_settings.py` (or a profile) and `--full-auto` clicks Submit itself. Try `"dry-run"` first and
+read a few verdicts. `"safe-sites"` submits only Greenhouse, Lever and Ashby; `"all-sites"` adds Workday and `"generic"` (every other site) once you have watched them fill well.
+To choose the sites yourself, set `AUTO_SUBMIT_SITES` (for example `["greenhouse", "workday"]`); a list there wins over the mode. A filled job on any other site is `held` ("site not in
 `AUTO_SUBMIT_SITES`"), so you can review and send it yourself.
 
 - A job that needed you for any reason (no answer, an unticked box, a draft you must read) is parked before this step, as before.
@@ -297,7 +297,7 @@ It checks the posting is still open (closed ones leave the list) and uses the sa
 instead of parking again. At the review prompt: `a` = I submitted it, `s` = skip for good (both leave the list),
 Enter = not yet (it stays parked). Ctrl+C stops and leaves the rest parked.
 
-**Old parked jobs.** At the start of every `--parked` run, a job parked longer than `DOC_WINDOW_DAYS` is checked
+**Old parked jobs.** At the start of every `--parked` run, a job parked longer than `STALE_AFTER_DAYS` is checked
 (closed ones leave the list) and scored again. If it now scores below `MIN_SCORE` (or `--min-score`) it is marked
 `skipped` and leaves the list. `--parked --list` never does this.
 
@@ -334,7 +334,7 @@ Whatever it finds is saved once per job. A lookup that fails is tried up to `LIN
 
 ### Checks before a job is offered
 
-- **Still open:** `CHECK_STILL_OPEN` checks the posting is still live (Greenhouse, Lever, Ashby and Workday job APIs,
+- **Still open:** `CHECK_STILL_OPEN` (follows `CHECK_IF_OPEN` unless you set it) checks the posting is still live (Greenhouse, Lever, Ashby and Workday job APIs,
   LinkedIn's public page, or the page text) and records closed ones as `closed` so they aren't offered or given
   documents again. An unclear result counts as open. Scripts, styles and comments in a page are ignored when looking
   for "no longer accepting applications" text.

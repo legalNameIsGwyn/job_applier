@@ -47,7 +47,7 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 # ------------------------------------------------------------------ documents
 # MAKE_DOCS = True
 # MAX_DOCS_PER_RUN = 10
-# DOC_WINDOW_DAYS = 7
+# STALE_AFTER_DAYS = 7        # older than this: no new documents, not applied to
 # MAX_PROJECTS = 3
 # TAILOR_MAX_SKILLS = 12
 # COVER_LETTER_GREETING = "Dear Hiring Team,"
@@ -59,6 +59,7 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 
 # ------------------------------------------------------------------ applying
 # APPLY_MAX_PER_RUN = 5
-# APPLY_WINDOW_DAYS = 14
+# SUBMIT_MODE = "dry-run"     # "off" | "dry-run" | "safe-sites" | "all-sites" (--full-auto)
+# PACING = "normal"           # "cautious" | "normal" | "fast"
 # ENABLED_SITES = {"greenhouse": True, "lever": True, "ashby": True, "workday": True, "generic": True}
 # ANSWER_RULES = [...]           # see config/answers.py for the format

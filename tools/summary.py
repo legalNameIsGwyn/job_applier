@@ -61,12 +61,13 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
 def _apply_readiness(min_score, days, db_path):
     """Which jobs apply_jobs.py could fill right now, and why the others can't be (no network, no browser)."""
     try:
-        from apply_jobs import APPLY_WINDOW_DAYS, target_for
+        from apply_jobs import target_for
+        from config.settings import STALE_AFTER_DAYS
     except Exception:
         return [], {}
     ready, blocked = [], {}
     try:
-        for job in get_candidates(_settings.MIN_SCORE, max(days, APPLY_WINDOW_DAYS), db_path=db_path):
+        for job in get_candidates(_settings.MIN_SCORE, max(days, STALE_AFTER_DAYS), db_path=db_path):
             link, ats, reason = target_for(job)
             if reason:
                 blocked.setdefault(reason, []).append(job)

@@ -40,8 +40,9 @@ RESULTS_WANTED = 5          # per site, per search term
 HOURS_OLD = 24              # only jobs posted in the last N hours
 MAX_APPLICANTS = None       # LinkedIn only: skip jobs with more applicants than this (None = don't filter)
 
-# ---- how good a match to keep
+# ---- how good a match to keep, and how old is too old
 MIN_SCORE = 5               # the lowest score (0-10) worth documents or an application
+STALE_AFTER_DAYS = 7        # a job scored longer ago than this is stale: it gets no new documents and is not applied to (--days changes it for one run)
 
 # ---- the local model
 # The OLLAMA_MODEL environment variable, if set, overrides the name below:
@@ -93,20 +94,21 @@ MAX_CONSECUTIVE_FAILURES = 3       # stop after this many model failures in a ro
 
 # ------------------------------------------------------------------------------- scraping
 AVAILABLE_SITES = ["linkedin", "indeed"]  # sites the scraper knows how to handle
-DEFAULT_RESULTS_WANTED = 10               # used when a caller doesn't say
-DEFAULT_HOURS_OLD = 24
 COUNTRY_INDEED = "USA"
 DELAY_BETWEEN_SEARCH_TERMS = 5.0          # seconds
 DESCRIPTION_FETCH_DELAY = (1.5, 3.5)      # random pause (min, max seconds) between LinkedIn pages
 DESCRIPTION_FETCH_TIMEOUT = 20            # seconds per LinkedIn page
 DESCRIPTION_FETCH_ATTEMPTS = 3            # tries per job before it is left for the next run (a 429 or a page with no text counts as a try)
 
-CHECK_AVAILABILITY = True                 # drop postings that are already closed (LinkedIn is read from the page the description fetch downloads anyway: no extra request)
-CHECK_AVAILABILITY_OTHER_SITES = False    # also ask Indeed and other sites whether a posting is open: one extra request per job, and many sites just answer "unknown"
+# How hard to check that postings are still open: "off" | "basic" | "thorough". What each one means: config/presets.py.
+# The five settings below are None = follow CHECK_IF_OPEN. Write True or False to decide just that one.
+CHECK_IF_OPEN = "basic"
+CHECK_AVAILABILITY = None                 # drop postings that are already closed (LinkedIn is read from the page the description fetch downloads anyway: no extra request)
+CHECK_AVAILABILITY_OTHER_SITES = None    # also ask Indeed and other sites whether a posting is open: one extra request per job, and many sites just answer "unknown"
 
-AVAILABILITY_ASK = True                   # after the summary, ask you about saved jobs the sites would not answer for (only when you are at the keyboard)
-AVAILABILITY_RECHECK = True               # main.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
-INDEED_BROWSER_CHECK = True               # check Indeed postings in a real browser for Indeed's own "This job has expired" banner (plain requests are refused, so Indeed jobs otherwise end up in "check yourself")
+AVAILABILITY_ASK = None                   # after the summary, ask you about saved jobs the sites would not answer for (only when you are at the keyboard)
+AVAILABILITY_RECHECK = None               # main.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
+INDEED_BROWSER_CHECK = None               # check Indeed postings in a real browser for Indeed's own "This job has expired" banner (plain requests are refused, so Indeed jobs otherwise end up in "check yourself")
 INDEED_STALE_DAYS = 14                    # ...but only jobs added at least this many days ago AND not checked within this many days (0 = every Indeed job, every time)
 AVAILABILITY_RECHECK_DAYS = 1             # skip a job checked within this many days (0 = check every job every run; python -m tools.check --availability ignores this)
 
@@ -123,7 +125,6 @@ STOP_FETCH_THEN_SCORE = True   # True = score the descriptions already downloade
 
 # ----------------------------------------------------------------------------- documents
 MAX_DOCS_PER_RUN = None     # most NEW jobs to make documents for per run
-DOC_WINDOW_DAYS = 7       # only consider jobs scraped in the last N days
 MAX_PROJECTS = 4          # projects shown on the resume
 TAILOR_MAX_SKILLS = 12    # skills the model may move to the front (all skills are still listed)
 FONT = "Calibri"
@@ -224,3 +225,6 @@ LOG_KEEP_DAYS = 30                         # older log files are deleted when a 
 
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())
+
+from config.presets import finish  # noqa: E402
+finish(globals())
