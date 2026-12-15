@@ -25,6 +25,7 @@ from core.sheet_sync import auto_sync
 from core.dedupe import duplicate_gap, load_known
 from core.filters import filter_reason
 from core.job_info import format_salary
+from core.job_steps import applicant_limit_reason, make_documents, score_and_blend
 from core.calibration import blend, keyword_score
 from core.compat import compute as compute_compat, describe as describe_compat, drop_reason
 from core.availability import ask_about, can_ask, mark_closed_elsewhere, recheck_stored
@@ -138,15 +139,7 @@ def doc_mode(job: dict, min_score: float) -> str | None:
 
 def applicant_reason(row, job: dict) -> str | None:
     """Reason to skip a LinkedIn job for having too many applicants (None = keep it)."""
-    limit = getattr(_settings, "MAX_APPLICANTS", None)
-    if limit is None or "linkedin.com" not in job["job_url"]:
-        return None
-    count = row.get("applicants")
-    if pd.notna(count) and int(count) > limit:
-        return f"{int(count)} applicants (limit {limit})"
-    if pd.isna(count) and not getattr(_settings, "KEEP_UNKNOWN_APPLICANTS", True):
-        return "no applicant count shown"
-    return None
+    return applicant_limit_reason(job["job_url"], row.get("applicants"))
 
 def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PER_RUN,
                        days: int = STALE_AFTER_DAYS) -> int:
@@ -187,9 +180,9 @@ def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PE
         print()
         job_head(job["title"], job["company"], job["job_url"])
         try:
-            if create_application(job, review=review, ask=ask_in_run):
-                created += 1
-                rows += log_job(job, job_folder(job).name, choose_mode(job)[0])
+            made, added = make_documents(job, review=review, ask=ask_in_run)   # shared with tools.addjob
+            created += made
+            rows += added
             failures = 0
         except Abandon:   # Ctrl-C at a bridge-line question: nothing was written for this job yet
             stopped_at = n
@@ -432,12 +425,8 @@ async def main(
             continue
 
         try:
-            score = score_job(job["title"], job["company"], job["location"], job["description"])
-            # Final score = model score blended with the keyword score, tuned by rating.py
-            model_score = score["match_score"]
-            keyword = keyword_score(job["title"], job["description"])
-            score = {**score, "match_score": blend(model_score, keyword, cal)}
-            compat = compute_compat(job, score, score["match_score"])
+            # Final score = model score blended with the keyword score, tuned by rating.py (shared with tools.addjob)
+            score, model_score, keyword, compat = score_and_blend(job, cal)
             consecutive_failures = 0
         except Exception as e:
             decision("bad", f"failed: scoring error ({e})")

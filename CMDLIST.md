@@ -182,7 +182,7 @@ make the documents, apply.
 Your filters don't block a job you chose yourself: a hit (blocked title, clearance, too many years, low score, same job as one you
 already have) is shown and you're asked "Continue anyway?". Saying no marks the job `skipped`. With `--mode auto` the job is set aside on
 the parked list instead; carry on with it later using `python apply_jobs.py --parked --url URL`.
-A job already in your database with a score is reused, not read and scored again. Indeed is read in the saved browser, so close any
+A job already in your database with a score is reused, not read and scored again. On a LinkedIn 429 it waits and retries like the scraper does (`RATE_LIMIT_BACKOFF_SECONDS`, `DESCRIPTION_FETCH_ATTEMPTS`). Indeed is read in the saved browser, so close any
 `apply_jobs.py` window first. Exit codes: 0 done, 2 link or posting unusable, 3 stopped on purpose, 4 parked.
 
 ## Maintenance

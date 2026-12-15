@@ -104,7 +104,7 @@ def save(run: Run, svc) -> None:
 
 def gate(run: Run, svc) -> None:
     """Your filters and minimum score, applied to a job you chose yourself: show what would have skipped it, then ask."""
-    reasons = svc.filter_reasons(run.job, run.posting.applicants if run.posting else None)
+    reasons = svc.filter_reasons(run.job, run.posting)
     late = svc.late_reason(run.compat) if run.compat else None
     if late:
         reasons.append(late)

@@ -58,16 +58,10 @@ class Services:
 
     # ---- scoring, filters, duplicates
     def score(self, job):
-        """The same steps main.py runs for each job: model score, blended with keywords, then the detailed check."""
-        from core.calibration import blend, keyword_score
-        from core.compat import compute
-        from core.scorer import score_job
+        """The same steps main.py runs for each job (core/job_steps.py): model score, blended with keywords, then the detailed check."""
+        from core.job_steps import score_and_blend
         from db.calibrations import load_calibration
-        result = score_job(job["title"], job["company"], job["location"], job["description"])
-        model = result["match_score"]
-        keyword = keyword_score(job["title"], job["description"])
-        result = {**result, "match_score": blend(model, keyword, load_calibration())}
-        return result, model, keyword, compute(job, result, result["match_score"])
+        return score_and_blend(job, load_calibration())
 
     def compat_text(self, compat):
         pct = (compat or {}).get("detail_pct")
@@ -75,17 +69,20 @@ class Services:
             pct = (compat or {}).get("pct")
         return "n/a" if pct is None else f"{pct:g}%"
 
-    def filter_reasons(self, job, applicants):
+    def filter_reasons(self, job, posting):
+        """What your rules say about this job. posting is what was just read from the page (None for a saved job)."""
         from core.filters import filter_reason
+        from core.job_steps import applicant_limit_reason
         from core.scorer import blocked_reason
         found = []
         for reason in (blocked_reason(job["title"], job["description"]),
                        filter_reason(job["title"], job["company"], job["description"])):
             if reason:
                 found.append(_short(reason))
-        limit = getattr(settings, "MAX_APPLICANTS", None)
-        if limit is not None and applicants is not None and applicants > limit:
-            found.append(f"{applicants} applicants (limit {limit})")
+        if posting is not None:   # the applicant count only comes from a page we just read
+            reason = applicant_limit_reason(job["job_url"], posting.applicants)
+            if reason:
+                found.append(reason)
         return found
 
     def late_reason(self, compat):
@@ -104,18 +101,12 @@ class Services:
 
     # ---- documents
     def docs(self, row):
-        """(folder name, whether it was just made). Same steps as main.generate_documents, for one job."""
-        from core.csv_log import log_job
-        from documents.application_maker import choose_mode, create_application, job_folder
-        folder = job_folder(row)
-        if folder.exists():
-            log_job(row, folder.name)   # adds its sheet row if it has none
-            return folder.name, False
+        """(folder name, whether it was just made). The same step main.generate_documents runs for each job."""
+        from core.job_steps import make_documents
+        from documents.application_maker import job_folder
         review = bool(getattr(settings, "REVIEW_BRIDGES", False))
-        made = create_application(row, review=review)
-        if made:
-            log_job(row, folder.name, choose_mode(row)[0])
-        return folder.name, bool(made)
+        made, _rows = make_documents(row, review=review)
+        return job_folder(row).name, made
 
     # ---- the terminal and apply_jobs.py
     def confirm(self, prompt):
