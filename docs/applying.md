@@ -361,6 +361,23 @@ After each job, the tool adds what it filled in to `fill_report.txt` in that job
 
 Street address and zip come from `contact.address` and `contact.zip`; "recent job title" and "recent employer" come from the first entry in `experience` (put the newest job first). Long free-text drafts are checked against your resume by a second model pass, which removes claims the resume doesn't support; `DRAFT_SELF_CHECK` in `config\apply_settings.py` turns that off.
 
+### The answer review (`ANSWER_REVIEW`)
+After each form page is filled, the local model re-reads every answer the filler chose (from a rule, a learned answer or a draft)
+next to the question, your resume and the posting. It lists the ones that are clearly wrong: an option that doesn't mean what your
+facts say, a value that contradicts your resume, a claim the resume doesn't support, or a required question left blank that your
+resume answers. One model call per page. Answers you typed yourself are not second-guessed. If the review fails (model down), the
+form carries on without it. `ANSWER_REVIEW` in `config\apply_settings.py` says what happens to each problem:
+
+| Value | What happens |
+|---|---|
+| `"flag"` (default) | Listed under NEEDS YOUR ATTENTION as `review: ...`, with the suggestion; nothing is changed. With `--full-auto` the job is parked, like any field that needs you. |
+| `"replace"` | The model's suggestion is put in the field (shown as source `review`). A problem with no usable suggestion is flagged instead. |
+| `"ask"` | You are asked for each one: Enter keeps the answer, `y` uses the suggestion, or type your own. With `--full-auto` it behaves like `"flag"`. |
+| `"off"` | No review. |
+
+For choice questions the suggestion must be one of the form's own options. `ANSWER_REVIEW_MAX_FIELDS` (40) caps how many answers go in one call.
+The review is a second opinion from a small model: it can miss a wrong answer or object to a right one, so read the form before you submit.
+
 ### Parked jobs
 Jobs that need you (a sign-in, a bot check, a question with no answer) are set aside instead of stopping the run.
     python apply_jobs.py --parked               # open them, best score first

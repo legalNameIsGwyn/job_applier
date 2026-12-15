@@ -89,6 +89,8 @@ ASK_ABOUT_UNKNOWN = True   # True = a REQUIRED question with no answer rule is a
 ANSWER_OPTIONAL_FIELDS = False   # True = fill optional fields too, but only from a rule or a learned answer (never asked, never drafted); False = leave every optional field blank
 DRAFT_FREE_TEXT = True     # True = the local model drafts answers to long "why us?" style questions
 FREE_TEXT_MAX_WORDS = 120  # length limit for those drafts
+ANSWER_REVIEW = "flag"        # the model re-reads every answer the filler chose and spots wrong ones: "off", "flag" (list them under NEEDS YOUR ATTENTION; --full-auto parks the job), "replace" (use the model's suggestion), "ask" (you pick: keep, suggestion or your own)
+ANSWER_REVIEW_MAX_FIELDS = 40   # most answers sent to the review per page
 DRAFT_SELF_CHECK = True    # True = the model checks each draft against your resume and removes claims the resume does not support
 
 # ------------------------------------------------------------ jobs that need you

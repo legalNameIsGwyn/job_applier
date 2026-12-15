@@ -115,6 +115,8 @@ class Report:
     filled: list = field(default_factory=list)       # (label, shown value, source)
     attention: list = field(default_factory=list)    # (label, why)
     uploaded: list = field(default_factory=list)     # file names
+    entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answer_review.py
+    blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
 
 
 def find_form_frame(page):
@@ -246,32 +248,24 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 if f["required"] or source == "never":
                     why = "left for you (legal statement)" if source == "never" else "required, no answer"
                     need(label, why)
+                    if source != "never":
+                        report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
                 else:
                     runlog.log("FORM", "skip", field=label, why="optional, no answer")
                 continue
             if value == "":
                 if f["required"]:  # a rule says "leave blank", but the site wants something here
                     need(label, "required, but resume.json has no value for it")
+                    report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
                 else:
                     runlog.log("FORM", "skip", field=label, why="a rule says leave it blank")
                 continue
 
-            if kind in ("text", "textarea"):
-                loc(f["id"]).fill(value)
-            elif kind == "select":
-                loc(f["id"]).select_option(label=value)
-            elif kind == "radio":
-                index = f["options"].index(value)
-                target = loc(f["option_ids"][index])
-                try:
-                    target.check(force=True, timeout=2000)
-                except Exception:
-                    target.locator("xpath=ancestor::label[1]").click(timeout=2000)
-            elif kind == "combobox":
-                _choose_combobox(frame, loc(f["id"]), value)
+            _set_field(frame, f, value)
 
             shown = value if len(value) <= 60 else value[:57] + "..."
             report.filled.append((label, shown, source))
+            report.entries.append(dict(label=label, kind=kind, options=list(options), value=value, source=source, f=f))
             runlog.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
             pacing.field_pause(frame, full_auto())
             if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto
@@ -281,7 +275,30 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
         except Exception as e:  # one bad field must not stop the rest
             detail = " ".join(str(e).split())[:90]
             need(label, f"could not fill it ({type(e).__name__}: {detail})")
+    from applying.answer_review import review_page   # a second look at the answers (ANSWER_REVIEW); never stops the form
+    review_page(frame, answerer, report)
     return report
+
+
+def _set_field(frame, f: dict, value: str) -> None:
+    """Put `value` into one scanned field (text, select, radio or dropdown widget). Raises if it does not take."""
+    def loc(field_id: str):
+        return frame.locator(f'[data-aj="{field_id}"]')
+
+    kind = f["kind"]
+    if kind in ("text", "textarea"):
+        loc(f["id"]).fill(value)
+    elif kind == "select":
+        loc(f["id"]).select_option(label=value)
+    elif kind == "radio":
+        index = f["options"].index(value)
+        target = loc(f["option_ids"][index])
+        try:
+            target.check(force=True, timeout=2000)
+        except Exception:
+            target.locator("xpath=ancestor::label[1]").click(timeout=2000)
+    elif kind == "combobox":
+        _choose_combobox(frame, loc(f["id"]), value)
 
 
 def _open_combobox_options(frame, box) -> list[str]:
