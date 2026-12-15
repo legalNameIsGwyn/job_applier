@@ -1,11 +1,13 @@
 """LinkedIn job links: check them, clean them, read the public posting page (no sign-in, plain web request)."""
 
 import re
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from intake import IntakeError, Posting, clean_text
 
 NAME = "linkedin"
+_sleep = time.sleep   # a name of its own so tests can skip the waiting
 
 _VIEW_ID = re.compile(r"/jobs/view/(?:[^/?#]*?-)?(\d{6,})(?:[/?#]|$)")
 
@@ -60,20 +62,33 @@ def parse(html: str, url: str) -> Posting:
 
 
 def fetch(url: str) -> Posting:
+    """Read the posting. On a 429 it waits and tries again, like the scraper does: RATE_LIMIT_BACKOFF_SECONDS times the
+    try number, up to DESCRIPTION_FETCH_ATTEMPTS tries (both in config/settings.py). Ctrl-C ends the wait."""
     import requests
+    from config.settings import DESCRIPTION_FETCH_ATTEMPTS, RATE_LIMIT_BACKOFF_SECONDS
     from core import scraper
+    from core.console import tag
 
     session = requests.Session()
     session.headers.update(scraper.REQUEST_HEADERS)
     job_id = canonical(url).rsplit("/", 1)[-1]
-    try:
-        html = scraper._fetch_linkedin_page(session, job_id)
-    except scraper._RateLimited:
-        raise IntakeError("LinkedIn says too many requests right now. Wait a few minutes and try again.") from None
-    except scraper._PostingGone:
-        raise IntakeError("LinkedIn says this posting no longer exists.") from None
-    except requests.RequestException as e:
-        raise IntakeError(f"Couldn't reach LinkedIn ({e.__class__.__name__}). Check your connection.") from None
+    tries = max(1, int(DESCRIPTION_FETCH_ATTEMPTS))
+    html = ""
+    for attempt in range(1, tries + 1):
+        try:
+            html = scraper._fetch_linkedin_page(session, job_id)
+            break
+        except scraper._RateLimited:
+            if attempt == tries:
+                raise IntakeError(f"LinkedIn still says too many requests after {tries} tries. Wait a few minutes "
+                                  "(or longer after heavy scraping) and try again.") from None
+            wait = RATE_LIMIT_BACKOFF_SECONDS * attempt
+            tag("ADDJOB", f"LinkedIn says too many requests (429). Waiting {wait}s... (try {attempt}/{tries}; Ctrl-C to give up)", "warn")
+            _sleep(wait)
+        except scraper._PostingGone:
+            raise IntakeError("LinkedIn says this posting no longer exists.") from None
+        except requests.RequestException as e:
+            raise IntakeError(f"Couldn't reach LinkedIn ({e.__class__.__name__}). Check your connection.") from None
     if not html.strip():
         raise IntakeError("LinkedIn returned an empty page for this job (it may need a sign-in to view).")
     return parse(html, url)

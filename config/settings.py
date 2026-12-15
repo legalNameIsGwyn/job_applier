@@ -20,7 +20,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
 
-DEFAULT_PROFILE = "admin-lomita"   # the profile used when you don't pass --profile
+DEFAULT_PROFILE = "software"   # the profile used when you don't pass --profile
 ACTIVE_PROFILE = DEFAULT_PROFILE
 
 # ==================================================================================================
