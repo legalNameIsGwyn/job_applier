@@ -504,6 +504,10 @@ def cmd_new(name: str) -> None:
     print(good(f"Created profiles\\{name}\\  (profile.py" + (", resume.json" if (folder / "resume.json").is_file() else "")
                + ", applications\\)"))
     print()
+    if confirm("Set up how the program runs for this profile too (pace, submitting, fresh jobs, answer review)?"):
+        from tools import wizard   # asks a few more questions and writes them into this profile
+        wizard.run(profile=name)
+        print()
     print(paint("Next", "white", True))
     if not (folder / "resume.json").is_file():
         print(f"  1. Add profiles\\{name}\\resume.json (copy profiles\\{GENERIC}\\resume.json and fill it in)")

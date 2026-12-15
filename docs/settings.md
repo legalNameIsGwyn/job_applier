@@ -11,6 +11,11 @@ Everyday settings sit at the top of each file in `config/`, under an `EVERYDAY S
 `ADVANCED` is usually left alone. You never have to open the files: `python -m tools.settings` shows the everyday ones
 and changes them.
 
+**Set up how the program runs, step by step**
+`python -m tools.settings wizard` asks about pace and limits, submitting, fresh jobs and open checks, and the answer review and
+beeps. Add `--profile NAME` or `--global` to skip the "which one?" question. Enter keeps what is set now, and nothing is written
+until you confirm at the end. It never goes past `dry-run` unless you type `YES`. `python -m tools.profile new` offers it too.
+
 **See my settings**
 
 ```

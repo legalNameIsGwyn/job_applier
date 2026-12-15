@@ -130,6 +130,7 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `python -m tools.settings` | The everyday settings, with their values and where each comes from (default, profile, preset) |
 | `python -m tools.settings show --all` | Every setting, grouped by file. Add `--profile NAME` for one profile |
 | `python -m tools.settings explain NAME` | What a setting does, its default, whether a profile can change it, which profiles set it, which code reads it |
+| `python -m tools.settings wizard` | Guided setup of how the program runs (pace and limits, submitting, fresh jobs, answer review and beeps). Asks which profile, shows what will change, writes nothing until you confirm. Also offered at the end of `profile new`. Real submitting needs you to type YES |
 | `python -m tools.settings set NAME VALUE --profile NAME` | Change it for one profile (writes `profiles\NAME\profile.py`) |
 | `python -m tools.settings set NAME VALUE --global` | Change the shared default for every profile (writes `config\`) |
 | `python -m tools.settings set ... --dry-run` | Show the change without writing it |

@@ -5,6 +5,7 @@
     python -m tools.settings explain NAME                  what a setting does, its default, who can change it, what reads it
     python -m tools.settings set NAME VALUE --profile P    change a setting for ONE profile (writes profiles\\P\\profile.py)
     python -m tools.settings set NAME VALUE --global       change the shared default (writes config\\*.py), for every profile
+    python -m tools.settings wizard [--profile P|--global] answer a few questions; it sets pace, submitting, freshness and answer review
     python -m tools.settings why "Job title" [--company X] [--text "posting text"]   why a job would be skipped
 
 VALUE is a Python value: 6, true, none, "text", ["a", "b"], (8, 20). Plain words count as text:
@@ -435,7 +436,7 @@ def cmd_set(args) -> None:
         ast.parse(new_text)
     except SyntaxError as e:
         fail(f"That would leave {label} with a syntax error ({e.msg}); nothing was changed.")
-    old = current if args.is_global else effective_values(args.profile).get(name)
+    old = current if args.is_global else values_for_edit(args.profile).get(name)
     shown_old = short(old, 60)
     print(f"  {paint(name, 'white', True)}   {label}")
     print(f"  {shown_old}  →  {paint(short(value, 60), 'green', True)}")
@@ -500,6 +501,14 @@ def cmd_why(args) -> None:
 
 
 # ------------------------------------------------------------------------------------ main
+def values_for_edit(profile: str | None) -> dict:
+    """Like effective_values, for showing "now" while you change a setting. A profile that has no resume.json yet (one just
+    created) can't be loaded, so it shows the shared defaults instead of stopping."""
+    if profile and profile != PL.DEFAULTS and not (PL.profile_dir(profile) / "resume.json").is_file():
+        return effective_values(None)
+    return effective_values(profile)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="See and change settings.", epilog=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -516,12 +525,18 @@ def main() -> None:
     p.add_argument("--profile", help="change it for this profile only")
     p.add_argument("--global", dest="is_global", action="store_true", help="change the shared default in config\\")
     p.add_argument("--dry-run", action="store_true", help="show the change without writing it")
+    p = sub.add_parser("wizard", help="plain questions about how the program runs; writes your answers")
+    p.add_argument("--profile", help="save to this profile")
+    p.add_argument("--global", dest="is_global", action="store_true", help="save the shared defaults in config\\")
     p = sub.add_parser("why", help="why a job would be skipped")
     p.add_argument("title")
     p.add_argument("--company", default="")
     p.add_argument("--text", default="", help="the posting text, to test the experience and clearance rules too")
     p.add_argument("--profile", help="the profile whose rules to use (default: DEFAULT_PROFILE)")
     args = parser.parse_args()
+    if args.command == "wizard":
+        from tools import wizard
+        raise SystemExit(wizard.run(args.profile, args.is_global))
     {"explain": cmd_explain, "set": cmd_set, "why": cmd_why}.get(args.command, cmd_show)(args)
 
 
