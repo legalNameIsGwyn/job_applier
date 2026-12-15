@@ -97,6 +97,7 @@ applied to. `SCRAPE_EVERY = (60, 360)` is the first and longest wait between scr
 | `config/keywords.py` | `SKILL_ALIASES` and `COMMON_TERMS` for keyword matching; optional `CASE_SENSITIVE_TERMS` |
 | `config/job_notes.py` | the special notes (contract, part-time, travel, on-call, sponsorship...) flagged in rating cards |
 | `config/writing_style.py` | the tailoring, cover-letter, bridge and boilerplate prompts, style rules, truthfulness rules, and the AI-phrasing patterns to catch |
+| `config/theme.py` | how the terminal looks: `CONSOLE_COLORS`, `CONSOLE_TAG_COLORS`, `CONSOLE_COLOR`, `CONSOLE_LINKS` |
 | `config/prompts.py` | the prompts the model scores jobs and extracts requirements with |
 | `config/profile_loader.py` | picks and applies the active profile (not a settings file) |
 
@@ -106,12 +107,12 @@ profile's parent, then the profile.
 
 ## Console colors
 
-Colors only appear in a terminal, never when `NO_COLOR` is set. `CONSOLE_COLOR` in `config/settings.py` forces them on or off, and `CONSOLE_LINKS` controls the clickable "open posting" link (otherwise the full URL is shown).
+Colors only appear in a terminal, never when `NO_COLOR` is set. `CONSOLE_COLOR` in `config/theme.py` forces them on or off, and `CONSOLE_LINKS` controls the clickable "open posting" link (otherwise the full URL is shown).
 
 To change a color:
 
 1. `python -m core.console --colors` lists the color names (add `all` for the numbers 0-255).
-2. In `config/settings.py`, edit `CONSOLE_COLORS` (parts of the output) or `CONSOLE_TAG_COLORS` (the `[TAG]` labels). A value is a name, a number 0-255, or `"#rrggbb"`. `"auto"` (suitability, compat) means green / yellow / gray by how high the number is.
+2. In `config/theme.py`, edit `CONSOLE_COLORS` (parts of the output) or `CONSOLE_TAG_COLORS` (the `[TAG]` labels). A value is a name, a number 0-255, or `"#rrggbb"`. `"auto"` (suitability, compat) means green / yellow / gray by how high the number is.
 3. `python -m core.console` prints a sample of every kind of output so you can check the result without running the pipeline.
 
 A line you delete from either dictionary falls back to its default. A profile can override them like any other setting.

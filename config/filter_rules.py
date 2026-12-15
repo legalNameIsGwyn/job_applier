@@ -25,7 +25,7 @@ that sets BLOCKED_TITLE_WORDS = ["lead"] no longer blocks "senior" unless it lis
 BLOCKED_TITLE_WORDS = [
     "senior", r"sr\.?", r"team lead", r"tech(nical)? lead", r"(lead|staff) (software )?(engineer|developer)",
     "principal", "manager", "director", "head of", "architect", "vp", "vice president", "chief", "distinguished", "agent", "special",
-    r"call cent(er|re)", r"telemarket\w*",
+    r"call cent(er|re)", r"telemarket\w*", "janitor", "warehouse", "waiter", "crew"
 ]
 
 # ---- companies to skip

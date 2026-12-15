@@ -12,7 +12,7 @@ import shutil
 import sys
 import textwrap
 
-import config.settings as _settings
+import config.theme as _theme
 from core.runlog import log as _log
 
 if os.name == "nt":
@@ -25,7 +25,7 @@ except Exception:
 INDENT = "   "
 LABEL = 8                                    # say() labels are padded to this width
 WIDTH = max(74, min(100, shutil.get_terminal_size((74, 24)).columns - 2))   # stage rules and wrapped text
-_force = getattr(_settings, "CONSOLE_COLOR", None)   # True = always color, False = never (config/settings.py)
+_force = getattr(_theme, "CONSOLE_COLOR", None)   # True = always color, False = never (config/theme.py)
 COLOR = bool(_force) if _force is not None else sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 _CODES = {
@@ -34,7 +34,7 @@ _CODES = {
     "lime": "38;5;118", "sky": "38;5;117", "teal": "38;5;80", "lavender": "38;5;183", "mint": "38;5;114",
 }
 
-# What each part of the output is colored. These are the defaults; CONSOLE_COLORS in config/settings.py
+# What each part of the output is colored. These are the defaults; CONSOLE_COLORS in config/theme.py
 # overrides any of them. A color is a name from `python -m core.console --colors`, a number 0-255, or "#rrggbb".
 # "auto" (suitability, compat) means green / yellow / gray depending on how high the number is.
 
@@ -45,9 +45,9 @@ DEFAULT_COLORS = {
     "blue", "requires": "gold", "has": "green", "gaps": "orange", "notes": "magenta", "link": "gray",
 }
 
-COLORS = {**DEFAULT_COLORS, **getattr(_settings, "CONSOLE_COLORS", {})}
+COLORS = {**DEFAULT_COLORS, **getattr(_theme, "CONSOLE_COLORS", {})}
 
-# Color of each [TAG] label. Anything not listed is white. CONSOLE_TAG_COLORS in config/settings.py overrides.
+# Color of each [TAG] label. Anything not listed is white. CONSOLE_TAG_COLORS in config/theme.py overrides.
 
 TAG_COLORS = {
     "SCRAPER": "cyan", "FILTER": "yellow", "SCORER": "blue", "PIPELINE": "blue", "DEDUPE": "gray",
@@ -56,7 +56,7 @@ TAG_COLORS = {
     "PARKED": "orange"
 }
 
-TAG_COLORS.update({k.upper(): v for k, v in getattr(_settings, "CONSOLE_TAG_COLORS", {}).items()})
+TAG_COLORS.update({k.upper(): v for k, v in getattr(_theme, "CONSOLE_TAG_COLORS", {}).items()})
 
 _DECISIONS = {"ok": ("✔", "green"), "bad": ("✗", "red"), "skip": ("≡", "gray"), "warn": ("⚠", "yellow")}
 _ANSI = re.compile(r"\033\[[0-9;]*m")
@@ -327,8 +327,8 @@ def _short_note(note: str) -> str:
 
 
 def _hyperlinks() -> bool:
-    """Does the terminal show clickable links? CONSOLE_LINKS in config/settings.py overrides the automatic check."""
-    forced = getattr(_settings, "CONSOLE_LINKS", None)
+    """Does the terminal show clickable links? CONSOLE_LINKS in config/theme.py overrides the automatic check."""
+    forced = getattr(_theme, "CONSOLE_LINKS", None)
     if forced is not None:
         return bool(forced)
     return COLOR and bool(os.environ.get("WT_SESSION") or os.environ.get("TERM_PROGRAM") in ("vscode", "iTerm.app", "WezTerm"))
@@ -347,7 +347,7 @@ def job_block(job: dict, mode: str | None = None, meta: list[tuple[str, str]] | 
     """A job's full picture: a header (title, company, place, numbers), then what is not in the header.
 
     Uses only what is already stored (no model calls). Lines with nothing to show are left out.
-    Each part has its own color; change them in CONSOLE_COLORS (config/settings.py).
+    Each part has its own color; change them in CONSOLE_COLORS (config/theme.py).
     meta: optional (label, value) pairs for one gray line under the numbers, e.g. [("db id", "11")].
     plain_link: show the full URL as text instead of the clickable "open posting".
     """
