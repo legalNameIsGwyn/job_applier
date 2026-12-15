@@ -245,6 +245,7 @@ def login(site: str = "linkedin") -> None:
         try:
             page = context.new_page()
             page.goto(url)
+            ping()   # waiting for you to sign in
             input(f"Log in to {site} in the browser window (including any verification), then press Enter here: ")
         finally:
             context.close()
@@ -505,6 +506,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         else:
             if submit:
                 warn("No form was found, so there is nothing to submit. It's open in the browser for you.")
+            ping()   # the form is filled and waiting for you
             reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
                         "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
             reply = reply.strip().lower()

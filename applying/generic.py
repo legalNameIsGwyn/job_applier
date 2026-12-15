@@ -19,6 +19,7 @@ import re
 from urllib.parse import urlsplit
 
 from applying.blocked import Blocked, NO_FORM, SIGN_IN, STUCK, parking_enabled, stop_or_ask
+from applying.notify import ping
 from core import runlog
 from core.job_status import closed_in_text
 from applying.form_filler import FORM_FIELDS, SCAN_JS, fill_form
@@ -195,6 +196,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
                     return "review"
             why = ("the page didn't change last time" if stuck else
                    "some fields need you" if report.attention else "auto-advance is off")
+            ping()   # the run is paused until you press Enter
             reply = ask(f"  Pausing ({why}). Fix this page in the browser, then press Enter to go on "
                         "(q = stop here, n = I moved on myself): ")
             answer = reply.strip().lower()

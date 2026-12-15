@@ -14,6 +14,7 @@ config/apply_settings.py decides. The tool never tries to solve or get around a 
 """
 
 import config.apply_settings as _cfg
+from applying.notify import ping
 from core.runlog import log as _log
 
 # Why a job was blocked. The value is what is stored and shown, so keep these short and stable.
@@ -62,8 +63,9 @@ def parking_enabled() -> bool:
 
 
 def stop_or_ask(reason: str, prompt: str, ask, detail: str = "") -> str:
-    """At a spot that needs you: raise Blocked when parking, otherwise show `prompt` through `ask` and
+    """At a spot that needs you: raise Blocked when parking, otherwise beep, show `prompt` through `ask` and
     return your reply."""
     if parking_enabled():
         raise Blocked(reason, detail)
+    ping()   # sign-in, no Apply button, no form found...: the run is waiting for you
     return ask(prompt)

@@ -3,8 +3,8 @@
 notify(event) hands one event to every handler in HANDLERS. Today there are two: a terminal line and a
 beep. A phone, chat or webhook handler later is one more function added with register().
 
-The beep is only for moments the program is waiting for YOUR answer (state "question", or ping() for a prompt
-in the terminal). A parked job prints its line but makes no sound.
+The beep is only for moments the program is waiting for YOU (state "question", or ping() before a prompt in the
+terminal: a question, a sign-in, a form to review, a pause). A parked job prints its line but makes no sound.
 
 An event is a plain dict:
     number   this job's place in the run (3)         total   jobs in the run (12)
@@ -49,8 +49,10 @@ def beep_handler(event: dict) -> None:
 
 def ping() -> None:
     """Beep once: a prompt in the terminal is waiting for you. Call it just before asking. It does nothing
-    when NOTIFY_BEEP is off, and prints nothing."""
-    _beep()
+    when NOTIFY_BEEP is off, and prints nothing. It is silent in --full-auto: nobody is there to answer."""
+    from applying.auto_mode import full_auto   # imported here: auto_mode imports applying.blocked, which imports this file
+    if not full_auto():
+        _beep()
 
 
 HANDLERS = [terminal_handler, beep_handler]
