@@ -23,7 +23,7 @@ Every command takes `--profile NAME`.
 | Command | What it does |
 |---|---|
 | `python main.py` | Scrape LinkedIn/Indeed, filter (blockers are removed before any model call), score with Ollama, save, write resume + cover letter for the best matches, then print the summary |
-| `python -m tools.summary` | What's new, what's ready to apply to, and what needs you |
+| `python -m tools.summary` | What's new, what's ready to apply to, and what needs you (including jobs parked because they needed you). Counts are for the active profile |
 | `python -m tools.show_jobs` | Top scored jobs |
 | `python apply_jobs.py --list` | Which top jobs can be filled, and which can't and why |
 | `python apply_jobs.py --top 3` | Fill the 3 best applications in the browser (never submits) |

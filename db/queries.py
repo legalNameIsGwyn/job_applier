@@ -250,8 +250,11 @@ def status_counts(days: float | None = None, db_path: str = DB_PATH) -> dict:
 
 
 def application_counts(db_path: str = DB_PATH) -> dict:
+    """How many of the active profile's applications are in each status."""
     with session_scope(db_path) as s:
-        return {st: n for st, n in s.execute(select(Application.status, func.count()).group_by(Application.status)).all()}
+        q = (select(Application.status, func.count()).where(Application.profile_id == current_profile_id(s))
+             .group_by(Application.status))
+        return {st: n for st, n in s.execute(q).all()}
 
 
 def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
@@ -271,9 +274,11 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
 
 
 def unfinished_applications(limit: int = 10, db_path: str = DB_PATH) -> list[dict]:
+    """The active profile's applications that were opened or filled but not finished, newest first."""
     with session_scope(db_path) as s:
         q = (select(Job.title, Job.company, Job.job_url).join(Application, Application.job_id == Job.id)
-             .where(Application.status.in_(("opened", "filled"))).order_by(Application.updated_at.desc()).limit(limit))
+             .where(Application.status.in_(("opened", "filled")), Application.profile_id == current_profile_id(s))
+             .order_by(Application.updated_at.desc()).limit(limit))
         return [dict(title=t, company=c, job_url=u) for t, c, u in s.execute(q).all()]
 
 
