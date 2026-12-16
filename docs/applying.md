@@ -138,7 +138,7 @@ an emailed security code, or new error messages: the job is parked, the applicat
 (anything else: recorded as `submitted-unverified` for you to check). Every submit saves `submit_<date>_<time>.txt` and a `.png`
 screenshot in the job's application folder. To teach it a real confirmation page, add its wording to `CONFIRM_TEXT` in
 `applying/submit/page_evidence.py`. `SUBMIT_CONFIRM_WAIT_SECONDS` (default 20) is how long it looks before giving up.
-Self-test: `python -m applying.submit.page_evidence`
+Self-test: `python -m tests.submit_outcome`
 
 The terminal output is colored like `find.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\theme.py`.
 
@@ -342,6 +342,11 @@ Whatever it finds is saved once per job. A lookup that fails is tried up to `LIN
 in a normal run (see "Jobs that need you"); with `--url` or `--parked` you are asked in the terminal and the answer is
 remembered. **Optional** fields are never asked and never drafted: with `ANSWER_OPTIONAL_FIELDS = True` they are
 filled only when a rule or a learned answer exists, and with `False` every optional field is left blank.
+The one exception is a phone box that already holds only a country code (`+1`): your number is always added.
+
+**Forms that change while being filled.** Some sites read your resume and then rebuild the form, which wipes it. The
+program notices, lists the boxes again, puts the answers back and goes on. If the form never settles, the boxes that are
+left are listed under "NEEDS YOUR ATTENTION". Self-test: `python -m tests.form_filling`
 
 Rules in `config\answers.py` (filled from `resume.json`), then answers you typed before (`data\learned_answers.json`,
 shared by all profiles), then long "why us?" questions drafted by the local model (read them; they're flagged), then

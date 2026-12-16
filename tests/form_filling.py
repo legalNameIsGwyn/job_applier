@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 import applying.sites.standard_form as standard_form
 from applying.answers.engine import Answerer
 
-RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA"}}
+RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA", "zip": "23510"}}
 
 PHONE_FORM = """
 <label for=a>Email</label><input id=a>
@@ -22,12 +22,32 @@ PHONE_FORM = """
 """
 
 
-def _fill(page, html: str, resume_file: Path | None = None):
+# Like Ashby: uploading a resume makes the site build the whole form again a moment later, with empty boxes.
+REDRAW_FORM = """
+<input type=file id=auto><div id=form></div>
+<script>
+  let drawn = 0;
+  const draw = () => { drawn++; document.getElementById('form').innerHTML = `
+    <label for=n>Full Name *</label><input id=n>
+    <label for=e>Email *</label><input id=e>
+    <label for=p>Phone Number *</label><input id=p value="START">
+    <fieldset><legend>Are you legally authorized to work in the U.S.? *</legend>
+      <label><input type=radio name=w value=y>Yes</label><label><input type=radio name=w value=n>No</label></fieldset>
+    <label for=l>Cover letter</label><textarea id=l></textarea>
+    <label for=r>Resume *</label><input type=file id=r>
+    <label for=z>Zip code *</label><input id=z>`; };
+  draw();
+  document.getElementById('auto').addEventListener('change', () => WHEN);
+</script>"""
+
+
+def _fill(page, html: str, resume_file: Path | None = None, letter_file: Path | None = None):
+    page.goto("about:blank")   # a fresh page, so the scripts of the last one are gone
     page.set_content(html)
     with tempfile.TemporaryDirectory() as folder:
         answerer = Answerer(RESUME, {"title": "Tester", "company": "Acme"}, ask=lambda _prompt: "",
                             learned_file=Path(folder) / "learned.json", ask_unknown=False, draft_free_text=False)
-        return standard_form.fill_form(page, answerer, resume_file, None)
+        return standard_form.fill_form(page, answerer, resume_file, letter_file)
 
 
 def _check(label: str, got, wanted) -> None:
@@ -44,12 +64,51 @@ def test_phone(page) -> None:
     _check("nothing is left for you", report.attention, [])
 
 
+def _documents(folder: str) -> tuple[Path, Path]:
+    from docx import Document
+    resume, letter = Path(folder) / "resume.docx", Path(folder) / "letter.docx"
+    Document().save(str(resume))
+    doc = Document()
+    doc.add_paragraph("Dear team")
+    doc.save(str(letter))
+    return resume, letter
+
+
+def _check_redraw(page, name: str, when: str, start: str = "") -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        report = _fill(page, REDRAW_FORM.replace("WHEN", when).replace("START", start), *_documents(folder))
+    page.wait_for_timeout(500)
+    got = {i: page.input_value("#" + i) for i in "nepzl"}
+    phone = "+1 757-555-0123" if start else "757-555-0123"
+    _check(f"{name}: every box is filled", got, {"n": "Jane Doe", "e": "jane@example.com", "p": phone, "z": "23510", "l": "Dear team"})
+    _check(f"{name}: the choice is made", page.locator("input[value=y]").is_checked(), True)
+    _check(f"{name}: the resume is attached", page.evaluate("document.getElementById('r').files.length"), 1)
+    _check(f"{name}: nothing is left for you", report.attention, [])
+    labels = [label for label, _value, _source in report.filled]
+    _check(f"{name}: each answer is reported once", len(labels), len(set(labels)))
+
+
+def test_redraw(page) -> None:
+    _check_redraw(page, "no redraw", "0")
+    _check_redraw(page, "redraw at once", "draw()")
+    _check_redraw(page, "redraw while filling", "setTimeout(draw, 60)")
+    _check_redraw(page, "redraw after the last box", "setTimeout(draw, 700)")
+    _check_redraw(page, "two redraws, phone starts at +1", "{setTimeout(draw, 60); setTimeout(draw, 1500)}", "+1")
+    _check_redraw(page, "boxes emptied, not rebuilt", "setTimeout(() => ['n', 'e', 'p'].forEach(i => document.getElementById(i).value = ''), 600)")
+
+
+def test_never_settles(page) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        report = _fill(page, REDRAW_FORM.replace("WHEN", "setInterval(draw, 15)").replace("START", ""), *_documents(folder))
+    _check("a form that never stops changing is left for you", bool(report.attention), True)
+
+
 def main() -> None:
     standard_form.review_page = lambda *args: None   # no model in these checks
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone,):
+        for test in (test_phone, test_redraw, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

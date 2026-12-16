@@ -15,6 +15,7 @@ from applying.report import Report
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
+from applying.sites.redrawn_form import Redrawn, fill_all, is_gone
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
 from runtime.run_mode import full_auto
@@ -49,7 +50,8 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
     def loc(field_id: str):
         return frame.locator(f'[data-aj="{field_id}"]')
 
-    for f in fields:
+    def fill_one(f: dict) -> None:
+        nonlocal resume_done
         label, kind = f["label"] or "(unlabeled field)", f["kind"]
         try:
             if kind == "file":
@@ -63,17 +65,17 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                     resume_done = resume_done or not is_letter
                 elif f["required"]:
                     need(label.strip(), "needs a file upload")
-                continue
+                return
 
             if kind == "checkbox":
                 if f["required"]:
                     if f["value"]:
                         run_log.log("FORM", "skip", field=label, why="already ticked")
-                        continue
+                        return
                     box_kind, tick = checkbox_rules.checkbox_decision(label)   # --full-auto and AUTO_TICK_BOXES decide
                     if not tick:
                         need(label, "required checkbox, left for you")
-                        continue
+                        return
                     try:
                         box = loc(f["id"])
                         try:
@@ -84,22 +86,22 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                             raise RuntimeError("it did not stay ticked")
                     except Exception as e:
                         need(label, f"could not tick it ({type(e).__name__})")
-                        continue
+                        return
                     report.filled.append((label, "ticked", "ticked"))
                     run_log.log("FORM", "ticked", field=label, box=box_kind)
                     pacing.field_pause(frame, full_auto())
-                continue
+                return
 
             country_code = f["value"] if only_country_code(f) else ""   # "+1" in a phone box is not an answer yet
             if f["value"] and not country_code:  # already filled in (pre-filled by the site, or by an earlier run)
                 run_log.log("FORM", "skip", field=label, why="already filled in")
-                continue
+                return
 
             if kind == "textarea" and re.search(r"cover letter", label, re.IGNORECASE) and letter_text:
                 loc(f["id"]).fill(letter_text)
                 report.filled.append((label, "(your cover letter)", "file"))
                 run_log.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
-                continue
+                return
 
             options = f["options"]
             if kind == "combobox":
@@ -117,14 +119,14 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                         report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
                 else:
                     run_log.log("FORM", "skip", field=label, why="optional, no answer")
-                continue
+                return
             if value == "":
                 if f["required"]:  # a rule says "leave blank", but the site wants something here
                     need(label, "required, but resume.json has no value for it")
                     report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
                 else:
                     run_log.log("FORM", "skip", field=label, why="a rule says leave it blank")
-                continue
+                return
 
             if country_code:
                 value = with_country_code(country_code, value)
@@ -143,7 +145,10 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
         except Blocked:
             raise   # the job needs you: let the run park it instead of listing this as a field problem
         except Exception as e:  # one bad field must not stop the rest
+            if is_gone(frame, f):
+                raise Redrawn() from e
             detail = " ".join(str(e).split())[:90]
             need(label, f"could not fill it ({type(e).__name__}: {detail})")
+    fill_all(frame, fields, fill_one, report)
     review_page(frame, answerer, report)   # a second look at the answers (ANSWER_REVIEW); never stops the form
     return report

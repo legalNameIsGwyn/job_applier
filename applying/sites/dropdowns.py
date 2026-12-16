@@ -3,6 +3,7 @@
 from applying.answers.matching import pick_option
 from runtime import run_log
 
+FIELD_TIMEOUT_MS = 8000   # a box that can't be filled by then won't be
 OPTIONS = '[role="option"], [role="listbox"] li'
 
 
@@ -13,9 +14,9 @@ def set_field(frame, f: dict, value: str) -> None:
 
     kind = f["kind"]
     if kind in ("text", "textarea"):
-        loc(f["id"]).fill(value)
+        loc(f["id"]).fill(value, timeout=FIELD_TIMEOUT_MS)
     elif kind == "select":
-        loc(f["id"]).select_option(label=value)
+        loc(f["id"]).select_option(label=value, timeout=FIELD_TIMEOUT_MS)
     elif kind == "radio":
         index = f["options"].index(value)
         target = loc(f["option_ids"][index])

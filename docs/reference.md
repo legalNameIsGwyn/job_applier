@@ -25,7 +25,8 @@ hanapply\
   sheet\              file_io, job_rows, db_sync, auto_sync, status_rules, status_lookup, conflict_prompts, sync_report
 
   applying\           run_pass (one pass over the jobs), one_job, parked, park_reasons, browser, report, terminal
-    sites\            standard_form (Greenhouse, Lever, Ashby), workday, generic_site, find_form, form_scan_js, dropdowns, steps
+    sites\            standard_form (Greenhouse, Lever, Ashby), workday, generic_site, find_form, form_scan_js, dropdowns,
+                      phone_box, redrawn_form, steps
     answers\          engine, matching, learned, draft, review, ask_you
     links\            ats_detect, employer_links, company_boards, linkedin_lookup, linkedin_page, linkedin_batch, link_markers
     submit\           policy, checkbox_rules, warn_once, submit_flow, find_button, click, page_evidence, classify_outcome
@@ -49,7 +50,7 @@ hanapply\
   views\              ui (the one place that will decide how things are shown and asked)
 
   devtools\model_test\   compares how different models score and write
-  tests\              sheet_sync, submit_outcome (run one with python -m tests.sheet_sync)
+  tests\              form_filling, sheet_sync, submit_outcome (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
