@@ -1,0 +1,78 @@
+"""Stage 6 of find.py: a tailored resume and cover letter for the best recent jobs."""
+
+import config.settings as _settings
+from applying.auto_mode import full_auto
+from config.settings import MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, STALE_AFTER_DAYS
+from core.availability import can_ask
+from core.console import decision, job_head, say, step
+from core.csv_log import csv_path, enabled as csv_enabled, known_urls, log_job
+from core.job_steps import make_documents
+from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as reset_stop, stop_requested
+from db.queries import applied_urls, get_jobs
+from documents.application_maker import job_folder
+
+
+def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PER_RUN,
+                       days: int = STALE_AFTER_DAYS) -> int:
+    """Create a tailored resume + cover letter for the best-scoring recent jobs, and log each in the CSV.
+
+    Reads from the database (not just this run), so jobs scored in an earlier or interrupted run still
+    get documents. A job already in the applications CSV is skipped. A job that has a folder but no CSV
+    row (made before the CSV existed) just gets its row added. Returns how many folders were created.
+    """
+    step("DOCUMENTS", f"A tailored resume and cover letter for each job scoring {min_score:g}+ "
+                              f"in the last {days} days that has none yet.")
+    # Take every qualifying job, drop the ones already handled, THEN apply the cap. Capping the
+    # query itself would keep re-selecting the same already-done top jobs.
+    jobs = get_jobs(1000, "top", min_score=min_score, days=days, include_zero=False)
+    logged = known_urls() | applied_urls()
+    jobs = [j for j in jobs if j["job_url"] not in logged]
+
+    rows = 0
+    for j in [j for j in jobs if job_folder(j).exists()]:
+        rows += log_job(j, job_folder(j).name)   # older folder: add its row, mode unknown
+    jobs = [j for j in jobs if not job_folder(j).exists()]
+
+    print()
+    say("found", f"{len(jobs)} job(s) without documents yet"
+        + (f"; making the best {max_docs}" if max_docs and len(jobs) > max_docs else ""))
+    jobs = jobs[:max_docs] if max_docs else jobs
+
+    created, failures = 0, 0
+    stopped_at = None
+    # Bridge lines are reviewed only in bridge mode (create_application decides), only when REVIEW_BRIDGES is on,
+    # and only when someone is at the keyboard.
+    review = bool(getattr(_settings, "REVIEW_BRIDGES", False)) and can_ask() and not full_auto()
+    restore_ctrl_c = enable_soft_stop()   # Ctrl-C now means: finish this job's documents, then stop
+    for n, job in enumerate(jobs, start=1):
+        if stop_requested():
+            stopped_at = n
+            break
+        print()
+        job_head(job["title"], job["company"], job["job_url"])
+        try:
+            made, added = make_documents(job, review=review, ask=ask_in_run)   # shared with tools.addjob
+            created += made
+            rows += added
+            failures = 0
+        except Abandon:   # Ctrl-C at a bridge-line question: nothing was written for this job yet
+            stopped_at = n
+            break
+        except Exception as e:
+            failures += 1
+            decision("bad", f"failed: {e}")
+            if failures >= MAX_CONSECUTIVE_FAILURES:
+                decision("bad", "stopped: too many failures in a row. Is Ollama running?")
+                break
+    restore_ctrl_c()
+    reset_stop()
+    print()
+    if stopped_at:
+        decision("warn", f"stopped: Ctrl-C pressed. {len(jobs) - stopped_at + 1} job(s) still have no documents; they are made next run.")
+    result = f"{created} folder(s) created"
+    if csv_enabled():
+        result += f" · {rows} row(s) added to {csv_path().name}"
+    say("result", result)
+    if csv_enabled():
+        say("csv", str(csv_path()), "gray")
+    return created
