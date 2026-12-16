@@ -26,10 +26,10 @@
 - **File type:** `CSV_FORMAT = "xlsx"` (default) or `"csv"` in `config/settings.py`. With `"csv"` you get
   `applications.csv` instead (same sorting, no links). The first time the `.xlsx` is read, an existing
   `applications.csv` beside it is imported once and left untouched.
-- `python -m tools.csv_sync` syncs the `status` and `notes` columns with the database in both directions (see
+- `python -m tools.sheet_sync` syncs the `status` and `notes` columns with the database in both directions (see
   [Status sync](#status-sync-sheet-and-database) below). `--dry-run` shows what would change.
 - `last_checked` is the date the availability re-check last got an answer for the job (added to older files automatically). A re-check
-  that finds a job closed writes `closed` into a **blank** `status` only; `python -m tools.check --mark URL` does the same by hand.
+  that finds a job closed writes `closed` into a **blank** `status` only; `python -m tools.recheck_jobs --mark URL` does the same by hand.
 - Documents are not made for jobs that are already in the list, that the bot applied to, or that it found closed.
 
 ---
@@ -45,17 +45,17 @@ The sheet's `status` column and the database hold one shared status per job. Thr
 | `notes` | Your own text. Anything you type in `status` that isn't on the list is saved as `other` and the text moves here. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word. |
 
 - **When it runs:** at the start and end of `find.py` and `apply.py` (`STATUS_SYNC_AUTO = False` turns that off) and
-  whenever you run `python -m tools.csv_sync`. Close the file in Excel first; if it is open, the database is still
+  whenever you run `python -m tools.sheet_sync`. Close the file in Excel first; if it is open, the database is still
   updated and the sheet is updated on the next sync.
 - **What follows what:** a status you set in the sheet is also written to `tracking.stage` and `applications.status`
   (`applied` and the stages after it set both; `skipped`, `closed` and `parked` set `applications.status`; `other` and
   blank touch neither). `opened` (a form opened but not finished) shows as blank.
 - **Conflicts:** if you and the program both changed a job since the last sync, nothing is overwritten. The summary
-  and the run say so; `python -m tools.csv_sync --resolve` shows both values and who changed what, and you keep the
+  and the run say so; `python -m tools.sheet_sync --resolve` shows both values and who changed what, and you keep the
   sheet's, the database's, or decide later. The sheet's change time is when a sync first saw it, because Excel doesn't
   record when you typed.
 - **Profiles:** the status is shared. A change in one profile's sheet reaches another profile's sheet the next time
-  that profile syncs (a run or `python -m tools.csv_sync --profile NAME`).
+  that profile syncs (a run or `python -m tools.sheet_sync --profile NAME`).
 - **History:** every change is kept in the `status_history` table. `python -m tools.track show <job>` prints it.
 - **Deleting a row** still means "redo this job" and never changes the database.
 - **Clearing a status cell** clears the shared status, but the older tables keep what they hold (an `applied` or
@@ -339,7 +339,7 @@ Whatever it finds is saved once per job. A lookup that fails is tried up to `LIN
   documents again. An unclear result counts as open. Scripts, styles and comments in a page are ignored when looking
   for "no longer accepting applications" text.
 - **Already handled:** a job with an application row (applied, skipped, closed) or a `status` in the applications list is skipped.
-- **Filters:** jobs your current filter rules would skip (blocked titles and companies, years of experience) are left out of each run, even if they were scored before you added the rule. `python -m tools.check --filters` marks them filtered for good.
+- **Filters:** jobs your current filter rules would skip (blocked titles and companies, years of experience) are left out of each run, even if they were scored before you added the rule. `python -m tools.recheck_jobs --filters` marks them filtered for good.
 
 ### Answering questions
 

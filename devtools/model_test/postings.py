@@ -68,54 +68,21 @@ def from_database(urls: list[str]) -> list[dict]:
     return found
 
 
-def parse_linkedin_header(page: str) -> dict:
-    """title / company / location from LinkedIn's public posting page. Missing pieces come back as ''.
-
-    These selectors are LinkedIn's guest-page markup as I know it and could not be checked against the live site
-    from where this was written; if LinkedIn changes them the error from from_linkedin() says what was not found.
-    """
-    from bs4 import BeautifulSoup
-    soup = BeautifulSoup(page, "html.parser")
-
-    def first(*selectors):
-        for sel in selectors:
-            node = soup.select_one(sel)
-            if node and node.get_text(strip=True):
-                return " ".join(node.get_text(" ", strip=True).split())
-        return ""
-
-    return {"title": first("h2.top-card-layout__title", "h1.top-card-layout__title", "h2.topcard__title"),
-            "company": first("a.topcard__org-name-link", ".topcard__org-name-link"),
-            "location": first("span.topcard__flat-asset")}
-
-
 def from_linkedin(urls: list[str]) -> list[dict]:
-    """Live LinkedIn postings, fetched with the scraper's own functions (scraping/linkedin_page.py)."""
-    import scraping.linkedin_page as s   # the tester and find.py read pages the same way
-    import requests
-    session = requests.Session()
-    session.headers.update(s.REQUEST_HEADERS)
+    """Live LinkedIn postings, read the same way  python -m tools.addjob  reads them."""
+    from add_job.sites import linkedin
+    from add_job.types import IntakeError
     found = []
     for url in urls:
-        job_id = s.linkedin_job_id(url)
-        if not job_id:
-            raise ValueError(f"{url} is not a linkedin.com/jobs/view/... link")
         try:
-            page = s.fetch_page(session, job_id)
-        except s.PostingGone:
-            raise ValueError(f"{url}: LinkedIn says this posting no longer exists") from None
-        except requests.RequestException as e:
-            raise ValueError(f"{url}: could not reach LinkedIn ({type(e).__name__}). Check your connection.") from None
-        except s.RateLimited:
-            raise ValueError("LinkedIn is rate limiting requests right now; wait a while and try again") from None
-        description = s.parse_description(page)
-        head = parse_linkedin_header(page)
-        missing = [k for k, v in (("title", head["title"]), ("company", head["company"]), ("description", description)) if not v]
+            posting = linkedin.fetch(linkedin.canonical(url))
+        except IntakeError as e:
+            raise ValueError(f"{url}: {e}") from None
+        missing = [name for name in posting.missing() if name in REQUIRED]
         if missing:
             raise ValueError(f"{url}: could not read the {', '.join(missing)} from the page. Put the posting in a "
                              "--posting-file instead.")
-        found.append(clean({**head, "description": description,
-                            "job_url": f"https://www.linkedin.com/jobs/view/{job_id}"}, url))
+        found.append(clean({key: getattr(posting, key) for key in TEXT_KEYS}, url))
     return found
 
 

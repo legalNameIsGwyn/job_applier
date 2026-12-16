@@ -7,9 +7,9 @@ two made the latest change: "sheet" (you) or "program". Every change is kept in 
 If you AND the program changed the same job since the last sync, nothing is overwritten: it is flagged, and
 --resolve shows both sides so you can choose.
 
-Run:  python -m tools.csv_sync --profile NAME             sync now
-      python -m tools.csv_sync --profile NAME --dry-run   only show what would change
-      python -m tools.csv_sync --profile NAME --resolve   compare and choose where you and the program disagree
+Run:  python -m tools.sheet_sync --profile NAME             sync now
+      python -m tools.sheet_sync --profile NAME --dry-run   only show what would change
+      python -m tools.sheet_sync --profile NAME --resolve   compare and choose where you and the program disagree
 
 find.py and apply.py run the same sync by themselves (STATUS_SYNC_AUTO in config/settings.py).
 """

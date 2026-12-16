@@ -67,7 +67,7 @@ CSV_FORMAT = "xlsx"   # the applications list's file type: "xlsx" or "csv"
 STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
                 "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
 STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
-STATUS_SYNC_AUTO = True                         # sync during find.py and apply.py (python -m tools.csv_sync always works)
+STATUS_SYNC_AUTO = True                         # sync during find.py and apply.py (python -m tools.sheet_sync always works)
 
 # --------------------------------------------------------------------- files and folders
 RESUME_FILE = PROJECT_DIR / "data" / "resume.json"                 # your resume data (stays outside config/)
@@ -110,7 +110,7 @@ AVAILABILITY_ASK = None                   # after the summary, ask you about sav
 AVAILABILITY_RECHECK = None               # find.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
 INDEED_BROWSER_CHECK = None               # check Indeed postings in a real browser for Indeed's own "This job has expired" banner (plain requests are refused, so Indeed jobs otherwise end up in "check yourself")
 INDEED_STALE_DAYS = 14                    # ...but only jobs added at least this many days ago AND not checked within this many days (0 = every Indeed job, every time)
-AVAILABILITY_RECHECK_DAYS = 1             # skip a job checked within this many days (0 = check every job every run; python -m tools.check --availability ignores this)
+AVAILABILITY_RECHECK_DAYS = 1             # skip a job checked within this many days (0 = check every job every run; python -m tools.recheck_jobs --availability ignores this)
 
 RATE_LIMIT_BACKOFF_SECONDS = 30           # first wait after a 429; doubles/triples on repeats
 RATE_LIMIT_STOP_AFTER_JOBS = None         # stop fetching for the whole run after this many jobs in a row end on a 429 (None = never; each job just gives up on its own)

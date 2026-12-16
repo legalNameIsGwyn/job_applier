@@ -31,7 +31,7 @@ def _run(args, out: Path, result: dict) -> None:
     job = json.loads(Path(args.job_file).read_text(encoding="utf-8"))
     resume = load_resume()
     if args.compat == "own" and args.mode in ("bridge", "auto") and not (job.get("gaps") or job.get("compat_missing")):
-        from tools.model_test import prep   # this model works out its own gaps and compatibility first
+        from devtools.model_test import prep   # this model works out its own gaps and compatibility first
         result["prep"] = prep.compute(job)
         job.update({k: result["prep"][k] for k in prep.KEYS})
     mode, why = choose_mode(job, args.mode)

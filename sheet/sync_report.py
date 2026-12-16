@@ -3,7 +3,7 @@
 import sheet.status_rules as R
 from console.lines import tag
 
-RESOLVE_COMMAND = "python -m tools.csv_sync --resolve"
+RESOLVE_COMMAND = "python -m tools.sheet_sync --resolve"
 
 
 def report(result, quiet: bool = False) -> None:

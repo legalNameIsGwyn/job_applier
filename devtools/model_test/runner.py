@@ -31,8 +31,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from tools.model_test import postings as postings_mod
-from tools.model_test.prep import KEYS as FROZEN_KEYS
+import devtools.model_test.postings as postings_mod
+from devtools.model_test.prep import KEYS as FROZEN_KEYS
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_DIR / "data" / "model_tests"
@@ -118,7 +118,7 @@ def run_cell(cell: dict, job_file: Path, mode: str, compat: str, timeout: int, s
     out: Path = cell["dir"]
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").unlink(missing_ok=True)
-    code = _spawn("tools.model_test.worker",
+    code = _spawn("devtools.model_test.worker",
                   ["--profile", cell["profile"], "--job-file", str(job_file), "--out", str(out), "--mode", mode,
                    "--compat", compat], cell["model"], out / "log.txt", timeout, scratch_db)
     return _read_result(out / "result.json", code, timeout, cell["model"], cell["profile"])
@@ -133,7 +133,7 @@ def freeze(profile: str, posting: dict, run_dir: Path, ref_model: str, timeout: 
             return old
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    code = _spawn("tools.model_test.prep",
+    code = _spawn("devtools.model_test.prep",
                   ["--profile", profile, "--job-file", str(run_dir / "postings" / f"{posting['id']}.json"), "--out", str(out)],
                   ref_model, out.with_suffix(".log"), timeout, scratch_db)
     return _read_result(out, code, timeout, ref_model, profile)
@@ -341,7 +341,7 @@ def run_score_cell(cell: dict, job_file: Path, timeout: int, scratch_db: Path) -
     out: Path = cell["dir"]
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").unlink(missing_ok=True)
-    code = _spawn("tools.model_test.prep", ["--profile", cell["profile"], "--job-file", str(job_file), "--out", str(out / "result.json")],
+    code = _spawn("devtools.model_test.prep", ["--profile", cell["profile"], "--job-file", str(job_file), "--out", str(out / "result.json")],
                   cell["model"], out / "log.txt", timeout, scratch_db)
     return _read_result(out / "result.json", code, timeout, cell["model"], cell["profile"])
 
@@ -407,7 +407,7 @@ def main() -> None:
     _common_arguments(s)
     s.set_defaults(func=cmd_score)
 
-    from tools.model_test import compare   # imported here because compare.py itself imports this module
+    from devtools.model_test import compare   # imported here because compare.py itself imports this module
     compare.register(sub)
 
     args = parser.parse_args()

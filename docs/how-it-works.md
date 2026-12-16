@@ -22,7 +22,7 @@ After a change:
 
 1. `python -m tools.profile check NAME` catches bad regexes and misspelled setting names.
 2. Try a title: `python -c "from filtering.title_company import filter_reason; print(filter_reason('Call Center Representative', 'Acme'))"` (`None` means the job would be kept).
-3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.check --filters` lists what the rules would now skip and asks before marking them; `apply.py` also skips them on every run.
+3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.recheck_jobs --filters` lists what the rules would now skip and asks before marking them; `apply.py` also skips them on every run.
 4. To loosen a rule, `python -m tools.rescore --include-filtered` re-checks jobs already marked `filtered` and scores the ones that now pass (uses the model).
 
 Cheap rules that skip jobs before they cost model time. Skipped jobs are saved with status `filtered` and the
@@ -34,7 +34,7 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   add its name to `BLOCKED_COMPANIES`. Both are in `config/filter_rules.py` and can be overridden per profile in
   `profiles/<name>/profile.py`. A profile's list replaces the global one, so copy the whole list. New rules only
   apply to jobs scraped after the change.
-  Jobs saved earlier can be re-checked with `python -m tools.check --filters` (no model; it lists them first and asks).
+  Jobs saved earlier can be re-checked with `python -m tools.recheck_jobs --filters` (no model; it lists them first and asks).
 - **Experience** (needs the description): rejected only when *every* "N years of experience" requirement is above
   `MAX_MIN_YEARS`. "1-3 years" passes; "3+ years" doesn't.
 - **Applicants** (needs the job page): LinkedIn jobs with more than `MAX_APPLICANTS` applicants are skipped.
@@ -47,7 +47,7 @@ reason, so they're never re-fetched. All the rules come from the active profile.
 - **Hard blockers:** a security clearance or U.S. citizenship requirement is checked on the title in the pre-filter (for example
   "(w/ active Secret)"), so no description is downloaded for it, and again on the description right after it is downloaded, before any model call. The job is saved with status `blocked`, the reason and **no description**,
   and the log shows `[FILTER] Checking job` followed by `Removed: …` or `Accepted: …`. Jobs saved earlier can be re-checked
-  with `python -m tools.check --blockers` (no model; it lists them first and asks).
+  with `python -m tools.recheck_jobs --blockers` (no model; it lists them first and asks).
 - **Closed postings:** with `CHECK_AVAILABILITY` on, LinkedIn's page (downloaded anyway for the description) is read for "no longer accepting
   applications" wording; a closed job is saved with status `closed`, score 0 and no description. `CHECK_AVAILABILITY_OTHER_SITES` also asks Greenhouse,
   Lever, Ashby, Workday and other sites (one extra request per job; many sites just answer "unknown", which counts as open).
@@ -60,8 +60,8 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   **Indeed** refuses plain requests, so its postings are read in a real browser (`still_open\indeed_browser.py`, `INDEED_BROWSER_CHECK`): a page showing Indeed's
   "This job has expired on Indeed" banner is `closed`, a normal job page is `open`, and a bot check or unreadable page is "no answer" (never guessed). Only **stale**
   Indeed jobs are opened: added at least `INDEED_STALE_DAYS` days ago (default 14) and not checked within that many days. A short window opens (no login, no saved
-  profile), and after the first bot check in a run the other Indeed jobs wait for the next run. `python -m tools.check --availability` does the
-  same on demand, and `python -m tools.check --mark URL` marks a job closed by hand.
+  profile), and after the first bot check in a run the other Indeed jobs wait for the next run. `python -m tools.recheck_jobs --availability` does the
+  same on demand, and `python -m tools.recheck_jobs --mark URL` marks a job closed by hand.
 - **Drops after the detailed check:** a required item whose kind is in `DROP_ON_MISSING_KINDS` (default: clearance) that your
   resume doesn't show drops the job the same way (status `blocked`, no description). Licenses and certifications are only
   flagged as missing. Add `"work_authorization"` to `DROP_ON_MISSING_KINDS` in your profile to drop those too.

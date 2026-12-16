@@ -51,7 +51,7 @@ def ask_conflicts(plan, rows: list[dict], ask=input, show=print) -> dict[str, st
 
 
 def resolve(ask=input, show=print):
-    """python -m tools.csv_sync --resolve: compare and choose, then write the result. Returns the Result, or None."""
+    """python -m tools.sheet_sync --resolve: compare and choose, then write the result. Returns the Result, or None."""
     from sheet import db_sync
     rows = job_rows.read_rows()
     if rows is None:

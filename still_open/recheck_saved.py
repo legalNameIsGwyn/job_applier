@@ -1,5 +1,5 @@
 """Saved jobs that already have documents: is the posting still open?
-(find.py, or  python -m tools.check --availability)
+(find.py, or  python -m tools.recheck_jobs --availability)
 """
 
 import random

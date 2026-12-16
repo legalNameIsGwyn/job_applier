@@ -33,7 +33,7 @@ PARALLEL_JOBS = getattr(_cfg, "PARALLEL_JOBS", 3)
 
 def drop_filtered(jobs: list[dict]) -> list[dict]:
     """Leave out jobs the current filter rules would skip (title, company, years of experience).
-    Nothing is saved: they stay in the database as they are. `python -m tools.check --filters` marks them filtered for good."""
+    Nothing is saved: they stay in the database as they are. `python -m tools.recheck_jobs --filters` marks them filtered for good."""
     keep = []
     for job in jobs:
         reason = filter_reason(job["title"], job["company"], job.get("description"))
@@ -43,7 +43,7 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
             keep.append(job)
     if len(keep) < len(jobs):
         note(f"{len(jobs) - len(keep)} job(s) skipped by your current filters. "
-             "Run  python -m tools.check --filters  to mark them filtered for good.")
+             "Run  python -m tools.recheck_jobs --filters  to mark them filtered for good.")
     return keep
 
 

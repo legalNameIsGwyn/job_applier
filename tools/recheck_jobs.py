@@ -3,14 +3,14 @@
 Use it after you change the blocker rules or your resume, to see which saved jobs the rules would now drop.
 It works on the active profile: --profile NAME, or DEFAULT_PROFILE in config/settings.py.
 
-    python -m tools.check --filters              # filter saved jobs that the current title, company and years rules would skip
+    python -m tools.recheck_jobs --filters              # filter saved jobs that the current title, company and years rules would skip
                                                  # (lists them, asks, then marks them filtered; no model)
-    python -m tools.check --blockers             # block saved jobs that need a clearance or citizenship
+    python -m tools.recheck_jobs --blockers             # block saved jobs that need a clearance or citizenship
                                                  # (lists them, asks, then marks them blocked and clears the description)
-    python -m tools.check --blockers --show-all  # list every job, not just the first 15 per group
-    python -m tools.check --blockers --yes       # don't ask for confirmation
-    python -m tools.check --mark URL [URL ...]   # you checked it yourself: mark closed (add --as open to undo)
-    python -m tools.check --availability         # ask each saved job with documents whether it is still open
+    python -m tools.recheck_jobs --blockers --show-all  # list every job, not just the first 15 per group
+    python -m tools.recheck_jobs --blockers --yes       # don't ask for confirmation
+    python -m tools.recheck_jobs --mark URL [URL ...]   # you checked it yourself: mark closed (add --as open to undo)
+    python -m tools.recheck_jobs --availability         # ask each saved job with documents whether it is still open
                                                  # (marks closed ones; ignores AVAILABILITY_RECHECK_DAYS;
                                                  #  with AVAILABILITY_ASK on, it then opens the ones no site answers for, one by one)
 

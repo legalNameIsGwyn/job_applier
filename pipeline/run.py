@@ -31,7 +31,7 @@ def show_summary(already_shown: set[str] | None = None) -> None:
     if not getattr(_settings, "SUMMARY_AFTER_RUN", True):
         return
     try:
-        from tools.summary import print_summary
+        from pipeline.summary import print_summary
         print_summary(already_shown=already_shown)
     except Exception as e:
         decision("warn", f"summary skipped: {e}")

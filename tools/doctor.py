@@ -1,9 +1,9 @@
 """Check that the project is in place and working. Run it from the project root.
 
-    python -m tools.check_setup                 # everything
-    python -m tools.check_setup --quick         # files, imports and settings only (no Ollama / browser / network)
-    python -m tools.check_setup --no-ollama     # skip the model check
-    python -m tools.check_setup --no-browser    # skip the Firefox check
+    python -m tools.doctor                 # everything
+    python -m tools.doctor --quick         # files, imports and settings only (no Ollama / browser / network)
+    python -m tools.doctor --no-ollama     # skip the model check
+    python -m tools.doctor --no-browser    # skip the browser check
 
 It never changes anything. Each line is [ OK ], [WARN] (worth a look) or [FAIL] (something is broken).
 
@@ -13,7 +13,7 @@ It never changes anything. Each line is [ OK ], [WARN] (worth a look) or [FAIL] 
      wrong place, and settings the code reads that config\\ doesn't define)
   4. Every module actually imports
   5. Small offline self-tests of the logic (link detection, link matching, dates, filters)
-  6. Ollama is running and has your model; Firefox is installed for Playwright
+  6. Ollama is running and has your model; the browser is installed for Playwright
   7. The database opens and has the tables the code expects
   8. Git: private files (data, database, browser profile, answers) aren't tracked
 """
@@ -33,8 +33,8 @@ SKIP_DIRS = {"archive", "data", "reports", "__pycache__", "venv", ".venv", "env"
              "backups", "archived_applications", "applications", "profiles"}
 THIRD_PARTY = {"jobspy": "python-jobspy", "ollama": "ollama", "pandas": "pandas", "numpy": "numpy",
                "docx": "python-docx", "requests": "requests", "bs4": "beautifulsoup4", "playwright": "playwright"}
-CONFIG_FILES = ["settings", "apply_settings", "answers", "filter_rules", "keywords", "job_notes", "prompts",
-                "writing_style"]
+CONFIG_FILES = ["settings", "apply_settings", "answers", "filter_rules", "keywords", "job_notes", "presets",
+                "profile_loader", "prompts", "theme", "writing_style"]
 PRIVATE = ["data/", "applications/", "applications.csv", "browser_profile", "learned_answers.json", "jobs.csv", ".sqlite", "reports/", "applications.xlsx"]
 EXPECTED_TABLES = {"jobs", "ratings", "applications"}
 
@@ -97,7 +97,7 @@ def check_layout() -> list[Path]:
         if (folder / "__init__.py").exists():
             say("ok", f"{folder.relative_to(ROOT)}\\ has __init__.py")
         else:
-            say("fail", f"{folder.relative_to(ROOT)}\\ has no __init__.py", "run: python fix_imports.py")
+            say("fail", f"{folder.relative_to(ROOT)}\\ has no __init__.py", "create an empty __init__.py in that folder")
     cfg = ROOT / "config"
     if not cfg.is_dir():
         say("fail", "config\\ folder is missing")
@@ -261,7 +261,7 @@ def check_runtime_imports(files: list[Path]) -> None:
     sys.path.insert(0, str(ROOT))
     failures = []
     for p in files:
-        if p.name in ("__init__.py", Path(__file__).name, "fix_imports.py", "check_linkedin_page.py"):
+        if p.name in ("__init__.py", "__main__.py", Path(__file__).name):
             continue
         name = dotted(p)
         try:
@@ -279,14 +279,6 @@ def check_runtime_imports(files: list[Path]) -> None:
 
 
 # ------------------------------------------------------------------------------------------ 5
-def _find(name: str):
-    """Import a module wherever it lives now (root or a package folder)."""
-    for candidate in [name] + [f"{pkg}.{name}" for pkg in ("core", "applying", "documents")]:
-        if module_file(candidate):
-            return importlib.import_module(candidate)
-    raise ImportError(name)
-
-
 def check_logic() -> None:
     section("Offline self-tests")
     tests = []
@@ -297,18 +289,18 @@ def check_logic() -> None:
             return fn
         return wrap
 
-    @test("ats: recognizes Greenhouse, Lever, Workday and unknown employer pages")
+    @test("ats_detect: recognizes Greenhouse, Lever, Workday and unknown employer pages")
     def _():
-        ats = _find("ats")
+        from applying.links import ats_detect as ats
         got = [ats.detect_ats(u) for u in (
             "https://boards.greenhouse.io/acme/jobs/123", "https://jobs.lever.co/acme/abc",
             "https://acme.wd5.myworkdayjobs.com/en-US/x/job/y", "https://careers.example.com/apply/1")]
         assert got[:3] == ["greenhouse", "lever", "workday"], got
         assert got[3] not in ("greenhouse", "lever", "workday", None), got
 
-    @test("ats_lookup: finds the matching posting and refuses ambiguous ones")
+    @test("company_boards: finds the matching posting and refuses ambiguous ones")
     def _():
-        lk = _find("ats_lookup")
+        from applying.links import company_boards as lk
         posts = [{"title": "Junior Software Engineer", "url": "u1", "location": "Norfolk, VA"},
                  {"title": "Senior Engineer", "url": "u2", "location": "Remote"}]
         assert lk.match_posting("Junior Software Engineer", "Norfolk, VA", posts) == "u1"
@@ -316,21 +308,22 @@ def check_logic() -> None:
         assert lk.match_posting("Junior Software Engineer", "Norfolk, VA", twin) is None
         assert lk.slug_candidates("Smithfield Foods, Inc.")[0] == "smithfieldfoods"
 
-    @test("generic: Next / Continue are pressed, Submit / Review never")
+    @test("generic_site: Next / Continue are pressed, Submit / Review never")
     def _():
-        g = _find("generic")
+        from applying.sites import generic_site as g
         assert g.NEXT_RE.match("Save and Continue") and g.NEXT_RE.match("Next")
         assert not g.NEXT_RE.match("Submit application") and g.FINAL_RE.search("Review and submit")
 
     @test("tracking: dates and stage rules")
     def _():
-        t = _find("tracking")
-        assert t.parse_date("2026-11-09") == "2026-11-09" and t.parse_date("+0") == t.today()
+        from db import tracking as t
+        from runtime.dates import parse_date, today
+        assert parse_date("2026-11-09") == "2026-11-09" and parse_date("+0") == today()
         assert "interview" in t.STAGES and "ghosted" in t.ENDINGS
 
     @test("filters: senior titles are rejected, junior ones pass")
     def _():
-        f = _find("filters")
+        from filtering import title_company as f
         assert f.filter_reason("Senior Staff Engineer", "Acme"), "senior title was not rejected"
         assert not f.filter_reason("Junior Python Developer", "Acme"), "junior title was rejected"
 

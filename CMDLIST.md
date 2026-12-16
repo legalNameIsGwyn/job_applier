@@ -69,19 +69,19 @@ whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed 
 | `--url URL` | Just one job |
 | `-y` / `--yes` | Don't ask for confirmation |
 
-## Checking saved jobs (no model): `tools.check`
+## Checking saved jobs (no model): `tools.recheck_jobs`
 | Command | Meaning |
 |---|---|
-| `python -m tools.check` | Lists the available checks |
-| `python -m tools.check --filters` | Lists saved jobs the current title, company and years rules would skip (grouped by rule, with links), asks, then marks them `filtered`. No model. Jobs you have an application for are skipped |
-| `python -m tools.check --filters --show-all` | List every job, not just the first 15 per group |
-| `python -m tools.check --filters -y` | Don't ask for confirmation |
-| `python -m tools.check --blockers` | Lists saved jobs that need a clearance or citizenship (grouped, with links), asks, then marks them `blocked` and clears their descriptions. Jobs you have an application for are skipped |
-| `python -m tools.check --blockers --show-all` | List every job, not just the first 15 per group |
-| `python -m tools.check --blockers -y` | Don't ask for confirmation |
-| `python -m tools.check --availability` | Asks each saved job that has documents whether it is still open and marks the closed ones. No model; ignores `AVAILABILITY_RECHECK_DAYS`; with `AVAILABILITY_ASK` on, it then opens the unanswered ones one by one |
-| `python -m tools.check --mark URL [URL ...]` | You checked the posting yourself: mark it closed (database and applications list). A job you applied to is never changed |
-| `python -m tools.check --mark URL --as open` | Undo a closed mark |
+| `python -m tools.recheck_jobs` | Lists the available checks |
+| `python -m tools.recheck_jobs --filters` | Lists saved jobs the current title, company and years rules would skip (grouped by rule, with links), asks, then marks them `filtered`. No model. Jobs you have an application for are skipped |
+| `python -m tools.recheck_jobs --filters --show-all` | List every job, not just the first 15 per group |
+| `python -m tools.recheck_jobs --filters -y` | Don't ask for confirmation |
+| `python -m tools.recheck_jobs --blockers` | Lists saved jobs that need a clearance or citizenship (grouped, with links), asks, then marks them `blocked` and clears their descriptions. Jobs you have an application for are skipped |
+| `python -m tools.recheck_jobs --blockers --show-all` | List every job, not just the first 15 per group |
+| `python -m tools.recheck_jobs --blockers -y` | Don't ask for confirmation |
+| `python -m tools.recheck_jobs --availability` | Asks each saved job that has documents whether it is still open and marks the closed ones. No model; ignores `AVAILABILITY_RECHECK_DAYS`; with `AVAILABILITY_ASK` on, it then opens the unanswered ones one by one |
+| `python -m tools.recheck_jobs --mark URL [URL ...]` | You checked the posting yourself: mark it closed (database and applications list). A job you applied to is never changed |
+| `python -m tools.recheck_jobs --mark URL --as open` | Undo a closed mark |
 
 ## Rating and calibration: `tools.rating`
 | Flag            | Meaning                                              |
@@ -190,18 +190,18 @@ A job already in your database with a score is reused, not read and scored again
 | Command | Meaning |
 |---|---|
 | `python -m jobinfo.duplicates` | Mark duplicate postings already in the database (`--dry-run` to look first) |
-| `python -m tools.csv_sync` | Sync the `status` and `notes` columns of `applications.xlsx` with the database, both ways (`--dry-run` to look first) |
-| `python -m tools.csv_sync --resolve` | Compare and choose where you and the program both changed a job's status |
-| `python -m tools.clear db` | Empty the jobs database (backup copy first) |
-| `python -m tools.clear docs` | Move application folders into an archive folder |
-| `python -m tools.clear all` | Both |
-| `python -m tools.clear <what> --dry-run` | Preview only |
-| `python -m tools.clear <what> -y` | Skip the confirmation |
-| `python -m tools.clear db --profile NAME` | Clear only that profile's data |
-| `python -m tools.clear db --profile-all` | Clear every profile's data |
-| `python -m tools.clear db --ratings` | Also delete hand ratings and calibration |
-| `python -m tools.clear db --no-backup` | Skip the database backup |
-| `python -m tools.check_setup` | Check files, imports, settings, Ollama, the browser, the database and git (`--quick`, `--no-ollama`, `--no-browser`) |
+| `python -m tools.sheet_sync` | Sync the `status` and `notes` columns of `applications.xlsx` with the database, both ways (`--dry-run` to look first) |
+| `python -m tools.sheet_sync --resolve` | Compare and choose where you and the program both changed a job's status |
+| `python -m tools.reset_data db` | Empty the jobs database (backup copy first) |
+| `python -m tools.reset_data docs` | Move application folders into an archive folder |
+| `python -m tools.reset_data all` | Both |
+| `python -m tools.reset_data <what> --dry-run` | Preview only |
+| `python -m tools.reset_data <what> -y` | Skip the confirmation |
+| `python -m tools.reset_data db --profile NAME` | Clear only that profile's data |
+| `python -m tools.reset_data db --profile-all` | Clear every profile's data |
+| `python -m tools.reset_data db --ratings` | Also delete hand ratings and calibration |
+| `python -m tools.reset_data db --no-backup` | Skip the database backup |
+| `python -m tools.doctor` | Check files, imports, settings, Ollama, the browser, the database and git (`--quick`, `--no-ollama`, `--no-browser`) |
 | `python -m tools.legacy.migrate_old_db` | Copy a database from the old single-table layout into the current one |
 
 ## Diagnostics

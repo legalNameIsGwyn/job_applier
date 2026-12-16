@@ -59,7 +59,7 @@ python -m tools.profile new NAME         # guided setup; writes profiles\NAME\pr
 python -m tools.profile check NAME       # validate it without running anything
 ```
 
-**Run `python -m tools.check_setup`** to check the files, imports, settings, Ollama, the browser, the database and
+**Run `python -m tools.doctor`** to check the files, imports, settings, Ollama, the browser, the database and
 git. Add `--quick` to skip Ollama, the browser and the database. It changes nothing.
 
 **Log in once for applying:** `python apply.py --login` opens the browser on LinkedIn's sign-in page. Log in by
@@ -90,7 +90,7 @@ python find.py
 python apply.py --list       # which jobs can be filled, and which can't and why
 python apply.py --top 0      # find employer links without opening any forms
 python apply.py --top 3      # fill 3 forms; review each, submit by hand, answer "a"
-python -m tools.csv_sync          # sync the sheet's status and notes with the database (also runs by itself)
+python -m tools.sheet_sync          # sync the sheet's status and notes with the database (also runs by itself)
 python -m tools.summary
 ```
 
@@ -102,15 +102,15 @@ Both flows check the database **and** the applications list, so a job is never h
 ```powershell
 python -m tools.rating            # hand-rate 20 jobs to tune the scores (do this early)
 python -m tools.rescore --yes     # score stored jobs again after changing a prompt, the model or the resume
-python -m tools.check --filters   # no model: filter saved jobs that your current title, company and years rules would skip
+python -m tools.recheck_jobs --filters   # no model: filter saved jobs that your current title, company and years rules would skip
 
-python -m tools.check --blockers  # no model: block saved 
+python -m tools.recheck_jobs --blockers  # no model: block saved 
 a clearance or citizenship, and clear their descriptions
-python -m tools.check --availability  # are the saved jobs that have documents still open? marks the closed ones
-python -m tools.check --mark URL  # you checked a posting yourself: mark it closed (--as open undoes it)
+python -m tools.recheck_jobs --availability  # are the saved jobs that have documents still open? marks the closed ones
+python -m tools.recheck_jobs --mark URL  # you checked a posting yourself: mark it closed (--as open undoes it)
 python -m tools.stats             # what's working: funnel, score vs outcome, breakdowns, trends
 python -m tools.track             # where each application stands
-python -m tools.check_setup       # is everything in place?
+python -m tools.doctor       # is everything in place?
 ```
 
 Every command and flag is listed in [CMDLIST.md](CMDLIST.md).
@@ -175,9 +175,9 @@ sheet's dropdown and it is saved in the database; what the program does (applyin
 or `program`. It runs by itself during `find.py` and `apply.py` (`STATUS_SYNC_AUTO` in `config/settings.py`).
 
 ```powershell
-python -m tools.csv_sync               # sync now
-python -m tools.csv_sync --dry-run     # only show what would change
-python -m tools.csv_sync --resolve     # you and the program disagree: compare both sides and choose
+python -m tools.sheet_sync               # sync now
+python -m tools.sheet_sync --dry-run     # only show what would change
+python -m tools.sheet_sync --resolve     # you and the program disagree: compare both sides and choose
 ```
 
 Details: [Applications list](docs/applying.md#status-sync-sheet-and-database).
@@ -269,7 +269,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **`ModuleNotFoundError: openpyxl`:** `pip install openpyxl`.
 - **No compatibility percentage on a job:** it was scored before the feature, or scored below `MIN_SCORE` (only the
   rough one is computed). Run `python -m tools.rescore --yes`.
-- **`ModuleNotFoundError` or "cannot import name":** run `python -m tools.check_setup`. Config settings were renamed
+- **`ModuleNotFoundError` or "cannot import name":** run `python -m tools.doctor`. Config settings were renamed
   (`DOC_MIN_SCORE`, `APPLY_MIN_SCORE`, `SUMMARY_MIN_SCORE` are now `MIN_SCORE`).
 - **`ModuleNotFoundError: docx`:** `pip install python-docx` (not `docx`).
 - **`playwright` is not recognized:** use `python -m playwright install chromium`.
@@ -293,6 +293,6 @@ data\                  shared: the database, backups, reports, learned_answers.j
 `profiles\*\applications.csv`, `profiles\*\applications.xlsx` and the browser profile folders hold your personal details and logins. Keep them out of any
 public repository. The `.gitignore` should list `data/`, `browser_profile*/`, `profiles/*/resume.json` (with
 `!profiles/_generic/resume.json`), `profiles/*/applications/`, `profiles/*/applications.csv`, `profiles/*/applications.xlsx`, `*.sqlite` and
-`__pycache__/`; keep the repository **private**. Run `python -m tools.check_setup` before you push: its last section
+`__pycache__/`; keep the repository **private**. Run `python -m tools.doctor` before you push: its last section
 lists any private file that git tracks. If a private file was ever pushed, deleting it later does not remove it from
 older commits, so a public repository can still expose it.

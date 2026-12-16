@@ -1,10 +1,10 @@
 """Keeps the active profile's sheet and the database in step.
 
     auto_sync()      called during find.py and apply.py runs; never raises, prints one line, off with STATUS_SYNC_AUTO = False
-    sync_sheet()     the same without the safety net (used by  python -m tools.csv_sync)
+    sync_sheet()     the same without the safety net (used by  python -m tools.sheet_sync)
     count_conflicts  how many jobs are waiting for your choice (shown in the summary)
 
-A conflict is never settled by itself: nothing is overwritten until you choose (python -m tools.csv_sync --resolve,
+A conflict is never settled by itself: nothing is overwritten until you choose (python -m tools.sheet_sync --resolve,
 sheet/conflict_prompts.py). The database is imported inside the functions, so this file can be read and tested without it.
 """
 

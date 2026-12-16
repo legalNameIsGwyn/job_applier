@@ -1,14 +1,14 @@
 """Clear job data from the database and/or archive the generated application documents.
 
-    python -m tools.clear db --profile software      # clear ONE profile's scores and applications
-    python -m tools.clear db --profile-all           # clear EVERY profile (all jobs, scores, applications)
-    python -m tools.clear docs                       # move every application folder into an archive folder
-    python -m tools.clear all --profile-all          # db (all profiles) and docs
+    python -m tools.reset_data db --profile software      # clear ONE profile's scores and applications
+    python -m tools.reset_data db --profile-all           # clear EVERY profile (all jobs, scores, applications)
+    python -m tools.reset_data docs                       # move every application folder into an archive folder
+    python -m tools.reset_data all --profile-all          # db (all profiles) and docs
 
-    python -m tools.clear db --profile software --dry-run   # show what would happen; change nothing
-    python -m tools.clear db --profile-all --yes             # don't ask for confirmation
-    python -m tools.clear db --profile software --ratings    # ALSO delete that profile's ratings and calibrations
-    python -m tools.clear db --profile-all --no-backup       # skip the backup copy of the database
+    python -m tools.reset_data db --profile software --dry-run   # show what would happen; change nothing
+    python -m tools.reset_data db --profile-all --yes             # don't ask for confirmation
+    python -m tools.reset_data db --profile software --ratings    # ALSO delete that profile's ratings and calibrations
+    python -m tools.reset_data db --profile-all --no-backup       # skip the backup copy of the database
 
 db needs --profile NAME or --profile-all (one of them, never both), so nothing is cleared by accident.
 

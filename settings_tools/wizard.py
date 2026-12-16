@@ -12,9 +12,9 @@ also needs you to type YES. Each answer is saved with the same safe writer as `p
 import argparse
 
 from config import profile_loader as PL
-from console.colors import paint, warn
+from console.colors import bad, good, paint, warn
 from console.prompts import ask_choice, ask_whole, ask_yes_no, value_text
-from tools import settings as TS
+from settings_tools import editor, effective, terminal
 
 SUBMIT_REAL = ("safe-sites", "all-sites")
 
@@ -68,7 +68,7 @@ def confirm_real_submit(word: str) -> bool:
 def choose_target(profile: str | None, is_global: bool):
     """(profile name or None, is_global). Asks when neither was given on the command line."""
     if profile and is_global:
-        TS.fail("Choose one: --profile NAME or --global.")
+        terminal.fail("Choose one: --profile NAME or --global.")
     if profile or is_global:
         return profile, is_global
     names = PL.list_profiles()
@@ -121,17 +121,17 @@ def run(profile: str | None = None, is_global: bool = False) -> int:
     say()
     say(paint(f"Setup: how the program runs. Saving to {where}", "white", True))
     say(paint("Enter on any question keeps what is set now. Nothing is written until the end.", "gray"))
-    current = TS.values_for_edit(None if is_global else profile)
-    if profile and current == TS.effective_values(None):
+    current = effective.values_for_edit(None if is_global else profile)
+    if profile and current == effective.effective_values(None):
         say(paint("(This profile has no resume yet, so 'now' shows the shared defaults.)", "gray"))
     changes = collect(current, target_is_profile=not is_global)
     say()
     if not changes:
-        say(TS.good("Nothing to change."))
+        say(good("Nothing to change."))
         return 0
     say(paint("You are about to change:", "white", True))
     for name, value in changes.items():
-        say(f"  {name.ljust(20)} {TS.short(current.get(name), 20)}  →  {paint(value_text(value), 'green', True)}")
+        say(f"  {name.ljust(20)} {terminal.short(current.get(name), 20)}  →  {paint(value_text(value), 'green', True)}")
     if input(f"Save these {len(changes)} change(s) to {where}? (y/n): ").strip().lower()[:1] != "y":
         say("Cancelled. Nothing was written.")
         return 1
@@ -139,10 +139,10 @@ def run(profile: str | None = None, is_global: bool = False) -> int:
     for name, value in changes.items():
         args = argparse.Namespace(name=name, value=value_text(value), profile=profile, is_global=is_global, dry_run=False)
         try:
-            TS.cmd_set(args)
+            editor.cmd_set(args)
         except SystemExit as e:   # one setting that can't be written must not stop the rest
             failed += 1
-            say(TS.bad(f"  {name}: {e}"))
+            say(bad(f"  {name}: {e}"))
     say()
-    say(TS.good(f"Saved {len(changes) - failed} of {len(changes)}." + (" Restart a running program to use them." if len(changes) > failed else "")))
+    say(good(f"Saved {len(changes) - failed} of {len(changes)}." + (" Restart a running program to use them." if len(changes) > failed else "")))
     return 1 if failed else 0

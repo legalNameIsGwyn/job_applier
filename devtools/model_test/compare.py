@@ -24,7 +24,7 @@ import textwrap
 from itertools import zip_longest
 from pathlib import Path
 
-from tools.model_test.runner import RUNS_DIR
+from devtools.model_test.runner import RUNS_DIR
 
 MIN_COLUMN = 34   # narrower than this and the models are stacked instead of placed side by side
 

@@ -9,7 +9,7 @@ The active profile is chosen once, while the config files load, from (first matc
 Every config file ends with two lines that call apply_overrides(globals()), so by the time any other
 code does `from config.settings import SEARCH_TERMS` the profile's value is already in place.
 
-The profile name "_defaults" means "load no profile at all". tools/profile.py and tools/clear.py use
+The profile name "_defaults" means "load no profile at all". tools/profile.py and tools/reset_data.py use
 it so they can manage profiles that are missing or broken.
 """
 
