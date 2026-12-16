@@ -1,7 +1,7 @@
 """How this run behaves when it gets stuck: unattended or not, park the job or ask you.
 
 set_full_auto(True) is called once at the start of apply.py --full-auto. After that nothing in the run may ask you
-anything: blockers park the job (applying/blocked.py), and the "park these now?" question is skipped. Everything else
+anything: blockers park the job (applying/park_reasons.py), and the "park these now?" question is skipped. Everything else
 asks full_auto() when it needs to know.
 
 set_parking() decides for a run whether a blocked job is parked. If nobody calls it, PARK_BLOCKED in

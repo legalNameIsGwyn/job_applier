@@ -3,13 +3,25 @@
 One text file per job, `fill_report.txt` in the job's application folder (next to the resume and cover letter).
 Each run adds a dated section at the bottom; nothing is overwritten. It holds the exact values typed into the
 form (name, phone, self-identification answers...), so it stays in the private, git-ignored applications folder.
+
+Report is what one filled page hands back; the fillers fill it in and the terminal prints it.
 """
 
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-REPORT_NAME = "fill_report.txt"
 
+@dataclass
+class Report:
+    filled: list = field(default_factory=list)       # (label, shown value, source)
+    attention: list = field(default_factory=list)    # (label, why)
+    uploaded: list = field(default_factory=list)     # file names
+    entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answers/review.py
+    blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
+
+
+REPORT_NAME = "fill_report.txt"
 RESULTS = {
     "applied": "you said you submitted it",
     "skipped": "you skipped this job",
@@ -31,7 +43,7 @@ def render_section(job: dict, url: str, ats: str, pages: list, result: str, when
     lines = [f"=== {when:%Y-%m-%d %H:%M}   {job.get('title', '')} - {job.get('company', '')}   [{ats}] ===",
              f"Link:   {url}",
              f"Result: {RESULTS.get(result, result)}"]
-    if verdict is not None:   # --full-auto with AUTO_SUBMIT on or dry-run (applying/policy.py)
+    if verdict is not None:   # --full-auto with AUTO_SUBMIT on or dry-run (applying/submit/policy.py)
         lines.append(f"Submit: {verdict.line()}")
     if not pages:
         lines.append("Nothing was filled (no form was found or the run stopped before one).")

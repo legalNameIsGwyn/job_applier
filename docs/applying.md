@@ -131,13 +131,13 @@ listed under NEEDS YOUR ATTENTION, press Submit yourself, then answer `a` (I sub
 Enter (not yet). Because the copies are deleted afterwards, an account you create on a site inside one of these windows
 (a Workday account, for example) is not kept: create it once with `python apply.py --url <job> --parallel 1`.
 
-**Checking the result of a submit (applying/confirmation.py).** After Submit is clicked the program looks at the page and decides:
+**Checking the result of a submit (applying/submit/page_evidence.py).** After Submit is clicked the program looks at the page and decides:
 confirmed (the form is gone and the page says the application was received: only this becomes `applied`), problem (a bot check,
 an emailed security code, or new error messages: the job is parked, the application was most likely not sent) or unverified
 (anything else: recorded as `submitted-unverified` for you to check). Every submit saves `submit_<date>_<time>.txt` and a `.png`
 screenshot in the job's application folder. To teach it a real confirmation page, add its wording to `CONFIRM_TEXT` in
-`applying/confirmation.py`. `SUBMIT_CONFIRM_WAIT_SECONDS` (default 20) is how long it looks before giving up.
-Self-test: `python -m applying.confirmation`
+`applying/submit/page_evidence.py`. `SUBMIT_CONFIRM_WAIT_SECONDS` (default 20) is how long it looks before giving up.
+Self-test: `python -m applying.submit.page_evidence`
 
 The terminal output is colored like `find.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\theme.py`.
 
@@ -290,7 +290,7 @@ It never tries to get past a bot check.
 | `NOTIFY_BEEP = True` | One short beep when the program is waiting for you (Windows only): a form question in `--full-auto` (during the wait) or in `--url` / `--parked` runs, `Submit this application?` in `--submit`, the "review the form and submit it yourself" prompt, a sign-in or "no form found" pause, `--login`, and `Do the N parked jobs now?` after a run. Parked jobs don't beep. |
 | `PARKED_AFTER_RUN = "ask"` | After a normal run that parked jobs: `"ask"` asks y/n whether to do them now, `"auto"` starts them with no question, `"never"` leaves them for `--parked`. Only the jobs parked in that run are offered. |
 
-Code: `applying/blocked.py` (the `Blocked` signal and the park-or-ask decision) and `applying/notify.py`
+Code: `applying/park_reasons.py` (the `Blocked` signal and the park-or-ask decision) and `applying/run/notify.py`
 (the notifier; add your own handler with `register()`). 
 `apply.py --parked` opens each parked job fresh, best score first (`--top` caps how many; `--url <job>` picks one).
 It checks the posting is still open (closed ones leave the list) and uses the saved link. Blockers ask you in the terminal
@@ -326,7 +326,7 @@ Most jobs come from LinkedIn, which hides the employer's link from logged-out vi
    "Easy Apply" jobs are recognized and skipped. It runs when `LINKEDIN_CLICK_APPLY = True`, is capped at
    `LINKEDIN_CLICK_MAX` jobs per run (and by the daily ceiling, see "Safety rails"), pauses `LINKEDIN_CLICK_DELAY` seconds between jobs, and stops at the first login
    wall. `python apply.py --top 0` runs just this step. LinkedIn forbids automation, so keep it low volume.
-3. **The company's public job board** (`applying\ats_lookup.py`), when `AUTO_FIND_LINKS = True`. It looks for the same
+3. **The company's public job board** (`applying\links\company_boards.py`), when `AUTO_FIND_LINKS = True`. It looks for the same
    job on the company's public Greenhouse, Lever or Ashby board and returns nothing when it isn't sure.
 4. **By hand** with `--set-url`.
 
@@ -388,8 +388,8 @@ Jobs that need you (a sign-in, a bot check, a question with no answer) are set a
 ### Diagnostics
 
 ```powershell
-python -m applying.check_linkedin_page <linkedin job url>            # what the Apply button is, and what the tool would do
-python -m applying.ats_lookup "Company" "Job title" "City, ST"       # look for the job on the company's public board
+python -m tools.diagnostics.check_linkedin_page <linkedin job url>            # what the Apply button is, and what the tool would do
+python -m applying.links.company_boards "Company" "Job title" "City, ST"       # look for the job on the company's public board
 ```
 
 `check_linkedin_page` prints a `Decision:` line (`direct`, `easy`, `apply` or `none`) and the visible buttons. It saves a

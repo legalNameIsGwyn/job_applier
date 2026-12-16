@@ -3,16 +3,17 @@
 from pathlib import Path
 
 import config.apply_settings as _cfg
-from applying import policy
-from applying.answering import Answerer
-from applying.ats import GENERIC_SITES
+from applying.submit import policy
+from applying.answers.engine import Answerer
+from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED
 from runtime.run_mode import parking_enabled
-from applying.fill_report import save_fill_report
-from applying.form_filler import fill_form, open_application
-from applying.notify import ping
-from applying.submit_flow import ask_submit, auto_submit
+from applying.report import save_fill_report
+from applying.sites.find_form import open_standard_form
+from applying.sites.standard_form import fill_form
+from applying.run.notify import ping
+from applying.submit.submit_flow import ask_submit, auto_submit
 from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, warn
 from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
 from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
@@ -65,7 +66,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
     """Fill one application and wait for you. Returns applied | skipped | opened | closed | submitted-unverified.
     show_report(report) prints each filled page; None = print_report (a parallel window passes its own).
     With submit=True (--submit, Greenhouse / Lever / Ashby only) it can click Submit for you after you say y.
-    Raises Blocked when the job needs you and parking is on (applying/blocked.py); run() parks it."""
+    Raises Blocked when the job needs you and parking is on (applying/park_reasons.py); run() parks it."""
     resume = load_resume()
     resume_file, letter_file = document_files(job)
     answerer = answerer or Answerer(resume, job, ask=ask)
@@ -80,12 +81,12 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
 
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
-    verdict = None                       # --full-auto: would this filled job be submitted? (applying/policy.py)
+    verdict = None                       # --full-auto: would this filled job be submitted? (applying/submit/policy.py)
     outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
     form_found = False                   # the form is filled and the page is at its last step, so Submit can be clicked
     try:
         if ats == "workday":
-            import applying.workday as workday
+            import applying.sites.workday as workday
             outcome = workday.run_application(page, url, answerer, resume_file, letter_file, ask=ask, show=show_line,
                                               show_report=capture, auto_advance=WORKDAY_AUTO_ADVANCE,
                                               max_steps=WORKDAY_MAX_STEPS)
@@ -93,7 +94,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 warn(CLOSED_TEXT)
             form_found = outcome == "review"   # the wizard stopped on its Review page
         elif ats in GENERIC_SITES:
-            import applying.generic as generic
+            import applying.sites.generic_site as generic
             outcome = generic.run_application(page, url, answerer, resume_file, letter_file, ask=ask, show=show_line,
                                               show_report=capture, auto_advance=GENERIC_AUTO_ADVANCE,
                                               max_steps=GENERIC_MAX_STEPS, timeout_ms=PAGE_TIMEOUT_MS)
@@ -101,7 +102,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 warn(CLOSED_TEXT)
             form_found = outcome == "review"   # it reached the last page (the Submit button check comes next)
         else:
-            frame = open_application(page, url, PAGE_TIMEOUT_MS)
+            frame = open_standard_form(page, url, PAGE_TIMEOUT_MS)
             try:
                 body = page.inner_text("body", timeout=5000)
             except Exception:

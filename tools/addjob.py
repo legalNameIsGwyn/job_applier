@@ -17,8 +17,9 @@ import argparse
 import sys
 
 from console.lines import tag
-from intake import IntakeError, identify
-from intake.pipeline import READ_ONLY_STAGES, STAGES, Run, run_stages
+from add_job.identify_link import identify
+from add_job.types import IntakeError
+from add_job.steps import READ_ONLY_STAGES, Run, run_stages, STAGES
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,12 +50,12 @@ def main(argv=None) -> int:
     run = Run(args.url, mode=args.mode, no_apply=args.no_apply, again=args.again,
               ignore_filters=args.ignore_filters, profile=args.profile)
     if args.read_only:
-        from intake.services import Services
-        svc = Services.__new__(Services)   # reading needs no database
+        from add_job.adapters import Services
+        svc = Services(database=False)   # reading needs no database
         return run_stages(run, svc, READ_ONLY_STAGES)
     from db.profile_cli import select_profile_from_args
     select_profile_from_args(args)
-    from intake.services import Services
+    from add_job.adapters import Services
     return run_stages(run, Services(), STAGES)
 
 

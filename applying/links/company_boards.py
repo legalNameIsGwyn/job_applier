@@ -8,7 +8,7 @@ Companies on other systems (Workday, iCIMS, their own site) simply won't be foun
 A match needs the same company slug AND the same title (or a 92%+ similar one); if several postings share
 the title, the location has to pick one. When in doubt it returns None rather than guess.
 
-Try it:  python -m applying.ats_lookup "Company Name" "Job Title" "City, ST"
+Try it:  python -m applying.links.company_boards "Company Name" "Job Title" "City, ST"
 """
 
 import re
@@ -151,6 +151,6 @@ class LinkFinder:
 if __name__ == "__main__":
     import sys
     if len(sys.argv) < 3:
-        sys.exit('usage: python -m applying.ats_lookup "Company" "Job title" ["City, ST"]')
+        sys.exit('usage: python -m applying.links.company_boards "Company" "Job title" ["City, ST"]')
     link = LinkFinder().find(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
     print(link or "No matching posting on a public Greenhouse / Lever / Ashby board.")

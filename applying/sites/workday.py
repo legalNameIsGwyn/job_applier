@@ -13,29 +13,15 @@ nothing on the page needs you) or waits while you fix the page. The final "Submi
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from applying.blocked import Blocked, NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, stop_or_ask, STUCK
-from runtime.run_mode import parking_enabled
-from applying.form_filler import fill_form
+from applying.park_reasons import NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, stop_or_ask
+from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log, visible
+from applying.sites.standard_form import fill_form
 from runtime import run_log
 from console.lines import tag
 from still_open.closed_text import closed_in_text
 
 NEXT_BUTTONS = ('[data-automation-id="pageFooterNextButton"], '
                 '[data-automation-id="bottom-navigation-next-button"]')
-
-
-def _visible(locator) -> bool:
-    try:
-        return locator.count() > 0 and locator.first.is_visible()
-    except Exception:
-        return False
-
-
-def _body_text(page) -> str:
-    try:
-        return page.inner_text("body", timeout=5000)[:20000]
-    except Exception:
-        return ""
 
 
 def _step_title(page) -> str:
@@ -55,7 +41,7 @@ SIGN_IN_STEP = re.compile(r"sign ?in|create account|log ?in", re.I)   # step tit
 def _needs_sign_in(page) -> bool:
     """True on a login URL, a password box, or the wizard's own "Create Account/Sign In" step (the sign-in options
     page has no password box yet)."""
-    return (_visible(page.locator("input[type=password]")) or bool(re.search(r"/login|/signin", page.url, re.I))
+    return (visible(page.locator("input[type=password]")) or bool(re.search(r"/login|/signin", page.url, re.I))
             or bool(SIGN_IN_STEP.search(_step_title(page))))
 
 
@@ -74,7 +60,7 @@ def _next_button(page):
 
 def _at_review(page) -> bool:
     submit = page.get_by_role("button", name=re.compile(r"submit", re.I)).filter(visible=True)
-    return _visible(submit) or bool(re.search(r"review", _step_title(page), re.I))
+    return visible(submit) or bool(re.search(r"review", _step_title(page), re.I))
 
 
 APPLY_WORD = re.compile(r"^\s*apply\b", re.I)
@@ -117,7 +103,7 @@ def _find_apply_button(page, wait_ms: int = 15000):
 def _in_application_already(page) -> bool:
     """True if the page is already past the posting (autofill / apply-manually choice, or sign-in)."""
     choice = page.locator('[data-automation-id="autofillWithResume"], [data-automation-id="applyManually"]')
-    return _visible(choice) or _needs_sign_in(page)
+    return visible(choice) or _needs_sign_in(page)
 
 
 def _start_application(page, resume_file, ask) -> None:
@@ -147,7 +133,7 @@ def _start_application(page, resume_file, ask) -> None:
 
     autofill = page.locator('[data-automation-id="autofillWithResume"]').or_(
         page.get_by_text(re.compile(r"autofill with resume", re.I))).filter(visible=True)
-    if _visible(autofill) and resume_file and resume_file.exists():
+    if visible(autofill) and resume_file and resume_file.exists():
         run_log.log("WORKDAY", "click", target="Autofill with Resume")
         autofill.first.click(timeout=5000)
         page.wait_for_timeout(1500)
@@ -157,7 +143,7 @@ def _start_application(page, resume_file, ask) -> None:
             page.wait_for_timeout(5000)  # Workday reads the resume
             cont = page.get_by_role("button", name=re.compile(r"^continue$", re.I)).or_(
                 page.locator('[data-automation-id="pageFooterNextButton"]')).filter(visible=True)
-            if _visible(cont):
+            if visible(cont):
                 run_log.log("WORKDAY", "click", target="Continue after autofill")
                 cont.first.click(timeout=5000)
         except Exception as e:
@@ -165,7 +151,7 @@ def _start_application(page, resume_file, ask) -> None:
         return
     manual = page.locator('[data-automation-id="applyManually"]').or_(
         page.get_by_text(re.compile(r"apply manually", re.I))).filter(visible=True)
-    if _visible(manual):
+    if visible(manual):
         run_log.log("WORKDAY", "click", target="Apply Manually")
         manual.first.click(timeout=5000)
 
@@ -176,7 +162,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
     run_log.log("WORKDAY", "open page", url=link)
     page.goto(link, timeout=45000, wait_until="domcontentloaded")
     page.wait_for_timeout(3000)
-    if closed_in_text(_body_text(page)) and not _visible(page.locator('[data-automation-id="adventureButton"]')):
+    if closed_in_text(body_text(page)) and not visible(page.locator('[data-automation-id="adventureButton"]')):
         show("  This Workday posting says it is closed.")
         return "closed"
 
@@ -218,15 +204,9 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
 
         stuck = repeats >= 1
         if report.attention or not auto_advance or stuck:
-            if parking_enabled():
-                if stuck:
-                    raise Blocked(STUCK, title)
-                if report.attention:
-                    show("  Some fields on this page need you. Stopping here: finish this page and the rest of the "
-                         "application in the browser, then submit it yourself.")
-                    return "review"
-            why = ("the page didn't change last time" if stuck else
-                   "some fields need you" if report.attention else "auto-advance is off")
+            if park_or_stop_here(report, stuck, title, show):
+                return "review"
+            why = pause_reason(report, stuck)
             reply = ask(f"  Pausing ({why}). Fix this page in the browser, then press Enter to continue "
                         "(q = stop here): ")
             if reply.strip().lower().startswith("q"):
@@ -239,8 +219,8 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
         run_log.log("WORKDAY", "click", target="Save and Continue", page=title or "(untitled)")
         button.click(timeout=5000)
         page.wait_for_timeout(2500)
-        if _visible(page.locator('[data-automation-id="errorBanner"]')) or re.search(
-                r"errors? found", _body_text(page), re.I):
+        if visible(page.locator('[data-automation-id="errorBanner"]')) or re.search(
+                r"errors? found", body_text(page), re.I):
             run_log.log("WORKDAY", "the site reports errors", page=title or "(untitled)")
             reply = stop_or_ask(PAGE_ERRORS, "  Workday reports errors on that page. Fix them in the browser, then "
                                 "press Enter (q = stop here): ", ask, detail=title)
@@ -250,15 +230,6 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
     return "stopped"
 
 
-def run_application(page, link, *args, **kwargs):
-    """_run_application, with the start and the outcome in the run log."""
-    run_log.log("WORKDAY", "start", url=link)
-    try:
-        outcome = _run_application(page, link, *args, **kwargs)
-    except Blocked:
-        raise   # Blocked logs itself
-    except Exception as e:
-        run_log.log("WORKDAY", "error", url=link, error=type(e).__name__, message=" ".join(str(e).split())[:200])
-        raise
-    run_log.log("WORKDAY", "result", outcome=outcome, url=page.url)
-    return outcome
+def run_application(page, link, *args, **kwargs) -> str:
+    """Fill the application (_run_application), with the start and the outcome in the run log."""
+    return run_and_log("WORKDAY", _run_application, page, link, *args, **kwargs)

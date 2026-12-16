@@ -2,7 +2,7 @@
 
 import config.apply_settings as _cfg
 from runtime.run_mode import full_auto
-from applying.notify import ping
+from applying.run.notify import ping
 from config.apply_settings import BROWSER_PROFILE_DIR, HEADLESS, SLOW_MO_MS
 from runtime import run_log
 from console.lines import tag

@@ -9,7 +9,7 @@ terminal: a question, a sign-in, a form to review, a pause). A parked job prints
 An event is a plain dict:
     number   this job's place in the run (3)         total   jobs in the run (12)
     title    the job title                           company the employer
-    state    "parked" or "question"                  reason  why (see applying/blocked.py)
+    state    "parked" or "question"                  reason  why (see applying/park_reasons.py)
     url      the link that was being opened
 Handlers must never raise: a notification failing must not stop an application run (notify() also
 guards each handler).
@@ -17,6 +17,7 @@ guards each handler).
 
 import config.apply_settings as _cfg
 from console.lines import tag
+from runtime.run_mode import full_auto
 
 try:
     import winsound   # Windows only
@@ -50,7 +51,6 @@ def beep_handler(event: dict) -> None:
 def ping() -> None:
     """Beep once: a prompt in the terminal is waiting for you. Call it just before asking. It does nothing
     when NOTIFY_BEEP is off, and prints nothing. It is silent in --full-auto: nobody is there to answer."""
-    from runtime.run_mode import full_auto   # imported here: auto_mode imports applying.blocked, which imports this file
     if not full_auto():
         _beep()
 

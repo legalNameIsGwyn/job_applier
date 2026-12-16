@@ -4,7 +4,7 @@ import re
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from intake import IntakeError, Posting, clean_text
+from add_job.types import clean_text, IntakeError, Posting
 
 NAME = "linkedin"
 _sleep = time.sleep   # a name of its own so tests can skip the waiting

@@ -1,0 +1,142 @@
+"""Fills a job application form in a Playwright page. It never clicks Submit.
+
+Works on ordinary HTML forms (Greenhouse, Lever and Ashby all use them): it scans every field,
+works out each field's question from its label, asks answers/engine.py for an answer, and
+fills it. Fields it can't answer are left empty and reported so you can finish them by hand.
+"""
+
+import re
+from pathlib import Path
+
+from applying.answers.engine import Answerer
+from applying.answers.review import review_page
+from applying.park_reasons import Blocked
+from applying.report import Report
+from applying.sites.dropdowns import close_dropdown, open_combobox_options, set_field
+from applying.sites.form_scan_js import SCAN_JS
+from applying.submit import checkbox_rules, policy
+from runtime import pacing, run_log
+from runtime.run_mode import full_auto
+
+
+def _letter_text(path: Path | None) -> str:
+    if not path or not path.exists():
+        return ""
+    try:
+        from docx import Document
+        text = "\n\n".join(p.text for p in Document(str(path)).paragraphs if p.text.strip())
+        run_log.log("FORM", "cover letter read", file=path.name, characters=len(text))
+        return text
+    except Exception as e:
+        run_log.log("FORM", "cover letter not read", file=path.name, error=type(e).__name__)
+        return ""
+
+
+def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: Path | None) -> Report:
+    """Fill every field we can. Returns what was filled and what needs you."""
+    report = Report()
+    resume_done = False
+    letter_text = _letter_text(letter_file)
+    fields = frame.evaluate(SCAN_JS)
+    run_log.log("FORM", "scan", fields=len(fields), resume=resume_file.name if resume_file else None,
+               cover_letter=letter_file.name if letter_file else None)
+
+    def need(label_: str, why: str) -> None:
+        report.attention.append((label_, why))
+        run_log.log("FORM", "needs you", field=label_, why=why)
+
+    def loc(field_id: str):
+        return frame.locator(f'[data-aj="{field_id}"]')
+
+    for f in fields:
+        label, kind = f["label"] or "(unlabeled field)", f["kind"]
+        try:
+            if kind == "file":
+                lowered = f["label"].lower()
+                is_letter = "cover" in lowered
+                path = letter_file if is_letter else resume_file
+                if path and path.exists() and (is_letter or not resume_done or re.search(r"resume|cv", lowered)):
+                    loc(f["id"]).set_input_files(str(path))
+                    report.uploaded.append(path.name)
+                    run_log.log("FORM", "upload", field=label, file=path.name)
+                    resume_done = resume_done or not is_letter
+                elif f["required"]:
+                    need(label.strip(), "needs a file upload")
+                continue
+
+            if kind == "checkbox":
+                if f["required"]:
+                    if f["value"]:
+                        run_log.log("FORM", "skip", field=label, why="already ticked")
+                        continue
+                    box_kind, tick = checkbox_rules.checkbox_decision(label)   # --full-auto and AUTO_TICK_BOXES decide
+                    if not tick:
+                        need(label, "required checkbox, left for you")
+                        continue
+                    try:
+                        box = loc(f["id"])
+                        try:
+                            box.check(force=True, timeout=2000)
+                        except Exception:
+                            box.locator("xpath=ancestor::label[1]").click(timeout=2000)
+                        if not box.is_checked():
+                            raise RuntimeError("it did not stay ticked")
+                    except Exception as e:
+                        need(label, f"could not tick it ({type(e).__name__})")
+                        continue
+                    report.filled.append((label, "ticked", "ticked"))
+                    run_log.log("FORM", "ticked", field=label, box=box_kind)
+                    pacing.field_pause(frame, full_auto())
+                continue
+
+            if f["value"]:  # already filled in (pre-filled by the site, or by an earlier run)
+                run_log.log("FORM", "skip", field=label, why="already filled in")
+                continue
+
+            if kind == "textarea" and re.search(r"cover letter", label, re.IGNORECASE) and letter_text:
+                loc(f["id"]).fill(letter_text)
+                report.filled.append((label, "(your cover letter)", "file"))
+                run_log.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
+                continue
+
+            options = f["options"]
+            if kind == "combobox":
+                options = open_combobox_options(frame, loc(f["id"]))
+            value, source = answerer.answer({"label": label, "kind": kind, "options": options,
+                                             "required": bool(f["required"])})
+
+            if kind == "combobox" and (value is None or value == ""):
+                close_dropdown(frame)  # we opened it to read the choices; leave it closed
+            if value is None:
+                if f["required"] or source == "never":
+                    why = "left for you (legal statement)" if source == "never" else "required, no answer"
+                    need(label, why)
+                    if source != "never":
+                        report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
+                else:
+                    run_log.log("FORM", "skip", field=label, why="optional, no answer")
+                continue
+            if value == "":
+                if f["required"]:  # a rule says "leave blank", but the site wants something here
+                    need(label, "required, but resume.json has no value for it")
+                    report.blanks.append(dict(label=label, kind=kind, options=list(options), f=f))
+                else:
+                    run_log.log("FORM", "skip", field=label, why="a rule says leave it blank")
+                continue
+
+            set_field(frame, f, value)
+
+            shown = value if len(value) <= 60 else value[:57] + "..."
+            report.filled.append((label, shown, source))
+            report.entries.append(dict(label=label, kind=kind, options=list(options), value=value, source=source, f=f))
+            run_log.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
+            pacing.field_pause(frame, full_auto())
+            if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto
+                need(label, "drafted by the model: read it before sending")
+        except Blocked:
+            raise   # the job needs you: let the run park it instead of listing this as a field problem
+        except Exception as e:  # one bad field must not stop the rest
+            detail = " ".join(str(e).split())[:90]
+            need(label, f"could not fill it ({type(e).__name__}: {detail})")
+    review_page(frame, answerer, report)   # a second look at the answers (ANSWER_REVIEW); never stops the form
+    return report

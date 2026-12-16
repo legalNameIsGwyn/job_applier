@@ -2,15 +2,15 @@
 
 import config.apply_settings as _cfg
 import db.tracking as tracking
-from applying import policy
-from applying.ats import GENERIC_SITES
+from applying.submit import policy
+from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.blocked import Blocked, FILL_ERROR
+from applying.park_reasons import Blocked, FILL_ERROR
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
-from applying.employer_links import find_employer_links, target_for
-from applying.linkedin_lookup import resolve_via_linkedin
-from applying.loop import PassResult, run_loop
+from applying.links.employer_links import find_employer_links, target_for
+from applying.links.linkedin_lookup import resolve_via_linkedin
+from applying.run.scheduler import PassResult, run_loop
 from applying.one_job import apply_to_job, check_open, document_files
 from applying.parked import offer_parked, park_job, show_parked_summary
 from applying.terminal import show_result, warn
@@ -100,7 +100,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         return PassResult(handled=handled)
 
     if parallel > 1 and len(ready[:limit]) > 1:
-        from applying.worker import launch_all
+        from applying.run.parallel_launch import launch_all
         set_parking(False)   # the separate windows ask you instead of parking
         launch_all(ready[:limit], parallel, prepare=document_files)
         auto_sync()   # what the windows applied to goes into the sheet
@@ -202,7 +202,7 @@ def scrape_new_jobs() -> int:
 
 
 def run_unattended_loop(args) -> bool:
-    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/loop.py.
+    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/run/scheduler.py.
     Each cycle gets its LinkedIn allowance (budget.start_cycle). False = the circuit breaker ended the run."""
     return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
                     scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=daily_limits.start_cycle)

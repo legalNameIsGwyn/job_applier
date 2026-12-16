@@ -18,80 +18,24 @@ form stays open in the browser.
 import re
 from urllib.parse import urlsplit
 
-from applying.blocked import Blocked, NO_FORM, SIGN_IN, stop_or_ask, STUCK
-from runtime.run_mode import parking_enabled
-from applying.notify import ping
+from applying.park_reasons import NO_FORM, SIGN_IN, stop_or_ask
+from applying.run.notify import ping
+from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
+from applying.sites.form_scan_js import SCAN_JS
+from applying.sites.standard_form import fill_form
+from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log
 from runtime import run_log
 from still_open.closed_text import closed_in_text
-from applying.form_filler import FORM_FIELDS, SCAN_JS, fill_form
 
 # Buttons that move forward without sending anything.
 NEXT_RE = re.compile(
     r"^\s*(save\s*(and|&)\s*(continue|next)|next(\s+(step|page))?|continue(\s+(application|to\s+\w+))?|proceed|"
     r"go to next step|start application)\s*[>»→]?\s*$", re.IGNORECASE)
+
 # Buttons that send or finalize. These are never clicked.
 FINAL_RE = re.compile(r"submit|send application|finish|complete application|confirm|place|agree|accept|apply now|review",
                       re.IGNORECASE)
 BUTTONS = "button, input[type=submit], input[type=button], a[role=button], [role=button]"
-
-
-def _visible(locator) -> bool:
-    try:
-        return locator.count() > 0 and locator.first.is_visible()
-    except Exception:
-        return False
-
-
-def find_form_frame(page):
-    """The frame with the most VISIBLE form fields (some sites keep every step in the page, hidden)."""
-    best, best_n = None, 0
-    for frame in page.frames:
-        try:
-            n = frame.locator(FORM_FIELDS).filter(visible=True).count()
-        except Exception:
-            continue
-        if n > best_n:
-            best, best_n = frame, n
-    return best if best_n >= 3 else None
-
-
-def open_application(page, url, timeout_ms=30000):
-    """Go to the page; if it is a job description, press Apply (up to twice) to reach a form."""
-    run_log.log("GENERIC", "open page", url=url)
-    page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
-    for attempt in range(3):
-        for _ in range(10):  # up to ~5 s for a script-built form to appear
-            frame = find_form_frame(page)
-            if frame or needs_sign_in(page):
-                run_log.log("GENERIC", "form found" if frame else "sign-in page found", url=page.url, attempt=attempt + 1)
-                return frame
-            page.wait_for_timeout(500)
-        button = page.locator('a:has-text("Apply"), button:has-text("Apply"), [role=button]:has-text("Apply")') \
-            .filter(visible=True).first
-        try:
-            run_log.log("GENERIC", "click", target="Apply button", url=page.url)
-            button.click(timeout=3000)
-        except Exception as e:
-            run_log.log("GENERIC", "no Apply button to click", url=page.url, error=type(e).__name__)
-            break
-        page.wait_for_timeout(1500)
-    run_log.log("GENERIC", "no form found", url=page.url)
-    return None
-
-
-def _body_text(page) -> str:
-    try:
-        return page.inner_text("body", timeout=5000)[:20000]
-    except Exception:
-        return ""
-
-
-def needs_sign_in(page) -> bool:
-    """A password box is showing (sign in or create account)."""
-    try:
-        return any(_visible(f.locator("input[type=password]")) for f in page.frames)
-    except Exception:
-        return False
 
 
 def _button_text(button) -> str:
@@ -135,8 +79,8 @@ def _signature(page, frame) -> str:
 def _run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
                      auto_advance=True, max_steps=10, timeout_ms=30000) -> str:
     """Fill the application. Returns "review" (ready for you), "closed", "noform" or "stopped"."""
-    frame = open_application(page, link, timeout_ms)
-    body = _body_text(page)
+    frame = open_generic_form(page, link, timeout_ms)
+    body = body_text(page)
     if frame is None and not needs_sign_in(page) and closed_in_text(body):
         show("  This posting says it is closed.")
         return "closed"
@@ -155,15 +99,15 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
             if needs_sign_in(page):
                 show("  Still on the sign-in page; stopping. Run again after you are signed in.")
                 return "stopped"
-            frame = find_form_frame(page)
+            frame = find_form_frame(page, visible_only=True)
 
-        frame = find_form_frame(page) or frame
+        frame = find_form_frame(page, visible_only=True) or frame
         if frame is None:
             reply = stop_or_ask(NO_FORM, "  I can't find a form on this page. Get to the application form in the "
                                 "browser, then press Enter (q = stop): ", ask, detail=urlsplit(page.url).netloc)
             if reply.strip().lower().startswith("q"):
                 return "noform"
-            frame = find_form_frame(page)
+            frame = find_form_frame(page, visible_only=True)
             if frame is None:
                 return "noform"
 
@@ -188,15 +132,9 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
             return "review"
 
         if report.attention or not auto_advance or stuck:
-            if parking_enabled():
-                if stuck:
-                    raise Blocked(STUCK, f"page {step}")
-                if report.attention:
-                    show("  Some fields on this page need you. Stopping here: finish this page and the rest of the "
-                         "application in the browser, then submit it yourself.")
-                    return "review"
-            why = ("the page didn't change last time" if stuck else
-                   "some fields need you" if report.attention else "auto-advance is off")
+            if park_or_stop_here(report, stuck, f"page {step}", show):
+                return "review"
+            why = pause_reason(report, stuck)
             ping()   # the run is paused until you press Enter
             reply = ask(f"  Pausing ({why}). Fix this page in the browser, then press Enter to go on "
                         "(q = stop here, n = I moved on myself): ")
@@ -221,14 +159,5 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=input, 
 
 
 def run_application(page, link, *args, **kwargs) -> str:
-    """_run_application, with the start and the outcome in the run log."""
-    run_log.log("GENERIC", "start", url=link)
-    try:
-        outcome = _run_application(page, link, *args, **kwargs)
-    except Blocked:
-        raise   # Blocked logs itself
-    except Exception as e:
-        run_log.log("GENERIC", "error", url=link, error=type(e).__name__, message=" ".join(str(e).split())[:200])
-        raise
-    run_log.log("GENERIC", "result", outcome=outcome, url=page.url)
-    return outcome
+    """Fill the application (_run_application), with the start and the outcome in the run log."""
+    return run_and_log("GENERIC", _run_application, page, link, *args, **kwargs)

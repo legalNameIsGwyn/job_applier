@@ -1,8 +1,7 @@
 """Where a job can be applied to: the employer's own link, the company job boards, and why a job can't be filled."""
 
-from applying.ats import (
-    application_url, detect_ats, EASY_APPLY, IMPLEMENTED, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS, site_key,
-)
+from applying.links.ats_detect import application_url, detect_ats, IMPLEMENTED, site_key
+from applying.links.link_markers import EASY_APPLY, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS
 from config.apply_settings import ENABLED_SITES, FIND_LINKS_MAX
 from config.settings import DB_PATH
 from console.lines import tag
@@ -54,7 +53,7 @@ def find_employer_links(jobs: list[dict]) -> int:
     the link if found, or "none" so the job isn't searched for again. Returns how many were searched.
     """
     try:
-        from applying.ats_lookup import LinkFinder
+        from applying.links.company_boards import LinkFinder
     except ImportError:
         tag("APPLY", "ats_lookup.py not found; skipping the company-board search.")
         return 0

@@ -1,0 +1,118 @@
+"""Decides what to put in each form field.
+
+Order for every question:
+  1. legal attestations (config/answers.py NEVER_ANSWER)  -> left for you
+  2. rules in config/answers.py                            -> filled from resume.json
+  3. answers you typed before (learned_answers.json)
+  4. long REQUIRED free-text questions                     -> drafted by the local model (you review)
+  5. anything else that is REQUIRED                        -> the job is parked (a normal run) or you are asked in
+                                                              the terminal and it is remembered (--url, --parked)
+  Optional fields only get 2 and 3 (and none of it when ANSWER_OPTIONAL_FIELDS is off): never asked, never drafted.
+"""
+
+import re
+from pathlib import Path
+
+from applying.answers.ask_you import ask_user, wait_for_answer
+from applying.answers.draft import draft_answer
+from applying.answers.learned import load_learned, remember
+from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline
+from applying.park_reasons import Blocked, UNKNOWN_QUESTION
+from applying.run.notify import ping
+from config.answers import ANSWER_RULES, NEVER_ANSWER
+from config.apply_settings import ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRAFT_FREE_TEXT, LEARNED_ANSWERS_FILE
+from runtime.run_mode import full_auto, parking_enabled
+from scoring.resume_loader import resume_values
+
+
+class Answerer:
+    """Answers form questions for one job. `ask` is input() by default (a stand-in in tests)."""
+
+    def __init__(self, resume: dict, job: dict, ask=input, learned_file=LEARNED_ANSWERS_FILE,
+                 ask_unknown: bool = ASK_ABOUT_UNKNOWN, draft_free_text: bool = DRAFT_FREE_TEXT,
+                 drafter=None, answer_optional: bool = ANSWER_OPTIONAL_FIELDS):
+        self.resume = resume
+        self.job = job
+        self.values = resume_values(resume)
+        self.ask = ask
+        self.learned_file = Path(learned_file)
+        self.ask_unknown = ask_unknown
+        self.draft_free_text = draft_free_text
+        self.answer_optional = answer_optional
+        self.drafter = drafter or (lambda question: draft_answer(question, self.resume, self.job))
+        self.learned = load_learned(self.learned_file)
+
+    def answer(self, field: dict) -> tuple[str | None, str]:
+        """(value, source) for one field. value None = left for you; "" = deliberately blank.
+
+        field: {"label", "kind", "options", "required"}   (no "required" key = treated as required)
+        source: rule | learned | draft | asked | blank | never | skipped | unknown
+        Raises Blocked when a required question has no answer and parking is on (applying/park_reasons.py).
+        """
+        label, kind, options = field["label"], field["kind"], field.get("options") or []
+        required = field.get("required", True)
+        if re.search(NEVER_ANSWER, label, re.IGNORECASE):
+            return None, "never"
+        if not required and not self.answer_optional:
+            return None, "skipped"      # ANSWER_OPTIONAL_FIELDS is off: optional fields stay blank
+
+        for pattern, answer in ANSWER_RULES:
+            if re.search(pattern, label, re.IGNORECASE):
+                result = self._from_rule(answer, kind, options)
+                if result is not None:
+                    return result
+                break  # the rule matched but its answer isn't one of this question's options
+
+        key = label_key(label)
+        if key in self.learned:
+            value = fit(self.learned[key], kind, options)
+            if value is not None:
+                return value, "learned"
+
+        if not required:
+            return None, "unknown"      # optional and nothing answers it: left blank, never asked or drafted
+
+        if kind == "textarea" and self.draft_free_text:
+            text = self.drafter(label)
+            if text:
+                return text, "draft"
+
+        if self.ask_unknown:
+            if parking_enabled():
+                # --full-auto: you may be at the terminal, so wait a while for an answer; otherwise park the job
+                value = wait_for_answer(self.job, label, kind, options) if full_auto() else None
+                if value is None:
+                    raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])
+            else:
+                ping()   # --url / --parked: a question is waiting for you
+                value = ask_user(self.ask, label, kind, options)
+            if value is not None:
+                self.learned = remember(self.learned_file, key, value)
+                return value, "asked"
+        return None, "unknown"
+
+    def _from_rule(self, answer, kind: str, options: list[str]):
+        if answer == "@DECLINE":
+            if kind in CHOICE_KINDS:
+                choice = pick_decline(options)
+                return (choice, "rule") if choice else None
+            return "", "blank"
+        candidates = answer if isinstance(answer, list) else [answer]
+        for candidate in candidates:
+            if candidate == "@DECLINE":   # allowed as the last candidate: "my value, else decline"
+                return self._from_rule("@DECLINE", kind, options)
+            try:
+                text = candidate.format(**self.values)
+            except (KeyError, IndexError, ValueError) as e:
+                raise ValueError(
+                    f"An answer in config/answers.py has a problem ({e!r}). "
+                    f"Allowed placeholders: {', '.join('{' + k + '}' for k in self.values)}."
+                ) from None
+            if text == "":
+                if len(candidates) > 1:
+                    continue   # an unset placeholder in a list of candidates: try the next one
+                return "", "blank"
+            fitted = fit(text, kind, options)
+            if fitted is not None:
+                return fitted, "rule"
+        return None

@@ -5,11 +5,11 @@ from collections import Counter
 import config.apply_settings as _cfg
 import db.tracking as tracking
 from runtime.run_mode import full_auto
-from applying.blocked import Blocked
+from applying.park_reasons import Blocked
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
-from applying.employer_links import target_for
-from applying.notify import notify, ping
+from applying.links.employer_links import target_for
+from applying.run.notify import notify, ping
 from applying.one_job import apply_to_job, check_open
 from applying.terminal import ask_you, show_result, warn
 from config.apply_settings import CHECK_STILL_OPEN

@@ -14,9 +14,12 @@ Answers you typed yourself are not reviewed. A review that fails (model down, ba
 """
 
 import config.apply_settings as _cfg
-from applying.answering import pick_option
+from applying.answers.matching import pick_option
 from runtime.run_mode import full_auto
-from applying.notify import ping
+from applying.run.notify import ping
+from applying.sites.dropdowns import set_field
+from scoring.resume_loader import resume_facts
+from config.settings import DESCRIPTION_CHARS_WRITING
 from runtime import run_log
 from console.colors import paint
 from console.layout import INDENT
@@ -42,8 +45,6 @@ def _line(i: int, label: str, kind: str, options: list, value: str | None = None
 
 
 def build_prompt(job: dict, resume: dict, values: dict, items: list[dict]) -> str:
-    from scoring.resume_loader import resume_facts
-    from config.settings import DESCRIPTION_CHARS_WRITING
     lines = [_line(n, it["label"], it["kind"], it["options"], it.get("value"), it.get("source", "")) for n, it in enumerate(items)]
     basics = "\n".join(f"{k}: {v}" for k, v in values.items() if v and isinstance(v, str))[:1500]
     return (
@@ -102,8 +103,7 @@ def _flag(report, item: dict, problem: str, suggestion: str | None) -> None:
 
 
 def _replace(frame, report, item: dict, value: str) -> None:
-    from applying.form_filler import _set_field
-    _set_field(frame, item["f"], value)
+    set_field(frame, item["f"], value)
     shown = value if len(value) <= 60 else value[:57] + "..."
     report.filled[:] = [e for e in report.filled if e[0] != item["label"]]
     report.filled.append((item["label"], shown, "review"))

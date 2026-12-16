@@ -31,7 +31,7 @@ import argparse
 from runtime.exit_codes import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, log_end
 from runtime.run_mode import set_full_auto
 from applying.browser import login
-from applying.employer_links import forget_missing_links
+from applying.links.employer_links import forget_missing_links
 from applying.parked import run_parked
 from applying.run_pass import full_auto_conflict, PARALLEL_JOBS, run, run_unattended_loop
 from applying.terminal import show_banner

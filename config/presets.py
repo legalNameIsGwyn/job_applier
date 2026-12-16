@@ -56,7 +56,7 @@ PACING_PRESETS = {
 
 # ------------------------------------------------------------------------------------------ SUBMIT_MODE
 # Only the site list is here. Whether anything is submitted at all ("off", "dry-run", or "on" for the last two modes)
-# is read from SUBMIT_MODE itself by applying/policy.py.
+# is read from SUBMIT_MODE itself by applying/submit/policy.py.
 SAFE_SITES = ["greenhouse", "lever", "ashby"]
 SUBMIT_MODE_PRESETS = {
     "off":        {"AUTO_SUBMIT_SITES": SAFE_SITES},

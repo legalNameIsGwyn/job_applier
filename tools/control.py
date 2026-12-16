@@ -14,8 +14,8 @@ from datetime import datetime
 from pathlib import Path
 
 import config.settings as _settings
-from applying.loop import describe_states
-from applying import policy
+from applying.run.loop_state import describe_states
+from applying.submit import policy
 from runtime import daily_limits
 from console.prompts import confirm
 from runtime import control_file, run_lock, run_log

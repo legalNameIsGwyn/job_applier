@@ -140,7 +140,7 @@ def record_application(job_url: str, status: str, apply_url: str | None = None,
 
 def record_parked(job_url: str, reason: str, detail: str = "", apply_url: str | None = None,
                   ats: str | None = None, db_path: str = DB_PATH) -> bool:
-    """Put a job on the parked list: it needed you (see applying/blocked.py). Parking it again raises park_tries
+    """Put a job on the parked list: it needed you (see applying/park_reasons.py). Parking it again raises park_tries
     and keeps the time it was first parked. False if the job isn't in the database."""
     with session_scope(db_path) as s:
         job_id = s.scalar(select(Job.id).where(Job.job_url == job_url))

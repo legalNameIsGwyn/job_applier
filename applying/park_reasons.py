@@ -13,7 +13,7 @@ Whether parking is on is decided once per run by set_parking(). If nobody calls 
 config/apply_settings.py decides. The tool never tries to solve or get around a bot check: it parks.
 """
 
-from applying.notify import ping
+from applying.run.notify import ping
 from runtime.run_log import log as _log
 from runtime.run_mode import parking_enabled
 

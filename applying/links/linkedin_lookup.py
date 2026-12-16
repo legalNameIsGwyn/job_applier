@@ -1,9 +1,9 @@
 """Finding employer links by clicking Apply on LinkedIn, in your logged-in browser (LINKEDIN_CLICK_APPLY)."""
 
 import config.apply_settings as _cfg
-from applying.ats import EASY_APPLY, NO_LINK
+from applying.links.link_markers import EASY_APPLY, NO_LINK
 from runtime.run_mode import full_auto
-from applying.blocked import Blocked, BOT_CHECK
+from applying.park_reasons import Blocked, BOT_CHECK
 from applying.browser import open_profile
 from applying.parked import park_job
 from config.apply_settings import LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX
@@ -19,7 +19,7 @@ def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
     Limits (runtime/daily_limits.py): LINKEDIN_DAILY_MAX pages a day for every run together, and in --full-auto
     LINKEDIN_OPENS_PER_CYCLE pages per cycle. A login wall or bot check in --full-auto waits a cooldown and tries the
     same posting again; after LINKEDIN_CHECKS_BEFORE_PARK walls on it, that job is parked into `parked`."""
-    from applying.linkedin_resolver import resolve_links
+    from applying.links.linkedin_batch import resolve_links
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:

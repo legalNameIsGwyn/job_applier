@@ -1,12 +1,12 @@
-"""The real services behind the add-a-job steps (intake/pipeline.py): the web, the database, the model, the terminal and
+"""The real services behind the add-a-job steps (add_job/steps.py): the web, the database, the model, the terminal and
 apply.py. Heavy modules are imported inside the methods, so `--check` and `--read-only` stay light."""
 
 import subprocess
 import sys
 
 import config.settings as settings
-from intake import identify as _identify
-from intake.report import show_posting
+from add_job.identify_link import identify as _identify
+from add_job.report import show_posting
 
 
 def _short(reason: str) -> str:
@@ -16,9 +16,11 @@ def _short(reason: str) -> str:
 
 
 class Services:
-    def __init__(self):
-        from db.writes import init_db
-        init_db()
+    def __init__(self, database: bool = True):
+        """database=False: only reading a posting, so the database isn't opened."""
+        if database:
+            from db.writes import init_db
+            init_db()
 
     # ---- the link and the page
     def identify(self, raw):
@@ -101,7 +103,7 @@ class Services:
 
     # ---- documents
     def docs(self, row):
-        """(folder name, whether it was just made). The same step main.generate_documents runs for each job."""
+        """(folder name, whether it was just made). The same step find.py runs for each job."""
         from documents.documents_for_job import make_documents
         from documents.naming import job_folder
         review = bool(getattr(settings, "REVIEW_BRIDGES", False))
@@ -110,7 +112,7 @@ class Services:
 
     # ---- the terminal and apply.py
     def confirm(self, prompt):
-        from applying.notify import ping
+        from applying.run.notify import ping
         ping()   # a question is waiting for you
         try:
             return input(prompt).strip().lower().startswith("y")

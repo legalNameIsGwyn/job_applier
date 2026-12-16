@@ -1,8 +1,8 @@
 """Submitting a filled form: the click and its result, the unattended decision, and the question you answer with --submit."""
 
-from applying import confirmation, policy, submitter
-from applying.blocked import Blocked
-from applying.notify import ping
+from applying.submit import classify_outcome, click, policy
+from applying.park_reasons import Blocked
+from applying.run.notify import ping
 from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from runtime import control_file
@@ -14,13 +14,13 @@ from documents.naming import job_folder
 def click_submit(page, job: dict, url: str, ats: str):
     """Click Submit and say what the page did. Returns (status, outcome): status is "applied" (confirmed) or
     "submitted-unverified", or None for a problem (bot check, code, rejected). Raises Blocked when nothing was clicked."""
-    outcome, files = submitter.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
+    outcome, files = click.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
     if files:
         note(f"What the page showed after Submit is saved: {files[0].parent}")
-    if outcome.status == confirmation.CONFIRMED:
+    if outcome.status == classify_outcome.CONFIRMED:
         decision("ok", f"submitted: {outcome.detail}")
         return "applied", outcome
-    if outcome.status == confirmation.UNVERIFIED:
+    if outcome.status == classify_outcome.UNVERIFIED:
         decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
         return "submitted-unverified", outcome
     decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: attended, you may be able to finish it

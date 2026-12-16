@@ -1,10 +1,11 @@
 """The steps `python -m tools.addjob` runs for one job link, in order.
 
-    validate -> existing -> fetch -> score -> save -> gate -> docs -> handoff
+    check_link -> find_saved_job -> read_posting -> score_posting -> save_score -> check_filters -> make_documents
+    -> hand_to_apply
 
 Each step is a small function  step(run, svc)  that reads and fills in the Run, and raises Stop to end the command (with a
 message and an exit code). `svc` does everything that touches the outside world (the web, the database, the model,
-the terminal, apply.py); intake/services.py is the real one, tests pass a fake. To add a feature, write one more step
+the terminal, apply.py); add_job/adapters.py is the real one, tests pass a fake. To add a feature, write one more step
 and put it in STAGES: nothing else has to change.
 
 Exit codes: 0 done, 2 the link or posting couldn't be used, 3 stopped on purpose (you said no, already applied...),
@@ -14,7 +15,7 @@ Exit codes: 0 done, 2 the link or posting couldn't be used, 3 stopped on purpose
 from dataclasses import dataclass, field
 
 from console.lines import decision, tag
-from intake import IntakeError, Posting
+from add_job.types import IntakeError, Posting
 
 # An application in one of these states means you are done with the job: stop unless --again.
 DONE_STATUSES = ("applied", "submitting", "submitted-unverified", "screening", "interview", "offer",
@@ -35,13 +36,13 @@ class Run:
     again: bool = False                    # carry on even if you already applied
     ignore_filters: bool = False           # carry on past filter hits without asking
     profile: str | None = None
-    source: object = None                  # the intake module for the site
+    source: object = None                  # the add_job/sites module for the site
     url: str = ""                          # the clean job link
     posting: Posting | None = None         # what was read from the page (None when the job was already saved)
     job: dict | None = None                # the job as the pipeline uses it
     state: dict | None = None              # the saved job, if there is one (db.job_queries.job_state)
     reused: bool = False                   # True when the saved score is used instead of scoring again
-    score: dict | None = None
+    score_posting: dict | None = None
     model: float | None = None
     keyword: float | None = None
     compat: dict | None = None
@@ -49,12 +50,12 @@ class Run:
     reasons: list = field(default_factory=list)
 
 
-def validate(run: Run, svc) -> None:
+def check_link(run: Run, svc) -> None:
     run.source, run.url = svc.identify(run.raw)
     tag("ADDJOB", f"{run.source.NAME}: {run.url}", "ok")
 
 
-def existing(run: Run, svc) -> None:
+def find_saved_job(run: Run, svc) -> None:
     run.state = svc.state(run.url)
     if not run.state:
         return
@@ -68,7 +69,7 @@ def existing(run: Run, svc) -> None:
         tag("ADDJOB", f"Already in your database with score {run.final:g}: using it (no reading or scoring again).", "ok")
 
 
-def fetch(run: Run, svc) -> None:
+def read_posting(run: Run, svc) -> None:
     if run.reused:
         return
     tag("ADDJOB", "Reading the posting...")
@@ -83,7 +84,7 @@ def fetch(run: Run, svc) -> None:
                    "description into the database yourself.", 2, "bad")
 
 
-def score(run: Run, svc) -> None:
+def score_posting(run: Run, svc) -> None:
     if run.reused:
         return
     tag("ADDJOB", "Scoring...")
@@ -95,14 +96,14 @@ def score(run: Run, svc) -> None:
     decision("ok", f"suitability {run.final:g}/10 · compatibility {svc.compat_text(run.compat)}")
 
 
-def save(run: Run, svc) -> None:
+def save_score(run: Run, svc) -> None:
     if run.reused:
         return
     svc.save(run.job, run.score, run.model, run.keyword, run.compat)
     run.state = svc.state(run.url)
 
 
-def gate(run: Run, svc) -> None:
+def check_filters(run: Run, svc) -> None:
     """Your filters and minimum score, applied to a job you chose yourself: show what would have skipped it, then ask."""
     reasons = svc.filter_reasons(run.job, run.posting)
     late = svc.late_reason(run.compat) if run.compat else None
@@ -130,7 +131,7 @@ def gate(run: Run, svc) -> None:
         raise Stop("Okay, skipped. It stays in your database marked 'skipped'.", 3)
 
 
-def docs(run: Run, svc) -> None:
+def make_documents(run: Run, svc) -> None:
     try:
         name, made = svc.docs(run.state or run.job)
     except Exception as e:   # applying makes them on demand, so this isn't the end
@@ -139,7 +140,7 @@ def docs(run: Run, svc) -> None:
     decision("ok", f"{'created' if made else 'already there'}: {name}")
 
 
-def handoff(run: Run, svc) -> None:
+def hand_to_apply(run: Run, svc) -> None:
     flag = "--submit" if run.mode == "semi" else "--full-auto"
     if run.no_apply:
         tag("ADDJOB", f"Stopped before applying (--no-apply). To apply later: python apply.py --url {run.url} {flag}"
@@ -151,7 +152,7 @@ def handoff(run: Run, svc) -> None:
         raise Stop(f"apply.py ended with code {code}.", code, "bad")
 
 
-STAGES = [validate, existing, fetch, score, save, gate, docs, handoff]
+STAGES = [check_link, find_saved_job, read_posting, score_posting, save_score, check_filters, make_documents, hand_to_apply]
 
 
 def read_only(run: Run, svc) -> None:
@@ -161,7 +162,7 @@ def read_only(run: Run, svc) -> None:
     svc.show(posting)
 
 
-READ_ONLY_STAGES = [validate, read_only]
+READ_ONLY_STAGES = [check_link, read_only]
 
 
 def run_stages(run: Run, svc, stages=None) -> int:

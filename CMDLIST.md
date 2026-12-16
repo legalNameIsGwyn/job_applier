@@ -207,8 +207,8 @@ A job already in your database with a score is reused, not read and scored again
 ## Diagnostics
 | Command | Meaning |
 |---|---|
-| `python -m applying.check_linkedin_page <linkedin job url>` | What the Apply button is and what the tool would do (`--headless` hides the window) |
-| `python -m applying.ats_lookup "Company" "Job title" "City, ST"` | Look for the job on the company's public Greenhouse / Lever / Ashby board |
+| `python -m tools.diagnostics.check_linkedin_page <linkedin job url>` | What the Apply button is and what the tool would do (`--headless` hides the window) |
+| `python -m applying.links.company_boards "Company" "Job title" "City, ST"` | Look for the job on the company's public Greenhouse / Lever / Ashby board |
 
 ### Model tester
 Compare how different Ollama models write resumes and cover letters (more tests coming).

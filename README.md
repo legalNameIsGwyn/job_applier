@@ -280,7 +280,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
   needs work, not just the blend.
 - **"employer link not looked up yet" or "none" for a LinkedIn job:** run `python apply.py --login` once, then
   `python apply.py --recheck-links`. If a job still isn't found, run
-  `python -m applying.check_linkedin_page <job url>` and read its `Decision:` line. `easy` means Easy Apply, which
+  `python -m tools.diagnostics.check_linkedin_page <job url>` and read its `Decision:` line. `easy` means Easy Apply, which
   can't be filled.
 - **Apply opened but fields are empty:** the site may use a custom form. Check "NEEDS YOUR ATTENTION" and add a rule to
   `config\answers.py` for any question it asks about repeatedly.
