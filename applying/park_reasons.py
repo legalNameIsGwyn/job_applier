@@ -1,6 +1,6 @@
 """When a job needs you: the Blocked signal and the one place that decides "park it or ask you".
 
-The fillers (workday.py, generic.py, form_filler.py) reach spots where they cannot go on without you:
+The fillers (workday.py, generic_site.py, standard_form.py) reach spots where they cannot go on without you:
 no Apply button, a sign-in page, a form they can't find, a required question with no answer. At each
 spot they call  stop_or_ask(...)  instead of  ask(...):
 
