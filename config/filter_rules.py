@@ -70,6 +70,7 @@ BLOCKER_PATTERNS = [
     r"clearance (is )?required",
     r"clearance( level)?\s*[:\-]\s*(secret|top secret|ts|confidential|public trust)",
     r"clearance[- ]eligible",
+    r"clearance eligibility",
     r"(hold|possess|maintain|obtain)( and maintain)? (an?|the) (active |current |valid )?(dod )?clearance",
     r"(hold|obtain|eligible for|able to obtain) (an?|the) public trust",
     r"public trust (position|clearance|determination|investigation)",

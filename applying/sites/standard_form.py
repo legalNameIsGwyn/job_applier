@@ -8,6 +8,7 @@ fills it. Fields it can't answer are left empty and reported so you can finish t
 import re
 from pathlib import Path
 
+from applying.answers.education import mark_education
 from applying.answers.engine import Answerer
 from applying.answers.review import review_page
 from applying.park_reasons import Blocked
@@ -39,7 +40,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
     report = Report()
     resume_done = False
     letter_text = _letter_text(letter_file)
-    fields = frame.evaluate(SCAN_JS)
+    fields = mark_education(frame.evaluate(SCAN_JS))
     run_log.log("FORM", "scan", fields=len(fields), resume=resume_file.name if resume_file else None,
                cover_letter=letter_file.name if letter_file else None)
 
@@ -112,6 +113,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 options = open_combobox_options(frame, loc(f["id"]))
                 search = lambda text: search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
             value, source = answerer.answer({"label": label, "kind": kind, "options": options, "search": search,
+                                             "section": f.get("section"),
                                              "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):

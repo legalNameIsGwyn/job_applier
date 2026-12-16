@@ -2,7 +2,7 @@
 
 Order for every question:
   1. legal attestations (config/answers.py NEVER_ANSWER)  -> left for you
-  2. rules in config/answers.py                            -> filled from resume.json
+  2. dates of your education, rules in config/answers.py    -> filled from resume.json
   3. answers you typed before (learned_answers.json)
   4. long REQUIRED free-text questions                     -> drafted by the local model (you review)
   5. anything else that is REQUIRED                        -> the job is parked (a normal run) or you are asked in
@@ -15,6 +15,7 @@ from pathlib import Path
 
 from applying.answers.ask_you import ask_user, wait_for_answer
 from applying.answers.draft import draft_answer
+from applying.answers.education import date_answer, degree_answer, major_answer, unclear_date
 from applying.answers.learned import load_learned, remember
 from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline
 from applying.answers.place import choose_place
@@ -37,6 +38,8 @@ class Answerer:
         self.resume = resume
         self.job = job
         self.values = resume_values(resume)
+        studied = (resume.get("education") or [{}])[0]
+        self.education = studied if isinstance(studied, dict) else {}   # the first one listed
         self.ask = ask
         self.learned_file = Path(learned_file)
         self.ask_unknown = ask_unknown
@@ -49,6 +52,7 @@ class Answerer:
         """(value, source) for one field. value None = left for you; "" = deliberately blank.
 
         field: {"label", "kind", "options", "required"}   (no "required" key = treated as required)
+               "section": "education" for a field in an education block (applying/answers/education.py)
                "search" (dropdowns you can type in): search(text) -> the options that brings up
         source: rule | other (your school isn't listed) | learned | draft | asked | blank | never | skipped | unknown
         Raises Blocked when a required question has no answer and parking is on (applying/park_reasons.py).
@@ -60,7 +64,12 @@ class Answerer:
         if not required and not self.answer_optional:
             return None, "skipped"      # ANSWER_OPTIONAL_FIELDS is off: optional fields stay blank
 
-        for pattern, answer in ANSWER_RULES:
+        date = date_answer(self.education, {**field, "options": options})
+        if date:
+            return date, "rule"
+        unclear = unclear_date(label, field.get("section"))   # "End date year" of a job: no rule or saved answer fits
+
+        for pattern, answer in [] if unclear else ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
                 result = self._from_rule(answer, kind, options, field.get("search"))
                 if result is not None:
@@ -68,7 +77,9 @@ class Answerer:
                 break  # the rule matched but its answer isn't one of this question's options
 
         key = label_key(label)
-        if key in self.learned:
+        if not unclear and unclear_date(label, None):
+            key = f"education {key}"   # in an education block: kept apart from the same question about a job
+        if key in self.learned and not unclear:
             value = fit(self.learned[key], kind, options)
             if value is not None:
                 return value, "learned"
@@ -91,7 +102,8 @@ class Answerer:
                 ping()   # --url / --parked: a question is waiting for you
                 value = ask_user(self.ask, label, kind, options)
             if value is not None:
-                self.learned = remember(self.learned_file, key, value)
+                if not unclear:
+                    self.learned = remember(self.learned_file, key, value)
                 return value, "asked"
         return None, "unknown"
 
@@ -101,6 +113,9 @@ class Answerer:
             if not school:
                 return None
             return choose_school(school, options, search) if kind in CHOICE_KINDS else (school, "rule")
+        if answer in ("@DEGREE", "@MAJOR"):
+            value = (degree_answer if answer == "@DEGREE" else major_answer)(self.education, kind, options, search)
+            return (value, "rule") if value else None
         if answer == "@DECLINE":
             if kind in CHOICE_KINDS:
                 choice = pick_decline(options)

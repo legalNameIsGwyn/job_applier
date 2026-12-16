@@ -9,10 +9,12 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 import applying.sites.standard_form as standard_form
+from applying.answers.education import parse_degree, parse_years, pick_degree
 from applying.answers.engine import Answerer
+from filtering.hard_blockers import blocked_reason
 
 RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA", "zip": "23510"},
-          "education": [{"degree": "B.S. in Computer Science", "school": "Saint Louis University"}]}
+          "education": [{"degree": "B.S. in Computer Science", "school": "Saint Louis University", "years": "08/2020 - 07/2024"}]}
 
 PHONE_FORM = """
 <label for=a>Email</label><input id=a>
@@ -75,10 +77,28 @@ ASHBY_FORM = """
 </script>""".replace("BUTTONS", "<button aria-pressed=false>Yes</button><button aria-pressed=false>No</button>")
 
 
-def _fill(page, html: str, resume_file: Path | None = None, letter_file: Path | None = None):
+def _list(box_id: str, label: str, options: list[str]) -> str:
+    return (f"<label for={box_id}>{label} *</label><select id={box_id}><option value=''>Select"
+            + "".join(f"<option>{o}" for o in options) + "</select>")
+
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+EDUCATION_FORM = (
+    _list("sch", "School", ["Other", "Saint Louis University"])
+    + _list("deg", "Degree", ["High School", "Associate's Degree", "Bachelor's Degree", "Master's Degree"])
+    + _list("maj", "Discipline", ["Computer Engineering", "Computer Science", "Other"])
+    + _list("sm", "Start date month", MONTHS) + "<label for=sy>Start date year *</label><input id=sy>"
+    + _list("em", "End date month", MONTHS) + "<label for=ey>End date year *</label><input id=ey>"
+    + "<label for=emp>Company name *</label><input id=emp>"
+    + "<label for=jy>Start date year *</label><input id=jy>" + _list("jm", "End date month", MONTHS)
+    + "<label for=gd>Expected graduation date *</label><input id=gd>")
+
+
+def _fill(page, html: str, resume_file: Path | None = None, letter_file: Path | None = None, learned: str = "{}"):
     page.goto("about:blank")   # a fresh page, so the scripts of the last one are gone
     page.set_content(html)
     with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "learned.json").write_text(learned, encoding="utf-8")
         answerer = Answerer(RESUME, {"title": "Tester", "company": "Acme"}, ask=lambda _prompt: "",
                             learned_file=Path(folder) / "learned.json", ask_unknown=False, draft_free_text=False)
         return standard_form.fill_form(page, answerer, resume_file, letter_file)
@@ -149,6 +169,38 @@ def test_school(page) -> None:
     _check("an ordinary list works too", page.input_value("#s"), "Saint Louis University")
 
 
+def test_education(page) -> None:
+    report = _fill(page, EDUCATION_FORM, learned='{"end date month": "May", "start date year": "1999"}')
+    got = {i: page.input_value("#" + i) for i in ("sch", "deg", "maj", "sm", "sy", "em", "ey", "gd")}
+    _check("education is filled from the resume", got, {"sch": "Saint Louis University", "deg": "Bachelor's Degree", "maj": "Computer Science",
+           "sm": "August", "sy": "2020", "em": "July", "ey": "2024", "gd": "07/2024"})
+    _check("a job's dates are not guessed", (page.input_value("#jy"), page.input_value("#jm")), ("", ""))
+    _check("they are listed for you", [label for label, _why in report.attention], ["Company name", "Start date year", "End date month"])
+
+
+def test_degrees(_page) -> None:
+    ours = "Bachelor of Science in Computer Science - Cum Laude"
+    _check("degree and major are split", parse_degree(ours), ("Bachelor of Science", "Computer Science"))
+    cases = [(["Bachelor of Arts", "Bachelor of Science"], "Bachelor of Science"), (["BA", "BS", "MS"], "BS"),
+             (["Some college, no bachelor's degree", "Bachelor's degree"], "Bachelor's degree"),
+             (["Bachelor of Science in Nursing", "Bachelors"], "Bachelors"),
+             (["Bachelor of Arts", "Master of Science"], None), (["Associate's", "Master's"], None)]
+    for options, wanted in cases:
+        _check(f"degree from {options}", pick_degree(ours, options), wanted)
+    _check("B.S. is a Bachelor's", pick_degree("B.S. in Biology", ["Bachelor of Arts", "Bachelor's Degree"]), "Bachelor's Degree")
+    for text, wanted in [("08/2020 - 07/2024", ((8, "2020"), (7, "2024"))), ("Aug 2020 - May 2024", ((8, "2020"), (5, "2024"))),
+                         ("2020-2024", ((None, "2020"), (None, "2024"))), ("2024", ((None, ""), (None, "2024"))),
+                         ("08/2020 - Present", ((8, "2020"), (None, "")))]:
+        _check(f"dates from {text}", parse_years(text), wanted)
+
+
+def test_clearance(_page) -> None:
+    for text, blocked in [("U.S. clearance eligibility may be required depending on program.", True),
+                          ("Must be a U.S. Person due to export-controlled information.", False),
+                          ("No clearance required.", False)]:
+        _check(f"blocked={blocked}: {text}", bool(blocked_reason("Engineer", text)), blocked)
+
+
 def test_ashby(page) -> None:
     report = _fill(page, ASHBY_FORM.replace("CITIES", "['Norfolk, England, United Kingdom', 'Norfolk, Nebraska, United States', 'Norfolk, Virginia, United States']"))
     chosen = [page.locator(".q").nth(i).locator("button[aria-pressed=true]").all_inner_texts() for i in range(3)]
@@ -171,7 +223,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_ashby, test_school, test_redraw, test_never_settles):
+        for test in (test_phone, test_ashby, test_school, test_education, test_degrees, test_clearance, test_redraw, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

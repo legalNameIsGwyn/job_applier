@@ -5,6 +5,7 @@ gone, and what was typed into them may be gone too. When that happens the form i
 wiped are put back, and filling goes on with the fields that are left.
 """
 
+from applying.answers.education import mark_education
 from applying.sites.dropdowns import set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code
@@ -107,7 +108,7 @@ def fill_all(frame, fields: list[dict], fill_one, report) -> None:
                     report.attention.append((f["label"] or "(unlabeled field)", "the form kept changing while it was being filled"))
             break
         _settle(frame)
-        keyed = _with_keys(frame.evaluate(SCAN_JS))
+        keyed = _with_keys(mark_education(frame.evaluate(SCAN_JS)))
         run_log.log("FORM", "the site redrew the form: listed again", fields=len(keyed), time=redraws)
         _refresh(frame, keyed, done, unlisted, uploads, report)
 

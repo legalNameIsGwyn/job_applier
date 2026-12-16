@@ -365,6 +365,11 @@ application are never listed). `r` works in every run where you are asked, also 
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
 it picks "Other"; with no "Other" either, the question is yours.
 
+**Degree, major and dates.** These come from the same entry: `degree` ("Bachelor of Science in Computer Science - Cum Laude"
+gives the degree and the major) and `years` ("08/2020 - 07/2024"). Start and end dates are used only in the form's education
+block, right after School, Degree or Major. An end date, or a separate month or year box, anywhere else (a job, for example)
+is never filled from a rule or an earlier answer, and what you type there is not remembered.
+
 **Forms that change while being filled.** Some sites read your resume and then rebuild the form, which wipes it. The
 program notices, lists the boxes again, puts the answers back and goes on. If the form never settles, the boxes that are
 left are listed under "NEEDS YOUR ATTENTION". Self-test: `python -m tests.form_filling`

@@ -13,6 +13,8 @@ An answer can be:
   ["a", "b"]        for dropdowns and radio buttons: the first of these that matches an option
   "@DECLINE"        pick the "decline to answer / prefer not to say" option
   "@SCHOOL"         your school from resume.json; in a dropdown it is searched for, and "Other" is picked if it isn't there
+  "@DEGREE"         your degree from resume.json ("Bachelor of Science", or "Bachelor's Degree" if that is what is offered)
+  "@MAJOR"          what the degree is in ("Computer Science")
   ""                leave the field blank (no question asked)
 
 Questions that match no rule are looked up in learned_answers.json (answers you typed before),
@@ -24,6 +26,10 @@ ANSWER_RULES = [
     # ---- education (the first school in resume.json); before the name rules, for "name of your school"
     (r"^\W*(name of )?(your |the )?(most recent |last )?(school|university|college)"
      r"(\s*(/|or)\s*(school|university|college))*( name| attended)?\W*$", "@SCHOOL"),
+    (r"^\W*(your |the )?(highest )?(degree|(level of )?education( level)?)( (type|level|earned|obtained|completed|attained))*\W*$", "@DEGREE"),
+    (r"^\W*(your |the )?(college )?(major|discipline|(field|area|course) of study)(\(?s\)?)?"
+     r"(\s*(/|or)\s*(major|discipline|(field|area|course) of study))*\W*$", "@MAJOR"),
+    # Start, end and graduation dates of your education are filled by applying/answers/education.py.
 
     # ---- identity and contact
     (r"legal (first )?name", "{legal_name}"),
