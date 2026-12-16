@@ -6,7 +6,7 @@ the LinkedIn cooldown is used there too. Every pause goes to the run log under P
     linkedin_pause   LINKEDIN_CLICK_DELAY, and now and then LINKEDIN_LONG_PAUSE_SECONDS (chance LINKEDIN_LONG_PAUSE_CHANCE)
     cooldown         LINKEDIN_COOLDOWN_MINUTES   after a login wall or bot check
 
-Waits honour pause and stop (core/control.py): a long wait ends at once when you stop the run.
+Waits honour pause and stop (runtime/control_file.py): a long wait ends at once when you stop the run.
 There are no random clicks or mouse moves.
 """
 
@@ -15,9 +15,9 @@ import time
 from typing import Callable
 
 import config.apply_settings as _cfg
-from core import control, runlog
+from runtime import control_file, run_log
 from console.lines import tag
-from core.stop import wait
+from runtime.stop_flag import wait
 
 SLICE_SECONDS = 5.0
 
@@ -43,7 +43,7 @@ def wait_for(seconds: float, why: str = "", clock: Callable[[], float] = time.ti
         left = end - clock()
         if left <= 0:
             return True
-        if not control.checkpoint(f"while waiting ({why})" if why else "while waiting"):
+        if not control_file.checkpoint(f"while waiting ({why})" if why else "while waiting"):
             return False
         if waiter(min(left, SLICE_SECONDS)):
             return False
@@ -55,7 +55,7 @@ def between_jobs(unattended: bool, waiter=None) -> bool:
     if not limits:
         return True
     seconds = random.uniform(*limits)
-    runlog.log("PACING", "pause between jobs", seconds=round(seconds, 1))
+    run_log.log("PACING", "pause between jobs", seconds=round(seconds, 1))
     return (waiter or wait_for)(seconds, "between jobs")
 
 
@@ -65,7 +65,7 @@ def field_pause(frame, unattended: bool) -> None:
     if not limits:
         return
     ms = int(random.uniform(*limits))
-    runlog.log("PACING", "pause after a field", ms=ms)
+    run_log.log("PACING", "pause after a field", ms=ms)
     try:
         frame.wait_for_timeout(ms)
     except Exception:
@@ -80,7 +80,7 @@ def linkedin_pause() -> float:
     long_pause = _pair("LINKEDIN_LONG_PAUSE_SECONDS", (60, 180))
     if long_pause and random.random() < chance:
         seconds, kind = random.uniform(*long_pause), "long"
-    runlog.log("PACING", "pause between LinkedIn postings", seconds=round(seconds, 1), kind=kind)
+    run_log.log("PACING", "pause between LinkedIn postings", seconds=round(seconds, 1), kind=kind)
     return seconds
 
 
@@ -89,5 +89,5 @@ def cooldown(why: str, waiter=None) -> bool:
     limits = _pair("LINKEDIN_COOLDOWN_MINUTES", (20, 60)) or (20.0, 60.0)
     minutes = random.uniform(*limits)
     tag("LINKEDIN", f"{why}: waiting {minutes:.0f} min before trying again (pause or stop works while waiting).", "warn")
-    runlog.log("PACING", "cooldown", minutes=round(minutes, 1), why=why)
+    run_log.log("PACING", "cooldown", minutes=round(minutes, 1), why=why)
     return (waiter or wait_for)(minutes * 60, "LinkedIn cooldown")

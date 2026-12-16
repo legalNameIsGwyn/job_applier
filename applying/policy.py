@@ -23,8 +23,8 @@ from dataclasses import dataclass, field
 
 import config.answers as _answers
 import config.apply_settings as _cfg
-from applying.auto_mode import full_auto
-from core import runlog
+from runtime.run_mode import full_auto
+from runtime import run_log
 from console.lines import tag
 
 SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> what the run does with a filled job
@@ -45,7 +45,7 @@ def _warn_once(key: str, text: str) -> None:
     if key not in _warned:
         _warned.add(key)
         tag("POLICY", text, "warn")
-        runlog.log("POLICY", "bad setting", message=text)
+        run_log.log("POLICY", "bad setting", message=text)
 
 
 # ------------------------------------------------------------------------------------------- the settings
@@ -131,7 +131,7 @@ def checkbox_decision(label: str) -> tuple[str, bool]:
     """(kind, tick) for a required checkbox. tick is True only in --full-auto and only for a kind in AUTO_TICK_BOXES."""
     kind = classify_checkbox(label)
     tick = full_auto() and kind != "other" and kind in tick_boxes()
-    runlog.log("POLICY", "required checkbox", field=label, kind=kind, tick=tick, allowed=",".join(sorted(tick_boxes())) or "none")
+    run_log.log("POLICY", "required checkbox", field=label, kind=kind, tick=tick, allowed=",".join(sorted(tick_boxes())) or "none")
     return kind, tick
 
 
@@ -183,7 +183,7 @@ def judge(job: dict, pages: list, ats: str | None = None) -> Verdict | None:
     for reason in reasons:
         key = "score below the floor" if reason.startswith("score") else "site not in AUTO_SUBMIT_SITES" if "AUTO_SUBMIT_SITES" in reason else reason
         _held_reasons[key] = _held_reasons.get(key, 0) + 1
-    runlog.log("SUBMIT", "verdict", job=job.get("job_url"), mode=mode, would_submit=verdict.submit, score=score,
+    run_log.log("SUBMIT", "verdict", job=job.get("job_url"), mode=mode, would_submit=verdict.submit, score=score,
                floor=floor, drafted_answers=verdict.drafted, ticked_boxes=verdict.ticked, reasons="; ".join(reasons) or None)
     return verdict
 
@@ -208,7 +208,7 @@ def show_summary() -> None:
     else:
         tag("SUBMIT", f"{submit_mode()}: of {total} filled job(s), {_tally['would_submit']} would be submitted and "
             f"{_tally['held']} held" + (f" ({held})." if held else ".") + " Nothing was submitted.")
-    runlog.log("SUBMIT", "summary", mode=submit_mode(), filled=total, would_submit=_tally["would_submit"],
+    run_log.log("SUBMIT", "summary", mode=submit_mode(), filled=total, would_submit=_tally["would_submit"],
                held=_tally["held"], submitted=_tally["applied"], unverified=_tally["unverified"], held_because=held or None)
 
 

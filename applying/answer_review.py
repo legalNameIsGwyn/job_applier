@@ -15,9 +15,9 @@ Answers you typed yourself are not reviewed. A review that fails (model down, ba
 
 import config.apply_settings as _cfg
 from applying.answering import pick_option
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from applying.notify import ping
-from core import runlog
+from runtime import run_log
 from console.colors import paint
 from console.layout import INDENT
 
@@ -98,7 +98,7 @@ def find_problems(job: dict, resume: dict, values: dict, items: list[dict], ask_
 def _flag(report, item: dict, problem: str, suggestion: str | None) -> None:
     why = f"review: {problem}" + (f" (suggested: {suggestion[:80]})" if suggestion else "")
     report.attention.append((item["label"], why))
-    runlog.log("REVIEW", "flagged", field=item["label"], problem=problem, suggestion=suggestion)
+    run_log.log("REVIEW", "flagged", field=item["label"], problem=problem, suggestion=suggestion)
 
 
 def _replace(frame, report, item: dict, value: str) -> None:
@@ -108,7 +108,7 @@ def _replace(frame, report, item: dict, value: str) -> None:
     report.filled[:] = [e for e in report.filled if e[0] != item["label"]]
     report.filled.append((item["label"], shown, "review"))
     report.attention[:] = [a for a in report.attention if a[0] != item["label"]]   # a blank it filled no longer needs you
-    runlog.log("REVIEW", "replaced", field=item["label"], value=shown)
+    run_log.log("REVIEW", "replaced", field=item["label"], value=shown)
 
 
 def apply_verdicts(frame, report, problems: list[dict], mode: str, ask) -> None:
@@ -153,9 +153,9 @@ def review_page(frame, answerer, report, ask_model=None) -> None:
         if ask_model is None:
             from documents.application_maker import _ask as ask_model
         problems = find_problems(answerer.job, answerer.resume, answerer.values, items, ask_model)
-        runlog.log("REVIEW", "checked", fields=len(items), problems=len(problems))
+        run_log.log("REVIEW", "checked", fields=len(items), problems=len(problems))
     except Exception as e:
-        runlog.log("ERROR", "answer review failed", message=str(e))
+        run_log.log("ERROR", "answer review failed", message=str(e))
         print(f"{INDENT}(the answer review was skipped: {e})")
         return
     apply_verdicts(frame, report, problems, mode, answerer.ask)

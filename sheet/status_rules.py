@@ -1,7 +1,7 @@
 """The rules for keeping the sheet's status column and the database in step. No database, no files: just decisions.
 
 The sheet has one `status` cell per job. The database keeps that status in `job_status` and also writes it into the
-older tables (tracking.stage and applications.status). core/status_sync.py does the database work; this file decides
+older tables (tracking.stage and applications.status). sheet/db_sync.py does the database work; this file decides
 WHAT should happen, so the rules can be read and tested on their own.
 
 For one job three values are compared:

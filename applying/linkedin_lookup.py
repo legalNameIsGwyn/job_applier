@@ -2,21 +2,21 @@
 
 import config.apply_settings as _cfg
 from applying.ats import EASY_APPLY, NO_LINK
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from applying.blocked import Blocked, BOT_CHECK
 from applying.browser import open_profile
 from applying.parked import park_job
 from config.apply_settings import LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX
-from core import budget, pacing, runlog
+from runtime import daily_limits, pacing, run_log
 from console.lines import tag
-from core.stop import stop_requested
+from runtime.stop_flag import stop_requested
 from db.repo import record_application, set_apply_url
 
 
 def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
     """Opt-in: click Apply on LinkedIn (in your logged-in browser) for jobs the board search missed.
 
-    Limits (core/budget.py): LINKEDIN_DAILY_MAX pages a day for every run together, and in --full-auto
+    Limits (runtime/daily_limits.py): LINKEDIN_DAILY_MAX pages a day for every run together, and in --full-auto
     LINKEDIN_OPENS_PER_CYCLE pages per cycle. A login wall or bot check in --full-auto waits a cooldown and tries the
     same posting again; after LINKEDIN_CHECKS_BEFORE_PARK walls on it, that job is parked into `parked`."""
     from applying.linkedin_resolver import resolve_links
@@ -29,10 +29,10 @@ def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
                and "linkedin.com" in j["job_url"]]
     if not waiting:
         return 0
-    allowed = budget.linkedin_allowance()
+    allowed = daily_limits.linkedin_allowance()
     if allowed <= 0:
-        tag("APPLY", f"Not opening LinkedIn: {budget.linkedin_limit_reason()}. {len(waiting)} posting(s) wait for their employer link.", "warn")
-        runlog.log("APPLY", "LinkedIn lookups skipped", waiting=len(waiting), why=budget.linkedin_limit_reason())
+        tag("APPLY", f"Not opening LinkedIn: {daily_limits.linkedin_limit_reason()}. {len(waiting)} posting(s) wait for their employer link.", "warn")
+        run_log.log("APPLY", "LinkedIn lookups skipped", waiting=len(waiting), why=daily_limits.linkedin_limit_reason())
         return 0
     todo = waiting[:min(LINKEDIN_CLICK_MAX, allowed)]
     tag("APPLY", f"Opening up to {len(todo)} LinkedIn posting(s) in your logged-in browser to find the employer link "
@@ -43,7 +43,7 @@ def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
             results = resolve_links(
                 context, [j["job_url"] for j in todo], LINKEDIN_CLICK_DELAY, attempts=LINKEDIN_CLICK_ATTEMPTS,
                 sleep=lambda seconds: pacing.wait_for(seconds, "between LinkedIn postings"),
-                allow_open=lambda: not stop_requested() and budget.take_linkedin_open(),
+                allow_open=lambda: not stop_requested() and daily_limits.take_linkedin_open(),
                 cooldown=pacing.cooldown if full_auto() else None,
                 max_checks=int(getattr(_cfg, "LINKEDIN_CHECKS_BEFORE_PARK", 3)), pause=pacing.linkedin_pause)
         finally:

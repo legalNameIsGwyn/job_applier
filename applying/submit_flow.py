@@ -5,7 +5,7 @@ from applying.blocked import Blocked
 from applying.notify import ping
 from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
-from core import control
+from runtime import control_file
 from console.lines import decision, note
 from db.repo import record_application
 from documents.application_maker import job_folder
@@ -37,7 +37,7 @@ def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) 
     if not form_found:
         warn(f"The {ats} form is not at its last step: it stays filled for you.")
         return "filled"
-    if not control.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
+    if not control_file.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
         note("Stopped before Submit. The job stays filled.")
         return "filled"
     status, outcome = click_submit(page, job, url, ats)

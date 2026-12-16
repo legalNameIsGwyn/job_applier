@@ -4,8 +4,9 @@ from collections import Counter
 
 import config.apply_settings as _cfg
 import db.tracking as tracking
-from applying.auto_mode import full_auto
-from applying.blocked import Blocked, set_parking
+from runtime.run_mode import full_auto
+from applying.blocked import Blocked
+from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.employer_links import target_for
 from applying.notify import notify, ping
@@ -13,12 +14,12 @@ from applying.one_job import apply_to_job, check_open
 from applying.terminal import ask_you, show_result, warn
 from config.apply_settings import CHECK_STILL_OPEN
 from config.settings import MAX_CONSECUTIVE_FAILURES, MIN_SCORE, STALE_AFTER_DAYS
-from core import control
+from runtime import control_file
 from console.job_card import fmt_score
 from console.layout import section
 from console.lines import decision, job_head, note, step, tag
-from core.sheet_sync import auto_sync
-from core.stop import request_stop
+from sheet.auto_sync import auto_sync
+from runtime.stop_flag import request_stop
 from db.queries import parked_jobs
 from db.repo import init_db, record_application, record_parked
 from documents.application_maker import job_folder
@@ -185,7 +186,7 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
         context = open_profile(p)
         try:
             for number, (job, link, ats) in enumerate(ready, 1):
-                if not control.checkpoint(f"before parked job {number}/{len(ready)}"):
+                if not control_file.checkpoint(f"before parked job {number}/{len(ready)}"):
                     tag("APPLY", "Stopped. The rest stay on the parked list.")
                     break
                 step(None, "APPLYING", right=f"parked {number}/{len(ready)}  score {fmt_score(job['match_score'])}")

@@ -6,8 +6,9 @@ import config.apply_settings as _cfg
 from applying import policy
 from applying.answering import Answerer
 from applying.ats import GENERIC_SITES
-from applying.auto_mode import full_auto
-from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled
+from runtime.run_mode import full_auto
+from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED
+from runtime.run_mode import parking_enabled
 from applying.fill_report import save_fill_report
 from applying.form_filler import fill_form, open_application
 from applying.notify import ping
@@ -15,17 +16,18 @@ from applying.submit_flow import ask_submit, auto_submit
 from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, warn
 from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
 from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
-from core import runlog
+from runtime import run_log
 from console.lines import decision, note, tag
-from core.job_status import check_open as _check_open, closed_in_text
+from still_open.check_url import check_open as _check_open
+from still_open.closed_text import closed_in_text
 from core.scorer import load_resume
 from documents.application_maker import create_application, job_folder, name_fields, render_name
 
 
 def check_open(url: str) -> str:
-    """core.job_status.check_open, with the answer written to the run log."""
+    """still_open.check_url.check_open, with the answer written to the run log."""
     status = _check_open(url)
-    runlog.log("CHECK", "still open", url=url, status=status)
+    run_log.log("CHECK", "still open", url=url, status=status)
     return status
 
 
@@ -73,7 +75,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         pages_filled.append(report)
         (show_report or print_report)(report)
 
-    runlog.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
+    run_log.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
 
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
@@ -143,7 +145,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         raise
     finally:
         page.close()
-        runlog.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
+        run_log.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
         saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result, verdict)
         if saved:
             note(f"Fill report saved: {saved}")

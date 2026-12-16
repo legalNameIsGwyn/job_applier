@@ -50,7 +50,7 @@ def beep_handler(event: dict) -> None:
 def ping() -> None:
     """Beep once: a prompt in the terminal is waiting for you. Call it just before asking. It does nothing
     when NOTIFY_BEEP is off, and prints nothing. It is silent in --full-auto: nobody is there to answer."""
-    from applying.auto_mode import full_auto   # imported here: auto_mode imports applying.blocked, which imports this file
+    from runtime.run_mode import full_auto   # imported here: auto_mode imports applying.blocked, which imports this file
     if not full_auto():
         _beep()
 

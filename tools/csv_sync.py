@@ -16,7 +16,7 @@ find.py and apply.py run the same sync by themselves (STATUS_SYNC_AUTO in config
 
 import argparse
 
-from core import csv_log, sheet_sync
+from sheet import auto_sync, conflict_prompts, file_io, sync_report
 from console.lines import tag
 from db.session import add_profile_arguments, apply_profile_arguments
 
@@ -30,19 +30,19 @@ def main() -> None:
     args = p.parse_args()
     apply_profile_arguments(args)
 
-    if not csv_log.enabled():
+    if not file_io.sheet_enabled():
         raise SystemExit("CSV_LOG is off in config/settings.py, so there is no list to sync.")
-    path = csv_log.csv_path()
-    if not csv_log.log_exists():
+    path = file_io.sheet_path()
+    if not file_io.sheet_exists():
         raise SystemExit(f"No list yet at {path}. Run find.py first.")
     tag("SYNC", f"{path}")
 
     if args.resolve:
-        sheet_sync.resolve()
+        conflict_prompts.resolve()
         return
-    result = sheet_sync.sync_sheet(dry_run=args.dry_run)
+    result = auto_sync.sync_sheet(dry_run=args.dry_run)
     if result is not None:
-        sheet_sync.print_changes(result)
+        sync_report.print_changes(result)
 
 
 if __name__ == "__main__":

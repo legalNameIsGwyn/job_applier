@@ -18,8 +18,8 @@ from config.settings import (
 )  # all tunable in config/settings.py
 from console.library_logs import route_library_logs
 from console.lines import tag
-from core.stop import stop_requested, wait as stop_wait
-from core.job_status import closed_in_text
+from runtime.stop_flag import stop_requested, wait as stop_wait
+from still_open.closed_text import closed_in_text
 
 try:  # both are normally installed alongside jobspy
     import requests

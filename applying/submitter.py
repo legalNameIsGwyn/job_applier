@@ -15,7 +15,7 @@ from pathlib import Path
 
 from applying import confirmation
 from applying.blocked import Blocked, SUBMIT_NO_BUTTON
-from core import runlog
+from runtime import run_log
 from db.repo import record_application
 
 # The words of a final Submit button. Anchored on both sides, so "Submit a referral" or "Resubmit" never match.
@@ -50,7 +50,7 @@ def find_submit_button(page):
             except Exception:
                 enabled = False
             found.append((element, text, enabled))
-    runlog.log("SUBMIT", "button search", matches=len(found), words=" | ".join(t for _e, t, _on in found) or None)
+    run_log.log("SUBMIT", "button search", matches=len(found), words=" | ".join(t for _e, t, _on in found) or None)
     if not found:
         raise Blocked(SUBMIT_NO_BUTTON, "no button says Submit")
     if len(found) > 1:
@@ -67,11 +67,11 @@ def submit(page, job: dict, apply_url: str, ats: str, folder: Path, wait_seconds
     if not record_application(job["job_url"], "submitting", apply_url=apply_url, ats=ats):
         raise Blocked(SUBMIT_NO_BUTTON, "the job is not in the database, so nothing was clicked")
     before = confirmation.snapshot(page)
-    runlog.log("SUBMIT", "click", job=job["job_url"], ats=ats, button=text, url=page.url)
+    run_log.log("SUBMIT", "click", job=job["job_url"], ats=ats, button=text, url=page.url)
     try:
         button.click(timeout=5000)
     except Exception as e:   # Playwright gives up before clicking when it cannot click, so nothing was sent
-        runlog.log("SUBMIT", "click failed", job=job["job_url"], error=type(e).__name__)
+        run_log.log("SUBMIT", "click failed", job=job["job_url"], error=type(e).__name__)
         raise Blocked(SUBMIT_NO_BUTTON, f"the click did not go through ({type(e).__name__})")
     outcome, now = confirmation.await_outcome(page, before, wait_seconds)
     files = confirmation.save_evidence(folder, page, now, outcome)

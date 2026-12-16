@@ -13,8 +13,8 @@ import random
 import re
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
-from core import runlog
-from core.job_status import closed_in_text
+from runtime import run_log
+from still_open.closed_text import closed_in_text
 from console.lines import tag
 
 # LinkedIn's own page furniture (messaging dock, top navigation): never click anything in these.
@@ -44,7 +44,7 @@ def _settle(popup) -> str | None:
     popup.wait_for_load_state("domcontentloaded", timeout=15000)
     popup.wait_for_timeout(1500)
     url = external_target(popup.url)
-    runlog.log("LINKEDIN", "new tab settled", url=popup.url[:200], employer_link=bool(url))
+    run_log.log("LINKEDIN", "new tab settled", url=popup.url[:200], employer_link=bool(url))
     if url:
         return url
     # LinkedIn's "you are leaving LinkedIn" page: press its Continue button
@@ -52,7 +52,7 @@ def _settle(popup) -> str | None:
     link = popup.get_by_role("link", name=re.compile(r"continue|leave|proceed", re.I)).first
     for control in (button, link):
         try:
-            runlog.log("LINKEDIN", "click", target="Continue on the leaving-LinkedIn page")
+            run_log.log("LINKEDIN", "click", target="Continue on the leaving-LinkedIn page")
             control.click(timeout=3000)
             popup.wait_for_load_state("domcontentloaded", timeout=15000)
             popup.wait_for_timeout(1500)
@@ -166,32 +166,32 @@ def _page_says_closed(page) -> bool:
         return False
     cut = text.find("About the job")
     closed = closed_in_text(text[:cut] if cut > 0 else text[:2500])
-    runlog.log("LINKEDIN", "closed check", closed=closed)
+    run_log.log("LINKEDIN", "closed check", closed=closed)
     return closed
 
 def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
     """Returns (outcome, url). outcome: link | easy | closed | login | unknown."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-    runlog.log("LINKEDIN", "open job page", url=job_url)
+    run_log.log("LINKEDIN", "open job page", url=job_url)
     page = context.new_page()
     try:
         page.goto(job_url, timeout=30000, wait_until="domcontentloaded")
         page.wait_for_timeout(2500)
-        runlog.log("LINKEDIN", "job page loaded", url=page.url[:200])
+        run_log.log("LINKEDIN", "job page loaded", url=page.url[:200])
 
         if NOT_A_JOB_PAGE.search(page.url):
             tag("LINKEDIN", f"LinkedIn sent us to {page.url} instead of the job. Not clicking anything.")
             return "unknown", None
         if LOGIN_WALL.search(page.url) or page.locator(".contextual-sign-in-modal").count() > 0:
-            runlog.log("LINKEDIN", "login wall", url=page.url[:200])
+            run_log.log("LINKEDIN", "login wall", url=page.url[:200])
             return "login", None
         if _page_says_closed(page):
             tag("LINKEDIN", "This posting is closed (no longer taking applications).")
             return "closed", None
         
         kind, apply, info = find_apply_control(page)
-        runlog.log("LINKEDIN", "apply control", kind=kind, info=str(info)[:200])
+        run_log.log("LINKEDIN", "apply control", kind=kind, info=str(info)[:200])
 
         if kind == "direct":
             tag("LINKEDIN", f"Read the employer link from the Apply button (nothing clicked): {info}")
@@ -208,7 +208,7 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
             with context.expect_page(timeout=8000) as opened:
                 apply.click()
             popup = opened.value
-            runlog.log("LINKEDIN", "new tab opened", url=popup.url[:200])
+            run_log.log("LINKEDIN", "new tab opened", url=popup.url[:200])
             try:
                 tag("LINKEDIN", f"A new tab opened: {popup.url[:120]}")
                 url = _settle(popup)
@@ -217,7 +217,7 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
                 return ("link", url) if url else ("unknown", None)
             finally:
                 popup.close()
-                runlog.log("LINKEDIN", "new tab closed")
+                run_log.log("LINKEDIN", "new tab closed")
         except PlaywrightTimeout:  # no new tab: it may have gone to the employer in this tab
             url = external_target(page.url) if page.url != job_url else None
             if not url:
@@ -225,7 +225,7 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
             return ("link", url) if url else ("unknown", None)
     finally:
         page.close()
-        runlog.log("LINKEDIN", "job page closed", url=job_url)
+        run_log.log("LINKEDIN", "job page closed", url=job_url)
 
 
 def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
@@ -263,12 +263,12 @@ def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
                 if attempt < attempts:
                     tag("LINKEDIN", f"Try {attempt} of {attempts} didn't work; trying again...")
                     wait = random.uniform(3, 6)
-                    runlog.log("LINKEDIN", "pause", seconds=round(wait, 1), why="before trying again")
+                    run_log.log("LINKEDIN", "pause", seconds=round(wait, 1), why="before trying again")
                     sleep(wait)
             if end_here or outcome != "login" or cooldown is None:
                 break
             checks += 1
-            runlog.log("LINKEDIN", "wall", job=job_url, checks=checks, allowed=max_checks)
+            run_log.log("LINKEDIN", "wall", job=job_url, checks=checks, allowed=max_checks)
             if checks >= max_checks:
                 outcome, end_here = "blocked", True
                 break
@@ -293,6 +293,6 @@ def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
         tag("LINKEDIN", f"{n}/{len(job_urls)} {outcome}" + (f": {url}" if url else ""))
         if n < len(job_urls):
             wait = pause() if pause is not None else random.uniform(*delay)
-            runlog.log("LINKEDIN", "pause", seconds=round(wait, 1), why="between postings")
+            run_log.log("LINKEDIN", "pause", seconds=round(wait, 1), why="between postings")
             sleep(wait)
     return results

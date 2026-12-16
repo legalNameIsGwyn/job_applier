@@ -54,7 +54,7 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
     except Exception:
         data["follow_ups"], data["quiet"] = [], 0
     try:   # status sync: jobs where you and the program disagree
-        from core.sheet_sync import count_conflicts
+        from sheet.auto_sync import count_conflicts
         data["status_conflicts"] = count_conflicts()
     except Exception:
         data["status_conflicts"] = 0

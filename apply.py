@@ -28,7 +28,8 @@ Settings: config/apply_settings.py (which jobs, which sites)   config/answers.py
 
 import argparse
 
-from applying.auto_mode import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, log_end, set_full_auto
+from runtime.exit_codes import EXIT_ERROR, EXIT_OK, EXIT_STOPPED, finish, log_end
+from runtime.run_mode import set_full_auto
 from applying.browser import login
 from applying.employer_links import forget_missing_links
 from applying.parked import run_parked
@@ -36,9 +37,9 @@ from applying.run_pass import full_auto_conflict, PARALLEL_JOBS, run, run_unatte
 from applying.terminal import show_banner
 from config.apply_settings import APPLY_MAX_PER_RUN
 from config.settings import MIN_SCORE, STALE_AFTER_DAYS
-from core import control, lock, runlog
+from runtime import control_file, run_lock, run_log
 from console.lines import tag
-from core.stop import request_stop, stop_requested
+from runtime.stop_flag import request_stop, stop_requested
 from db.repo import init_db, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 
@@ -69,19 +70,19 @@ if __name__ == "__main__":
     if args.submit and (args.parked or args.list or args.full_auto):
         parser.error("--submit can't be combined with --parked, --list or --full-auto")
     apply_profile_arguments(args)
-    runlog.start("apply", profile=active_profile_name())
+    run_log.start("apply", profile=active_profile_name())
     if args.full_auto:
         problem = full_auto_conflict(args)
         if problem:
-            runlog.log("RUN", "refused", reason=problem)
+            run_log.log("RUN", "refused", reason=problem)
             tag("APPLY", problem, "bad")
             finish(EXIT_ERROR)
         set_full_auto(True)
     show_banner("FULL-AUTO (unattended)" if args.full_auto else "FULL-AUTO", args.min_score)
     if not (args.list or args.set_url):   # these two only read or write one value: no browser, so no lock
-        lock.acquire_or_exit(lock.FULL_AUTO if args.full_auto else lock.ATTENDED)
-        control.reset()
-        control.start_watcher()
+        run_lock.acquire_or_exit(run_lock.FULL_AUTO if args.full_auto else run_lock.ATTENDED)
+        control_file.reset()
+        control_file.start_watcher()
 
     try:
         if args.login:
@@ -105,6 +106,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         request_stop()
     except Exception:
-        log_end(EXIT_ERROR)   # the crash itself is logged by core/runlog.py, then Python prints it and exits 1
+        log_end(EXIT_ERROR)   # the crash itself is logged by runtime/run_log.py, then Python prints it and exits 1
         raise
     finish(EXIT_STOPPED if stop_requested() else EXIT_OK)

@@ -8,7 +8,7 @@ import argparse
 import asyncio
 
 from config.settings import LOCATION, SEARCH_TERMS, SITES
-from core import lock, runlog
+from runtime import run_lock, run_log
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 from pipeline.run import run_pipeline
 
@@ -17,12 +17,12 @@ if __name__ == "__main__":
     add_profile_arguments(parser)
     args = parser.parse_args()
     apply_profile_arguments(args)
-    runlog.start("scrape", profile=active_profile_name())
+    run_log.start("scrape", profile=active_profile_name())
     # Search terms, location and the other settings still come from config/settings.py (profiles: phase 2).
-    lock.acquire_or_exit(lock.ATTENDED)   # refuses only while a --full-auto run is going
+    run_lock.acquire_or_exit(run_lock.ATTENDED)   # refuses only while a --full-auto run is going
     asyncio.run(run_pipeline(
         site_names=SITES,
         search_term=SEARCH_TERMS,
         location=LOCATION,
     ))
-    runlog.log("RUN", "end")
+    run_log.log("RUN", "end")

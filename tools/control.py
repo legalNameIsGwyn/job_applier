@@ -16,9 +16,9 @@ from pathlib import Path
 import config.settings as _settings
 from applying.loop import describe_states
 from applying import policy
-from core import budget
+from runtime import daily_limits
 from console.prompts import confirm
-from core import control, lock, runlog
+from runtime import control_file, run_lock, run_log
 from console.lines import decision, note, say, tag
 
 
@@ -31,16 +31,16 @@ def last_log_lines(count: int = 6) -> list[str]:
 
 
 def show_status() -> None:
-    state = control.read()
-    say("control", f"{state}   ({control.path()})", "yellow" if state != control.RUN else None)
-    running = lock.holders()
+    state = control_file.read()
+    say("control", f"{state}   ({control_file.path()})", "yellow" if state != control_file.RUN else None)
+    running = run_lock.holders()
     if not running:
         say("running", "nothing is running")
     for holder in running:
-        say("running", lock.describe(holder))
+        say("running", run_lock.describe(holder))
     for line in describe_states():
         say("loop", line)
-    for line in budget.describe():
+    for line in daily_limits.describe():
         say("today", line)
     say("submit", policy.describe())
     lines = last_log_lines()
@@ -52,21 +52,21 @@ def show_status() -> None:
 
 
 def unlock() -> None:
-    files = sorted(lock.lock_dir().glob("*.lock"))
+    files = sorted(run_lock.lock_dir().glob("*.lock"))
     if not files:
         tag("LOCK", "No lock files.")
         return
     for path in files:
-        info = lock._read(path) or {}
-        alive = bool(info) and lock._still_running(info)
-        decision("warn" if alive else "skip", f"{path.name}: {lock.describe(info) if info else 'unreadable'}"
+        info = run_lock.read_lock(path) or {}
+        alive = bool(info) and run_lock.still_running(info)
+        decision("warn" if alive else "skip", f"{path.name}: {run_lock.describe(info) if info else 'unreadable'}"
                  + (" - this run is STILL GOING (use  stop  first)" if alive else " - the run is gone"))
     if not confirm("Delete these lock files?"):
         return
     for path in files:
         try:
             path.unlink()
-            runlog.log("LOCK", "removed by hand", file=str(path))
+            run_log.log("LOCK", "removed by hand", file=str(path))
         except OSError as e:
             decision("bad", f"{path.name}: {e}")
     tag("LOCK", "Done.")
@@ -76,18 +76,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Pause, resume or stop a running apply run.")
     parser.add_argument("command", choices=["pause", "resume", "stop", "status", "unlock"])
     args = parser.parse_args()
-    runlog.log("CONTROL", f"command {args.command}")
+    run_log.log("CONTROL", f"command {args.command}")
     if args.command == "status":
         show_status()
     elif args.command == "unlock":
         unlock()
     else:
-        state = control.write(args.command, "tools.control")
+        state = control_file.write(args.command, "tools.control")
         meaning = {"pause": "a running run waits before its next job (the browser stays open).",
                    "run": "a paused run carries on from the same place.",
                    "stop": "a running run finishes the job it is on, then ends (exit code 3)."}[state]
         tag("CONTROL", f"{state}: {meaning}")
-        if not lock.holders():
+        if not run_lock.holders():
             note("(Nothing is running right now. The file is reset to run when the next run starts.)")
 
 

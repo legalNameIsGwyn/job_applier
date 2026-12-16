@@ -1,16 +1,39 @@
-"""Ask a question and give up waiting: input() with a time limit, for unattended runs.
+"""Two ways to ask a question in the middle of a run.
 
-timed_input(prompt, seconds) shows the prompt and waits up to `seconds` for you to type a line and press Enter.
-It returns what you typed, or None when nobody answered: the time ran out, a stop was requested, or there is no
-terminal at all (a scheduled task). On Windows it reads the keyboard with msvcrt; elsewhere it uses select.
-Ctrl-C raises KeyboardInterrupt, like input().
+    ask(prompt)                   waits for you. Ctrl-C at the question stops the run (raises Abandon).
+    timed_input(prompt, seconds)  gives up waiting: for unattended runs. Returns what you typed, or None when nobody
+                                  answered: the time ran out, a stop was requested, or there is no terminal at all
+                                  (a scheduled task). On Windows it reads the keyboard with msvcrt; elsewhere it uses
+                                  select. Ctrl-C raises KeyboardInterrupt, like input().
 """
 
 import os
+import signal
 import sys
+import threading
 import time
 
-from core.stop import stop_requested
+from runtime.stop_flag import Abandon, request_stop, stop_requested
+
+
+def ask(prompt: str = "") -> str:
+    """input() for questions asked during a run.
+
+    Ctrl-C (or Ctrl-Z / a closed input) at the question asks the run to stop and raises Abandon.
+    The soft-stop Ctrl-C is put back afterwards.
+    """
+    on_main = threading.current_thread() is threading.main_thread()
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler) if on_main else None
+    try:
+        return input(prompt)
+    except (KeyboardInterrupt, EOFError):
+        print()
+        request_stop()
+        raise Abandon()
+    finally:
+        if on_main:
+            signal.signal(signal.SIGINT, previous)
+
 
 _WINDOWS = os.name == "nt"
 POLL_SECONDS = 0.2

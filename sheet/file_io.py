@@ -1,32 +1,26 @@
-"""The list of jobs you can click through and apply to by hand: applications.xlsx (or applications.csv).
+"""The applications sheet as a file: where it is, and reading and writing it (applications.xlsx or applications.csv).
 
-It sits next to the applications folder (profiles/<name>/applications.xlsx), one row per job.
-A job whose URL is already in the file is never added twice. Every write re-sorts the whole list (see sort_rows):
-newest date first, then jobs without a status, then highest score, then highest compat_pct. Sorting by hand in
-Excel is therefore undone the next time the list is written.
+It sits next to the applications folder (profiles/<name>/applications.xlsx), one row per job. Every write re-sorts the
+whole list (see sort_rows): newest date first, then jobs without a status, then highest score, then highest
+compat_pct. Sorting by hand in Excel is therefore undone the next time the list is written.
 Turn it off with CSV_LOG = False in config/settings.py. CSV_FORMAT = "xlsx" (default) or "csv" picks the file type.
 
-If CSV_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it,
-the CSV's rows are imported the first time the list is written. The CSV itself is left untouched.
+If CSV_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it, the CSV's rows are
+imported the first time the list is written. The CSV itself is left untouched.
 
-The function names (log_job, known_urls, handled_urls, open_rows, update_rows, read_rows,
-write_cells, csv_path) are the same for both formats, so nothing else in the project cares which one is in use.
-
-Status sync: the status, changed_by and notes columns are kept in step with the database by core/sheet_sync.py
-(see core/status_rules.py). read_rows and write_cells are the only functions it uses. With the .xlsx format the status
-column gets a dropdown of STATUS_WORDS (config/settings.py); a word that isn't on the list is allowed but becomes "other".
+With the .xlsx format the status column gets a dropdown of STATUS_WORDS (config/settings.py); a word that isn't on the
+list is allowed but becomes "other". What the program does with the rows is in sheet/job_rows.py.
 """
 
 import csv
 import zipfile
-from datetime import date
 from pathlib import Path
 
 import config.settings as _settings
 from console.lines import tag
 
 COLUMNS = ["job_url", "score", "compat_pct", "title",  "folder", "status", "changed_by", "notes", "company", "location", "mode", "date", "last_checked"]
-SYNC_COLUMNS = ("status", "changed_by", "notes")   # the cells core/sheet_sync.py may write
+SYNC_COLUMNS = ("status", "changed_by", "notes")   # the cells sheet/auto_sync.py may write
 NUMERIC_COLUMNS = ("score", "compat_pct")
 FORMATS = ("xlsx", "csv")
 MAX_LINK_LENGTH = 2000          # Excel refuses links much longer than this
@@ -34,7 +28,6 @@ _STAMP_PREFIX = "project folder: "   # saved in the .xlsx so a moved project can
 
 # What reading the file can raise. If it does, nothing is written back, so a damaged file is never overwritten.
 _READ_ERRORS = (OSError, csv.Error, UnicodeDecodeError, zipfile.BadZipFile, KeyError, ValueError)
-
 _announced: set[str] = set()   # messages already printed this run, so they aren't repeated
 
 
@@ -44,13 +37,11 @@ def _once(key: str, message: str) -> None:
         tag("CSV", message)
 
 
-# --------------------------------------------------------------------------- settings and paths
-
-def enabled() -> bool:
+def sheet_enabled() -> bool:
     return bool(getattr(_settings, "CSV_LOG", True))
 
 
-def log_format() -> str:
+def sheet_format() -> str:
     """"xlsx" or "csv" from CSV_FORMAT in settings (default xlsx). The old name LOG_FORMAT is still read when
     CSV_FORMAT is missing. Anything else falls back to xlsx."""
     fmt = str(getattr(_settings, "CSV_FORMAT", None) or getattr(_settings, "LOG_FORMAT", "xlsx")).strip().lower()
@@ -60,10 +51,10 @@ def log_format() -> str:
     return fmt
 
 
-def csv_path() -> Path:
+def sheet_path() -> Path:
     """CSV_LOG_PATH in settings if set (its extension follows CSV_FORMAT), otherwise applications.<format>
     beside the applications folder."""
-    suffix = "." + log_format()
+    suffix = "." + sheet_format()
     custom = getattr(_settings, "CSV_LOG_PATH", None)
     if custom:
         return Path(custom).with_suffix(suffix)
@@ -78,15 +69,13 @@ def _legacy_csv(path: Path) -> Path | None:
     return old if old.exists() else None
 
 
-def log_exists(path: Path | None = None) -> bool:
+def sheet_exists(path: Path | None = None) -> bool:
     """True if the list exists (or an old CSV is waiting to be imported into it)."""
-    path = path or csv_path()
+    path = path or sheet_path()
     return path.exists() or _legacy_csv(path) is not None
 
 
-# ---------------------------------------------------------------------------- reading and writing
-
-def _text(value) -> str:
+def cell_text(value) -> str:
     return "" if value is None else str(value).strip()
 
 
@@ -118,13 +107,13 @@ def _read_xlsx(path: Path) -> tuple[list[str], list[dict], str]:
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
-        stamp = _text(wb.properties.description)
+        stamp = cell_text(wb.properties.description)
         stamp = stamp[len(_STAMP_PREFIX):] if stamp.startswith(_STAMP_PREFIX) else ""
         lines = wb.worksheets[0].iter_rows(values_only=True)
         header = next(lines, None)
         if not header:
             return [], [], stamp
-        names = [_text(h) for h in header]
+        names = [cell_text(h) for h in header]
         rows = []
         for values in lines:
             if all(v is None or v == "" for v in values):
@@ -142,7 +131,7 @@ def _load(path: Path) -> tuple[list[str], list[dict]]:
         _once("import", f"Importing {legacy.name} into {path.name} ({legacy.name} is left as it is).")
         fields, rows = _read_csv(legacy)
         fields = COLUMNS + [f for f in fields if f not in COLUMNS]   # the old file may use another column order
-        _save(path, fields, rows, "it is created on the next run")   # create the .xlsx now, once
+        save_rows(path, fields, rows, "it is created on the next run")   # create the .xlsx now, once
         return fields, rows
     if not path.exists():
         return [], []
@@ -152,12 +141,12 @@ def _load(path: Path) -> tuple[list[str], list[dict]]:
     if rows and stamp != _stamp() and "refresh_failed" not in _announced:
         # The project was moved (or this sheet has no links yet): write it again so every link points at the right place.
         _once("refresh", f"Refreshing the links in {path.name} for the project's current location.")
-        if not _save(path, _all_columns(fields), rows, "the links are refreshed on the next run"):
+        if not save_rows(path, all_columns(fields), rows, "the links are refreshed on the next run"):
             _announced.add("refresh_failed")   # don't try (and complain) again on every read this run
     return fields, rows
 
 
-def _all_columns(fields: list[str]) -> list[str]:
+def all_columns(fields: list[str]) -> list[str]:
     """The file's own columns in their order, plus any of ours it doesn't have yet at the end."""
     fields = list(fields)
     return fields + [c for c in COLUMNS if c not in fields]
@@ -198,7 +187,7 @@ def _add_status_dropdown(ws, fields: list[str], row_count: int) -> None:
         return
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
-    from core.status_rules import status_words
+    from sheet.status_rules import status_words
     formula = '"' + ",".join(status_words()) + '"'
     if len(formula) > 255:      # Excel's limit for a typed-in list
         return
@@ -243,12 +232,12 @@ def sort_rows(rows: list[dict]) -> list[dict]:
     rows = list(rows)
     rows.sort(key=lambda r: number(r, "compat_pct"), reverse=True)
     rows.sort(key=lambda r: number(r, "score"), reverse=True)
-    rows.sort(key=lambda r: bool(_text(r.get("status"))))      # False (no status yet) comes first
-    rows.sort(key=lambda r: _text(r.get("date"))[:10], reverse=True)
+    rows.sort(key=lambda r: bool(cell_text(r.get("status"))))      # False (no status yet) comes first
+    rows.sort(key=lambda r: cell_text(r.get("date"))[:10], reverse=True)
     return rows
 
 
-def _save(path: Path, fields: list[str], rows: list[dict], retry_note: str) -> bool:
+def save_rows(path: Path, fields: list[str], rows: list[dict], retry_note: str) -> bool:
     """Sort the list, write it to a temporary file, then swap it in. False (with a message) if that can't be done."""
     rows = sort_rows(rows)
     tmp = path.with_name(f"{path.stem}.tmp{path.suffix}")
@@ -267,137 +256,10 @@ def _save(path: Path, fields: list[str], rows: list[dict], retry_note: str) -> b
     return True
 
 
-def _try_load(path: Path):
+def load_rows(path: Path):
     """_load, or None (with a message) if the file can't be read."""
     try:
         return _load(path)
     except _READ_ERRORS as e:
         tag("CSV", f"Could not read {path.name} ({e}); leaving it alone.")
         return None
-
-
-# ----------------------------------------------------------------------------------- the list
-
-def known_urls(path: Path | None = None) -> set[str]:
-    """Every job_url already in the list (empty if the file is missing or CSV_LOG is off)."""
-    if not enabled():
-        return set()
-    loaded = _try_load(path or csv_path())
-    if loaded is None:
-        return set()
-    return {_text(r.get("job_url")) for r in loaded[1]} - {""}
-
-
-def _compat(job: dict):
-    pct = job.get("compat_detail_pct")
-    if pct is None:
-        pct = job.get("compat_pct")
-    return "" if pct is None else float(pct)
-
-
-def log_job(job: dict, folder_name: str, mode: str = "", path: Path | None = None) -> bool:
-    """Append one row. Returns True if a row was added, False if skipped (already there, or CSV_LOG is off)."""
-    if not enabled():
-        return False
-    path = path or csv_path()
-    loaded = _try_load(path)
-    if loaded is None:
-        return False
-    fields, rows = loaded
-    if any(_text(r.get("job_url")) == job["job_url"] for r in rows):
-        return False
-    rows.append({
-        "date": date.today().isoformat(), "title": job["title"], "company": job["company"],
-        "location": job.get("location", ""),
-        "score": float(job["match_score"]) if job.get("match_score") is not None else "",
-        "compat_pct": _compat(job), "mode": mode, "job_url": job["job_url"], "folder": folder_name, "status": "",
-    })
-    return _save(path, _all_columns(fields), rows, "the row is added on the next run")
-
-
-def handled_urls(path: Path | None = None) -> set[str]:
-    """job_urls whose status cell is not blank: you (or a past run) already dealt with them."""
-    if not enabled():
-        return set()
-    loaded = _try_load(path or csv_path())
-    if loaded is None:
-        return set()
-    return {_text(r.get("job_url")) for r in loaded[1] if _text(r.get("status")) and _text(r.get("job_url"))}
-
-
-def read_rows(path: Path | None = None) -> list[dict] | None:
-    """Every row of the list as a dict, for the status sync. [] if there is no file or CSV_LOG is off;
-    None (with a message) if the file can't be read, so nothing is synced from a damaged file."""
-    path = path or csv_path()
-    if not enabled() or not log_exists(path):
-        return []
-    loaded = _try_load(path)
-    return None if loaded is None else loaded[1]
-
-
-def write_cells(writes: dict[str, dict], path: Path | None = None) -> bool:
-    """Write the status, changed_by and notes cells for these jobs: writes maps job_url -> {"status": ..., ...}.
-
-    Unlike update_rows this DOES replace what is in the cell: the sync has already decided that is right.
-    True once the sheet holds the values (also when it already did); False if the file couldn't be read or written
-    (Excel has it open?), in which case nothing was changed.
-    """
-    if not writes:
-        return True
-    path = path or csv_path()
-    if not enabled() or not log_exists(path):
-        return False
-    loaded = _try_load(path)
-    if loaded is None:
-        return False
-    fields, rows = loaded
-    changed = False
-    for row in rows:
-        cells = writes.get(_text(row.get("job_url")))
-        for name, value in (cells or {}).items():
-            if name in SYNC_COLUMNS and _text(row.get(name)) != _text(value):
-                row[name] = value
-                changed = True
-    return _save(path, _all_columns(fields), rows, "it is written on the next sync") if changed else True
-
-
-def open_rows(path: Path | None = None) -> list[dict]:
-    """Rows with a blank status (jobs with documents that nobody has dealt with): url, title, company, last_checked."""
-    if not enabled():
-        return []
-    loaded = _try_load(path or csv_path())
-    if loaded is None:
-        return []
-    return [{"job_url": _text(r.get("job_url")), "title": _text(r.get("title")), "company": _text(r.get("company")),
-             "last_checked": _text(r.get("last_checked")), "date": _text(r.get("date"))}
-            for r in loaded[1] if _text(r.get("job_url")) and not _text(r.get("status"))]
-
-
-def update_rows(updates: dict[str, dict], path: Path | None = None) -> int:
-    """updates maps job_url -> {"status": "closed", "last_checked": "2026-11-20"}.
-
-    A last_checked column is added if the file has none. A status is written only into a BLANK cell, never over
-    text you wrote. Returns how many rows changed (0 if the file is missing, CSV_LOG is off or Excel has it open).
-    """
-    path = path or csv_path()
-    if not updates or not enabled() or not log_exists(path):
-        return 0
-    loaded = _try_load(path)
-    if loaded is None:
-        return 0
-    fields, rows = loaded
-    changed = 0
-    for row in rows:
-        change = updates.get(_text(row.get("job_url")))
-        if not change:
-            continue
-        if change.get("last_checked"):
-            row["last_checked"] = change["last_checked"]
-        if change.get("status") and not _text(row.get("status")):
-            row["status"] = change["status"]
-        if change.get("clear_status") and _text(row.get("status")).lower() == change["clear_status"]:
-            row["status"] = ""   # only text the tool wrote itself, never your own notes
-        changed += 1
-    if changed and not _save(path, _all_columns(fields), rows, "run it again"):
-        return 0
-    return changed

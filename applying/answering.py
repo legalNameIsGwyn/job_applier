@@ -15,7 +15,8 @@ import os
 import re
 from pathlib import Path
 
-from applying.blocked import Blocked, UNKNOWN_QUESTION, parking_enabled
+from applying.blocked import Blocked, UNKNOWN_QUESTION
+from runtime.run_mode import parking_enabled
 from config.answers import ANSWER_RULES, NEVER_ANSWER
 from config.apply_settings import (
     ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRAFT_FREE_TEXT, DRAFT_SELF_CHECK, FREE_TEXT_MAX_WORDS, LEARNED_ANSWERS_FILE,
@@ -24,10 +25,10 @@ from config.settings import DESCRIPTION_CHARS_WRITING
 from console.colors import paint
 from console.layout import INDENT
 import config.apply_settings as _cfg
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from applying.notify import notify, ping
-from core import runlog
-from core.prompt import has_terminal, timed_input
+from runtime import run_log
+from runtime.ask import has_terminal, timed_input
 
 
 STATES = {
@@ -268,13 +269,13 @@ class Answerer:
         seconds = float(getattr(_cfg, "QUESTION_WAIT_SECONDS", 300))
         question = " ".join(label.split())[:120]
         if seconds <= 0 or not has_terminal():
-            runlog.log("ASK", "not asked", question=question, why="no terminal" if not has_terminal() else "wait is 0")
+            run_log.log("ASK", "not asked", question=question, why="no terminal" if not has_terminal() else "wait is 0")
             return None
         notify(dict(state="question", title=self.job.get("title"), company=self.job.get("company"),
                     reason=f"needs your answer within {seconds / 60:g} min: {question}"))
-        runlog.log("ASK", "waiting for you", question=question, seconds=seconds)
+        run_log.log("ASK", "waiting for you", question=question, seconds=seconds)
         value = self._ask_user(label, kind, options, ask=lambda prompt: timed_input(prompt, seconds) or "")
-        runlog.log("ASK", "answered" if value else "no answer", question=question)
+        run_log.log("ASK", "answered" if value else "no answer", question=question)
         return value
 
     def _remember(self, key: str, value: str) -> None:
@@ -289,7 +290,7 @@ class Answerer:
             tmp = self.learned_file.with_name(f"{self.learned_file.name}.{os.getpid()}.tmp")
             tmp.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self.learned_file)
-            runlog.log("ANSWER", "saved to learned answers", question=key)
+            run_log.log("ANSWER", "saved to learned answers", question=key)
         except OSError as e:
             print(f"  (could not save the answer: {e})")
 
@@ -297,7 +298,7 @@ class Answerer:
 
     def _draft_with_model(self, question: str) -> str | None:
         """Draft a short first-person answer from the resume and the posting. You review it."""
-        runlog.log("MODEL", "draft answer", question=" ".join(question.split())[:120])
+        run_log.log("MODEL", "draft answer", question=" ".join(question.split())[:120])
         from documents.application_maker import _ask, _resume_facts, clean_style  # heavy import, only needed here
         from config.writing_style import STYLE_RULES, TRUTH_RULES
 
@@ -316,7 +317,7 @@ class Answerer:
         try:
             text = clean_style(str(_ask(prompt, schema).get("answer", "")).strip())
         except Exception as e:
-            runlog.log("ERROR", "draft failed", message=str(e))
+            run_log.log("ERROR", "draft failed", message=str(e))
             print(f"  (the model could not draft an answer: {e})")
             return None
         if DRAFT_SELF_CHECK and text:
@@ -350,11 +351,11 @@ class Answerer:
             unsupported = [str(c) for c in result.get("unsupported") or [] if str(c).strip()]
             corrected = str(result.get("corrected", "")).strip()
         except Exception as e:
-            runlog.log("ERROR", "draft self-check failed", message=str(e))
+            run_log.log("ERROR", "draft self-check failed", message=str(e))
             print(f"  (could not check the draft against your resume: {e}; not using it)")
             return None
         if not unsupported:
             return draft
-        runlog.log("MODEL", "self-check removed claims", count=len(unsupported))
+        run_log.log("MODEL", "self-check removed claims", count=len(unsupported))
         print(f"  (self-check removed {len(unsupported)} claim(s) your resume doesn't support)")
         return corrected or None

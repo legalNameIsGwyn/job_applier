@@ -4,8 +4,9 @@ import config.apply_settings as _cfg
 import db.tracking as tracking
 from applying import policy
 from applying.ats import GENERIC_SITES
-from applying.auto_mode import full_auto
-from applying.blocked import Blocked, FILL_ERROR, set_parking
+from runtime.run_mode import full_auto
+from applying.blocked import Blocked, FILL_ERROR
+from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.employer_links import find_employer_links, target_for
 from applying.linkedin_lookup import resolve_via_linkedin
@@ -15,12 +16,12 @@ from applying.parked import offer_parked, park_job, show_parked_summary
 from applying.terminal import show_result, warn
 from config.apply_settings import AUTO_FIND_LINKS, CHECK_STILL_OPEN, LINKEDIN_CLICK_APPLY
 from config.settings import MAX_CONSECUTIVE_FAILURES
-from core import budget, control, pacing, runlog
+from runtime import control_file, daily_limits, pacing, run_log
 from console.job_card import fmt_score
 from console.lines import decision, job_head, note, step, tag
 from core.filters import filter_reason
-from core.sheet_sync import auto_sync
-from core.stop import request_stop, stop_requested
+from sheet.auto_sync import auto_sync
+from runtime.stop_flag import request_stop, stop_requested
 from db.queries import get_candidates
 from db.repo import init_db, record_application
 from db.session import active_profile_name
@@ -120,15 +121,15 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         context = open_profile(p)
         try:
             for number, (job, link, ats) in enumerate(batch, 1):
-                if not control.checkpoint(f"before job {number}/{len(batch)}"):
+                if not control_file.checkpoint(f"before job {number}/{len(batch)}"):
                     tag("APPLY", "Stopped.")
                     break
                 if not url:   # --url names a job on purpose, so the caps never hold it back
-                    capped = budget.cap_reason(active_profile_name(), ats)
+                    capped = daily_limits.cap_reason(active_profile_name(), ats)
                     if capped:
                         why, whole_day = capped
                         decision("skip", f"skip: {job['title']} - {job['company']}: {why}")
-                        runlog.log("APPLY", "held back by a cap", job=job["job_url"], ats=ats, why=why)
+                        run_log.log("APPLY", "held back by a cap", job=job["job_url"], ats=ats, why=why)
                         if whole_day:
                             tag("APPLY", "Daily cap reached: no more applications today.", "warn")
                             break
@@ -154,7 +155,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                     continue
                 except Exception as e:
                     decision("bad", f"failed: {e}")
-                    runlog.log("ERROR", "apply failed", job=job["job_url"], ats=ats, message=str(e))
+                    run_log.log("ERROR", "apply failed", job=job["job_url"], ats=ats, message=str(e))
                     if full_auto():   # record it, or the loop would pick this job again and again
                         park_job(job, link, ats, Blocked(FILL_ERROR, " ".join(str(e).split())[:120]), number, len(batch), parked)
                         handled += 1
@@ -168,7 +169,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                 handled += 1
                 failures = 0
                 if status in ("applied", "filled", "submitted-unverified"):
-                    budget.record_apply(active_profile_name(), ats)   # counts toward DAILY_APPLY_CAP and SITE_DAILY_CAPS
+                    daily_limits.record_apply(active_profile_name(), ats)   # counts toward DAILY_APPLY_CAP and SITE_DAILY_CAPS
                 if status == "applied":
                     try:
                         tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
@@ -203,7 +204,7 @@ def run_unattended_loop(args) -> bool:
     """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/loop.py.
     Each cycle gets its LinkedIn allowance (budget.start_cycle). False = the circuit breaker ended the run."""
     return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
-                    scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=budget.start_cycle)
+                    scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=daily_limits.start_cycle)
 
 
 def full_auto_conflict(args) -> str | None:

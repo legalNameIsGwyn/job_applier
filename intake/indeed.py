@@ -47,7 +47,7 @@ def _first(soup, selectors: list[str]) -> str:
 def parse(html: str, url: str) -> Posting:
     """A Posting from the HTML of Indeed's job page. Fields the page doesn't have stay empty."""
     from bs4 import BeautifulSoup
-    from core import indeed_check
+    from still_open import indeed_browser
 
     soup = BeautifulSoup(html, "html.parser")
     node = soup.select_one("#jobDescriptionText")
@@ -69,12 +69,12 @@ def parse(html: str, url: str) -> Posting:
         description=description,
         salary=_first(soup, ["#salaryInfoAndJobType", '[data-testid="jobsearch-OtherJobDetailsContainer"] '
                                                       '[aria-label*="Pay"]']) or None,
-        closed=indeed_check.classify(html) == "closed",
+        closed=indeed_browser.classify(html) == "closed",
     )
 
 
 def fetch(url: str) -> Posting:
-    from core import indeed_check
+    from still_open import indeed_browser
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -96,14 +96,14 @@ def fetch(url: str) -> Posting:
                 raise IntakeError(f"Indeed didn't load ({e.__class__.__name__}).") from None
             deadline = time.time() + WAIT_FOR_YOU_SECONDS
             html, told = page.content(), False
-            while indeed_check.classify(html) == "unknown" and time.time() < deadline:
+            while indeed_browser.classify(html) == "unknown" and time.time() < deadline:
                 if not told:   # a bot check: leave the window open for the person to solve it
                     print("   Indeed is showing a check page. Solve it in the browser window; waiting up to "
                           f"{WAIT_FOR_YOU_SECONDS} seconds...")
                     told = True
                 time.sleep(2)
                 html = page.content()
-            if indeed_check.classify(html) == "unknown":
+            if indeed_browser.classify(html) == "unknown":
                 raise IntakeError("Indeed never showed the posting (a check page, or the link isn't a job page).")
             return parse(html, url)
         finally:

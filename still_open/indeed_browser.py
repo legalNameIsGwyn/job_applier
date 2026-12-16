@@ -1,14 +1,13 @@
 """Is an Indeed posting still open? Reads the page in a real browser and looks for Indeed's own "expired" banner.
 
-Indeed refuses plain HTTP requests, so core/job_status.py can't read its pages. Here a browser opens the posting and the
-answer comes from what the page shows:
+Indeed refuses plain HTTP requests, so still_open/check_url.py can't read its pages. Here a browser opens the posting and
+the answer comes from what the page shows:
 
     "This job has expired on Indeed" banner       -> "closed"
     a normal job page (title, description)         -> "open"
     a bot check, a blocked or unreadable page      -> "unknown"   (never guessed; the job goes to "check yourself")
 
-Only stale jobs are looked at (see is_stale): added at least INDEED_STALE_DAYS days ago and not checked within that many
-days. After the first bot check in a run the rest of the Indeed jobs are left alone until the next run.
+After the first bot check in a run the rest of the Indeed jobs are left alone until the next run.
 
 The browser is opened once per run, with no login and no saved profile (so it can't clash with apply.py), and it is
 driven from its own thread because Playwright's sync API can't run inside find.py's asyncio loop.
@@ -17,61 +16,19 @@ driven from its own thread because Playwright's sync API can't run inside find.p
 import atexit
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
-from urllib.parse import urlsplit
 
-import config.settings as _settings
 from console.lines import tag
 
 # The banner in the page's visible text. Scripts and styles are ignored, so a JSON blob can't trigger it.
 EXPIRED = re.compile(r"this job has expired on indeed", re.IGNORECASE)
+
 # A bot check or block page instead of the posting.
 CHALLENGE = re.compile(r"verify you are (a )?human|just a moment|additional verification required|checking your browser|"
                        r"press (and|&) hold|unusual traffic|are you a robot|access denied|enable javascript and cookies",
                        re.IGNORECASE)
+
 # Proof that the posting itself loaded (Indeed's own test ids for the job page).
 JOB_PAGE = re.compile(r'data-testid="(vj-job-title|viewjob-main-content|desktop-job-header)"|jobsearch-JobInfoHeader')
-
-
-def is_indeed(url: str | None) -> bool:
-    try:
-        return urlsplit(url or "").netloc.lower().endswith("indeed.com")
-    except ValueError:
-        return False
-
-
-def enabled() -> bool:
-    return bool(getattr(_settings, "INDEED_BROWSER_CHECK", True))
-
-
-def stale_days() -> float:
-    return float(getattr(_settings, "INDEED_STALE_DAYS", 14) or 0)
-
-
-def _as_day(value) -> date | None:
-    """A date from a date, a datetime or "YYYY-MM-DD..." text; None when it isn't one."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    try:
-        return date.fromisoformat(str(value or "").strip()[:10])
-    except ValueError:
-        return None
-
-
-def is_stale(added, checked, days: float | None = None, today: date | None = None) -> bool:
-    """True when an Indeed job is worth opening: it was added at least `days` days ago AND was not checked within `days`
-    days. `added` and `checked` are dates or "YYYY-MM-DD..." text. A date nobody knows counts as old, so the job is
-    not skipped for want of one. days = 0 means every job."""
-    days = stale_days() if days is None else days
-    today = today or date.today()
-    added, checked = _as_day(added), _as_day(checked)
-    if added is not None and (today - added).days < days:
-        return False
-    if checked is not None and (today - checked).days < days:
-        return False
-    return True
 
 
 def classify(html: str, text: str | None = None) -> str:
@@ -178,12 +135,12 @@ _browser = _Browser()
 atexit.register(lambda: _browser.close())
 
 
-def check(url: str) -> str:
+def check_indeed(url: str) -> str:
     """open / closed / unknown for one Indeed posting (opens the browser the first time)."""
     return _browser.check(url)
 
 
-def close() -> None:
+def close_indeed_browser() -> None:
     """Close the browser (and forget a bot check, so the next run starts fresh)."""
     _browser.close()
     _browser.blocked = False

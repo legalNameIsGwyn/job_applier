@@ -10,7 +10,7 @@
                   the loop waits like it does for "nothing new" and tries the apply stage again. No scrape that time.
 
 The wait and the time of the next scrape are saved per profile in LOOP_STATE_FILE, so a restart or a crash does not
-scrape again at once. Pause and stop (core/control.py) are checked between every step and while waiting.
+scrape again at once. Pause and stop (runtime/control_file.py) are checked between every step and while waiting.
 circuit breaker  LOOP_BREAKER_FAILURES (5) failures in a row (scrape crashes, apply stages with trouble) end the run with
                  exit code 1. A scrape that works starts the count over. A scrape that crashes alone is retried after the backoff.
 --cycles N ends the run after the Nth scrape and the apply stage that follows it (0 = apply to what is there, no scrape).
@@ -26,9 +26,9 @@ from pathlib import Path
 from typing import Callable
 
 import config.apply_settings as _cfg
-from core import control, runlog
+from runtime import control_file, run_log
 from console.lines import tag
-from core.stop import request_stop, stop_requested, stop_requests, wait
+from runtime.stop_flag import request_stop, stop_requested, stop_requests, wait
 
 MAX_PASSES = 100        # a safety stop for one apply stage (a pass handles up to --top jobs)
 SLICE_SECONDS = 10.0    # a wait is cut into pieces this long, so pause and stop are noticed
@@ -88,9 +88,9 @@ def save_state(profile: str, state: dict) -> None:
         tmp.write_text(json.dumps(everything, indent=2), encoding="utf-8")
         os.replace(tmp, target)
     except Exception as e:
-        runlog.log("ERROR", "loop state not saved", message=str(e))
+        run_log.log("ERROR", "loop state not saved", message=str(e))
         return
-    runlog.log("LOOP", "state saved", profile=profile, backoff_minutes=state["backoff_minutes"],
+    run_log.log("LOOP", "state saved", profile=profile, backoff_minutes=state["backoff_minutes"],
                next_scrape_at=_stamp(state["next_scrape_at"]) if state["next_scrape_at"] else None)
 
 
@@ -114,7 +114,7 @@ def wait_for(seconds: float, clock: Callable[[], float] = time.time, waiter: Cal
         left = end - clock()
         if left <= 0:
             return True
-        if not control.checkpoint("while waiting"):
+        if not control_file.checkpoint("while waiting"):
             return False
         if waiter(min(left, SLICE_SECONDS)):
             return False
@@ -124,12 +124,12 @@ def apply_stage(apply_pass: Callable[[], PassResult]) -> tuple[int, bool, bool]:
     """Passes until one handles nothing. Returns (jobs handled, trouble, stopped)."""
     total, passes = 0, 0
     while passes < MAX_PASSES:
-        if not control.checkpoint(f"before apply pass {passes + 1}"):
+        if not control_file.checkpoint(f"before apply pass {passes + 1}"):
             return total, False, True
         result = apply_pass()
         passes += 1
         total += result.handled
-        runlog.log("LOOP", "apply pass", number=passes, handled=result.handled, trouble=result.trouble, stopped=result.stopped)
+        run_log.log("LOOP", "apply pass", number=passes, handled=result.handled, trouble=result.trouble, stopped=result.stopped)
         if result.stopped or stop_requested():
             return total, False, True
         if result.trouble:
@@ -156,7 +156,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
     gap = _setting("SCRAPE_MIN_GAP_MINUTES", 30)
     breaker = getattr(_cfg, "LOOP_BREAKER_FAILURES", 5)   # None = the breaker is off
     state = load_state(profile)
-    runlog.log("LOOP", "start", profile=profile, cycles=cycles, backoff_minutes=state["backoff_minutes"],
+    run_log.log("LOOP", "start", profile=profile, cycles=cycles, backoff_minutes=state["backoff_minutes"],
                breaker=breaker, next_scrape_at=_stamp(state["next_scrape_at"]) if state["next_scrape_at"] else None)
     scrapes = 0
     failures = 0                  # failures since the last scrape that worked
@@ -166,10 +166,10 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
         """Count a failure. True = the breaker is open: the run must end."""
         nonlocal failures
         failures += 1
-        runlog.log("LOOP", "failure", reason=reason, in_a_row=failures, breaker=breaker)
+        run_log.log("LOOP", "failure", reason=reason, in_a_row=failures, breaker=breaker)
         if breaker and failures >= int(breaker):
             tag("LOOP", f"circuit open: {failures} failures in a row (last: {reason}). Ending the run; fix the cause and start it again.", "bad")
-            runlog.log("LOOP", "circuit open", failures=failures, reason=reason)
+            run_log.log("LOOP", "circuit open", failures=failures, reason=reason)
             return True
         return False
 
@@ -200,7 +200,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             tag("LOOP", f"next scrape not before {_stamp(state['next_scrape_at'])}: waiting {remaining / 60:.0f} min.")
             if not wait_for(remaining, clock, waiter):
                 return True
-        if not control.checkpoint("before the scrape"):
+        if not control_file.checkpoint("before the scrape"):
             return True
         state["next_scrape_at"] = clock() + gap * 60       # the minimum gap counts from the start, even if the scrape crashes
         save_state(profile, state)
@@ -212,7 +212,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             scrapes += 1
             last_scrape_failed = True
             message = " ".join(str(e).split())[:200]
-            runlog.log("ERROR", "scrape failed", error=type(e).__name__, message=message)
+            run_log.log("ERROR", "scrape failed", error=type(e).__name__, message=message)
             tag("LOOP", f"the scrape failed ({type(e).__name__}: {message}).", "bad")
             if breaker_trips("scrape crashed"):
                 return False
@@ -229,7 +229,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             request_stop()
             tag("LOOP", "stop requested during the scrape: ending the run.", "warn")
             return True
-        if not control.checkpoint("after the scrape"):
+        if not control_file.checkpoint("after the scrape"):
             return True
         if new > 0:
             state["backoff_minutes"] = start

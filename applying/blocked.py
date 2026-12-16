@@ -13,9 +13,9 @@ Whether parking is on is decided once per run by set_parking(). If nobody calls 
 config/apply_settings.py decides. The tool never tries to solve or get around a bot check: it parks.
 """
 
-import config.apply_settings as _cfg
 from applying.notify import ping
-from core.runlog import log as _log
+from runtime.run_log import log as _log
+from runtime.run_mode import parking_enabled
 
 # Why a job was blocked. The value is what is stored and shown, so keep these short and stable.
 NO_APPLY_BUTTON = "no Apply button found"
@@ -35,8 +35,6 @@ SUBMIT_CAPTCHA = "bot check after Submit"
 SUBMIT_CODE = "security code needed to finish"
 SUBMIT_REJECTED = "the site rejected the submission"
 
-_parking: bool | None = None   # None = use PARK_BLOCKED from config/apply_settings.py
-
 
 class Blocked(Exception):
     """The job can't go on without you. `reason` is one of the constants above; `detail` adds specifics
@@ -50,16 +48,6 @@ class Blocked(Exception):
 
     def __str__(self) -> str:
         return f"{self.reason}: {self.detail}" if self.detail else self.reason
-
-
-def set_parking(on: bool | None) -> None:
-    """Choose for this run: True = park blocked jobs, False = ask you, None = go back to the config value."""
-    global _parking
-    _parking = on
-
-
-def parking_enabled() -> bool:
-    return bool(getattr(_cfg, "PARK_BLOCKED", True)) if _parking is None else _parking
 
 
 def stop_or_ask(reason: str, prompt: str, ask, detail: str = "") -> str:

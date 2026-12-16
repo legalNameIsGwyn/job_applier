@@ -214,7 +214,8 @@ def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
 def check_availability(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
     """Re-check saved jobs that have documents. Needs the internet, no model. Takes no confirmation: it only marks closed."""
     from config.settings import AVAILABILITY_ASK
-    from core.availability import ask_about, can_ask, recheck_stored
+    from still_open.manual_prompts import ask_about, can_ask
+    from still_open.recheck_saved import recheck_stored
     init_db(db_path)
     counts = recheck_stored(db_path=db_path, days=0)
     if counts["unanswered"] and AVAILABILITY_ASK and can_ask():   # AVAILABILITY_ASK: open each link and ask
@@ -245,7 +246,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     apply_profile_arguments(args)
     if args.mark:
-        from core.availability import mark_jobs
+        from still_open.recheck_saved import mark_jobs
         mark_jobs(args.mark, args.mark_as)
     chosen = [name for name in CHECKS if getattr(args, name)]
     if not chosen and not args.mark:

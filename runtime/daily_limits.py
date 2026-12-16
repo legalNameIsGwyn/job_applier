@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 
 import config.apply_settings as _cfg
-from core import runlog
+from runtime import run_log
 
 LINKEDIN_OPENS = "linkedin_opens"
 _cycle_left: int | None = None   # None = no per-cycle limit (attended runs)
@@ -62,8 +62,8 @@ def add(key: str, n: int = 1) -> int:
         tmp.write_text(json.dumps({"date": _today(), "counts": counts}, indent=2, sort_keys=True), encoding="utf-8")
         os.replace(tmp, target)
     except Exception as e:
-        runlog.log("ERROR", "daily count not saved", key=key, message=str(e))
-    runlog.log("BUDGET", "count", key=key, today=counts[key])
+        run_log.log("ERROR", "daily count not saved", key=key, message=str(e))
+    run_log.log("BUDGET", "count", key=key, today=counts[key])
     return counts[key]
 
 
@@ -83,7 +83,7 @@ def start_cycle() -> int | None:
     global _cycle_left
     low, high = _pair("LINKEDIN_OPENS_PER_CYCLE", (3, 6))
     _cycle_left = random.randint(int(low), int(high))
-    runlog.log("BUDGET", "cycle started", linkedin_opens_allowed=_cycle_left, linkedin_opens_today=count(LINKEDIN_OPENS))
+    run_log.log("BUDGET", "cycle started", linkedin_opens_allowed=_cycle_left, linkedin_opens_today=count(LINKEDIN_OPENS))
     return _cycle_left
 
 
@@ -105,7 +105,7 @@ def take_linkedin_open() -> bool:
         ceiling = _setting("LINKEDIN_DAILY_MAX", 35)
         today = count(LINKEDIN_OPENS)
         why = "daily ceiling reached" if ceiling is not None and today >= int(ceiling) else "this cycle's opens are used up"
-        runlog.log("BUDGET", "LinkedIn open refused", why=why, today=today, ceiling=ceiling, cycle_left=_cycle_left)
+        run_log.log("BUDGET", "LinkedIn open refused", why=why, today=today, ceiling=ceiling, cycle_left=_cycle_left)
         return False
     add(LINKEDIN_OPENS)
     if _cycle_left is not None:

@@ -75,10 +75,8 @@ def _delete_old() -> None:
         pass
 
 
-def start(mode: str, **fields) -> None:
-    """First line of a run. Also deletes logs older than LOG_KEEP_DAYS and logs a crash nothing else catches."""
-    log("RUN", "start", mode=mode, pid=os.getpid(), argv=" ".join(sys.argv[1:]), **fields)
-    _delete_old()
+def log_crashes() -> None:
+    """Also write a crash that nothing else catches to the log (Python still prints it)."""
     previous = sys.excepthook
 
     def hook(kind, error, trace):
@@ -90,3 +88,10 @@ def start(mode: str, **fields) -> None:
         previous(kind, error, trace)
 
     sys.excepthook = hook
+
+
+def start(mode: str, **fields) -> None:
+    """First line of a run. Also deletes logs older than LOG_KEEP_DAYS and logs a crash nothing else catches."""
+    log("RUN", "start", mode=mode, pid=os.getpid(), argv=" ".join(sys.argv[1:]), **fields)
+    _delete_old()
+    log_crashes()

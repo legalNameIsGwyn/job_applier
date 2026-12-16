@@ -9,7 +9,8 @@ from core.dedupe import duplicate_gap, load_known
 from core.filters import filter_reason
 from core.job_steps import applicant_limit_reason, score_and_blend
 from core.scorer import blocked_reason, MODEL
-from core.stop import enable_soft_stop, reset as reset_stop, stop_requested
+from runtime.soft_ctrl_c import enable_soft_stop
+from runtime.stop_flag import reset as reset_stop, stop_requested
 from db.calibrations import load_calibration
 from db.repo import FAILED_SCORE, save_job
 from documents.application_maker import choose_mode

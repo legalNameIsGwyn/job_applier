@@ -1,10 +1,10 @@
 """The saved browser profile: opening it, and signing in to a site by hand."""
 
 import config.apply_settings as _cfg
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from applying.notify import ping
 from config.apply_settings import BROWSER_PROFILE_DIR, HEADLESS, SLOW_MO_MS
-from core import runlog
+from runtime import run_log
 from console.lines import tag
 
 BROWSER = getattr(_cfg, "BROWSER", "chromium")
@@ -18,7 +18,7 @@ MINIMIZED_ARGS = ["--start-minimized", "--disable-backgrounding-occluded-windows
 def open_profile(playwright, profile_dir=None):
     """Open the saved browser profile. In a --full-auto run the window starts minimized (BROWSER_MINIMIZED, chromium only)."""
     minimized = bool(getattr(_cfg, "BROWSER_MINIMIZED", True)) and full_auto() and BROWSER == "chromium" and not HEADLESS
-    runlog.log("BROWSER", "open", browser=BROWSER, profile=str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS,
+    run_log.log("BROWSER", "open", browser=BROWSER, profile=str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS,
                minimized=minimized)
     return getattr(playwright, BROWSER).launch_persistent_context(
         str(profile_dir or BROWSER_PROFILE_DIR), headless=HEADLESS, slow_mo=SLOW_MO_MS, no_viewport=True,

@@ -1,13 +1,16 @@
 """Stage 6 of find.py: a tailored resume and cover letter for the best recent jobs."""
 
 import config.settings as _settings
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from config.settings import MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, STALE_AFTER_DAYS
-from core.availability import can_ask
+from still_open.manual_prompts import can_ask
 from console.lines import decision, job_head, say, step
-from core.csv_log import csv_path, enabled as csv_enabled, known_urls, log_job
+from sheet.file_io import sheet_enabled as csv_enabled, sheet_path
+from sheet.job_rows import add_job_row, known_urls
 from core.job_steps import make_documents
-from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as reset_stop, stop_requested
+from runtime.ask import ask as ask_in_run
+from runtime.soft_ctrl_c import enable_soft_stop
+from runtime.stop_flag import Abandon, reset as reset_stop, stop_requested
 from db.queries import applied_urls, get_jobs
 from documents.application_maker import job_folder
 
@@ -30,7 +33,7 @@ def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PE
 
     rows = 0
     for j in [j for j in jobs if job_folder(j).exists()]:
-        rows += log_job(j, job_folder(j).name)   # older folder: add its row, mode unknown
+        rows += add_job_row(j, job_folder(j).name)   # older folder: add its row, mode unknown
     jobs = [j for j in jobs if not job_folder(j).exists()]
 
     print()
@@ -71,8 +74,8 @@ def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PE
         decision("warn", f"stopped: Ctrl-C pressed. {len(jobs) - stopped_at + 1} job(s) still have no documents; they are made next run.")
     result = f"{created} folder(s) created"
     if csv_enabled():
-        result += f" · {rows} row(s) added to {csv_path().name}"
+        result += f" · {rows} row(s) added to {sheet_path().name}"
     say("result", result)
     if csv_enabled():
-        say("csv", str(csv_path()), "gray")
+        say("csv", str(sheet_path()), "gray")
     return created

@@ -4,7 +4,7 @@ import textwrap
 
 from console.colors import paint, role, TAG_COLORS
 from console.layout import INDENT, LABEL, WIDTH, wrap
-from core.runlog import log as _log
+from runtime.run_log import log as _log
 
 _DECISIONS = {"ok": ("✔", "green"), "bad": ("✗", "red"), "skip": ("≡", "gray"), "warn": ("⚠", "yellow")}
 

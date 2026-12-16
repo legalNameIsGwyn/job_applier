@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import and_, exists, func, or_, select
 
 from config.settings import DB_PATH
-from core.csv_log import handled_urls
+from sheet.job_rows import handled_urls
 from db.models import Application, Job, JobScore, JobStatus, utcnow
 from db.session import current_profile_id, session_scope
 

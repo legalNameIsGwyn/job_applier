@@ -1,6 +1,6 @@
 """Keeps the sheet's status and notes columns and the database in step: the database half.
 
-core/status_rules.py decides what should happen for each job; this file reads the database to feed it and writes
+sheet/status_rules.py decides what should happen for each job; this file reads the database to feed it and writes
 the result back. It never opens the sheet itself: the caller hands in the sheet's rows and (optionally) a function
 that writes cells back, so the same engine serves the command and the automatic sync during runs.
 
@@ -12,7 +12,7 @@ The database keeps, per job: job_status (the status and notes, who changed them 
 profile's sheet held last time they matched), status_history (every status change). The older tables are kept
 consistent too: a status you type is written into tracking.stage and applications.status (see table_targets).
 
-Self-check on a temporary database:  python -m core.status_sync --selftest
+Self-check on a temporary database:  python -m sheet.db_sync --selftest
 """
 
 from dataclasses import dataclass, field
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 
 from config.settings import DB_PATH
-from core import status_rules as R
+import sheet.status_rules as R
 from db.models import (Application, Job, JobScore, JobStatus, SheetSync, StatusHistory, Tracking, TrackingEvent,
                        utcnow)
 from db.session import session_scope
@@ -306,4 +306,4 @@ if __name__ == "__main__":
     if "--selftest" in sys.argv:
         selftest()
     else:
-        print("This is a library. Check it with:  python -m core.status_sync --selftest")
+        print("This is a library. Check it with:  python -m sheet.db_sync --selftest")

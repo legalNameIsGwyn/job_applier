@@ -47,11 +47,11 @@ def applicant_limit_reason(job_url: str, count) -> str | None:
 
 def make_documents(job: dict, review: bool = False, ask=input) -> tuple[bool, int]:
     """(whether a folder was just made, sheet rows added). A folder that already exists only gets its sheet row."""
-    from core.csv_log import log_job
+    from sheet.job_rows import add_job_row
     from documents.application_maker import choose_mode, create_application, job_folder
     folder = job_folder(job)
     if folder.exists():
-        return False, int(log_job(job, folder.name))
+        return False, int(add_job_row(job, folder.name))
     if not create_application(job, review=review, ask=ask):
         return False, 0
-    return True, int(log_job(job, folder.name, choose_mode(job)[0]))
+    return True, int(add_job_row(job, folder.name, choose_mode(job)[0]))

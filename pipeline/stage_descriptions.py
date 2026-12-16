@@ -3,10 +3,11 @@
 import asyncio
 
 import config.settings as _settings
-from core.availability import mark_closed_elsewhere
+from still_open.recheck_new import mark_closed_elsewhere
 from console.lines import decision, step, tag
 from core.scraper import fill_missing_descriptions
-from core.stop import reset as reset_stop, soft_stop, stop_requested
+from runtime.soft_ctrl_c import soft_stop
+from runtime.stop_flag import reset as reset_stop, stop_requested
 from pipeline.rows import job_from_row, job_label, save_closed
 
 

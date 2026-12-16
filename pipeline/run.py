@@ -3,13 +3,13 @@
 from datetime import datetime
 
 import config.settings as _settings
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from config.settings import (
     HOURS_OLD, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, RESULTS_WANTED,
 )
 from console.lines import banner, decision, note, say
 from core.scorer import load_resume, MODEL
-from core.sheet_sync import auto_sync
+from sheet.auto_sync import auto_sync
 from db.repo import init_db
 from db.session import active_profile_name
 from pipeline.stage_descriptions import fetch_descriptions

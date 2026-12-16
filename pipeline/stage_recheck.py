@@ -1,10 +1,12 @@
 """Are the saved jobs that already have documents still open? Asks the sites, then you."""
 
-from applying.auto_mode import full_auto
+from runtime.run_mode import full_auto
 from config.settings import AVAILABILITY_ASK, AVAILABILITY_RECHECK, CHECK_AVAILABILITY
-from core.availability import ask_about, can_ask, recheck_stored
+from still_open.manual_prompts import ask_about, can_ask
+from still_open.recheck_saved import recheck_stored
 from console.lines import decision, step
-from core.stop import reset as reset_stop, soft_stop
+from runtime.soft_ctrl_c import soft_stop
+from runtime.stop_flag import reset as reset_stop
 
 
 def recheck_saved(scraped: set[str]) -> list:

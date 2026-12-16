@@ -11,7 +11,7 @@ from db.session import (
     active_profile_name, create_tables, current_profile_id, get_engine, get_or_create_profile, session_scope,
 )
 from console.lines import tag
-from core.runlog import log as run_log
+from runtime.run_log import log as run_log
 
 # match_score stored when scoring failed, so failures differ from a real 0 (auto-reject).
 FAILED_SCORE = -1.0

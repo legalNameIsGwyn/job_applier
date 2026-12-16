@@ -2,8 +2,8 @@
 
 import re
 
-from applying.auto_mode import full_auto
-from core import runlog
+from runtime.run_mode import full_auto
+from runtime import run_log
 from console.colors import paint
 from console.layout import INDENT, section, wrap
 from console.lines import banner, decision, say, tag
@@ -30,7 +30,7 @@ def show_line(text: str) -> None:
     if not body:
         return
 
-    runlog.log("FILL", "progress", text=body)
+    run_log.log("FILL", "progress", text=body)
     heading = re.match(r"-+\s*(.*?)\s*-+$", body)
     
     if heading:
@@ -56,7 +56,7 @@ def style_prompt(prompt: str) -> str:
 
 def ask_you(prompt: str = "") -> str:
     if full_auto():   # nobody to ask: "q" means "stop here" to every question that can still get this far
-        runlog.log("ASK", "unattended: answered q", prompt=" ".join(prompt.split()))
+        run_log.log("ASK", "unattended: answered q", prompt=" ".join(prompt.split()))
         return "q"
     return input(style_prompt(prompt))
 
@@ -68,11 +68,11 @@ def show_result(status: str) -> None:
 def print_report(report) -> None:
 
     if report.uploaded:
-        runlog.log("FILL", "upload", files=", ".join(report.uploaded))
+        run_log.log("FILL", "upload", files=", ".join(report.uploaded))
     for label, value, source in report.filled:
-        runlog.log("FILL", label, source=source, value=value)
+        run_log.log("FILL", label, source=source, value=value)
     for label, why in report.attention:
-        runlog.log("ATTENTION", label, why=why)
+        run_log.log("ATTENTION", label, why=why)
 
     if report.uploaded:
         say("upload", ", ".join(report.uploaded), color="mint")

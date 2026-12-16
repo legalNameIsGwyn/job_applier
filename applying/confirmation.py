@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 
 from applying.blocked import SUBMIT_CAPTCHA, SUBMIT_CODE, SUBMIT_REJECTED
-from core import runlog
+from runtime import run_log
 
 CONFIRMED, UNVERIFIED, PROBLEM = "confirmed", "unverified", "problem"
 FORM_MIN_FIELDS = 3     # as many visible fields as this = the application form is still on the page
@@ -154,7 +154,7 @@ def await_outcome(page, before: Signals, wait_seconds: float = 20.0, poll_second
         now = snapshot(page)
         outcome = classify(now, before)
         if outcome.status != UNVERIFIED or clock() >= deadline:
-            runlog.log("SUBMIT", "outcome", status=outcome.status, reason=outcome.reason or None, detail=outcome.detail,
+            run_log.log("SUBMIT", "outcome", status=outcome.status, reason=outcome.reason or None, detail=outcome.detail,
                        seen=", ".join(outcome.signals) or None, url=now.url)
             return outcome, now
         sleep(poll_seconds)
@@ -175,14 +175,14 @@ def save_evidence(folder: Path, page, now: Signals, outcome: Outcome, when: date
         text_file.write_text("\n".join(head) + "\n" + now.text[:SAVED_CHARS] + "\n", encoding="utf-8")
         saved.append(text_file)
     except OSError as e:
-        runlog.log("SUBMIT", "evidence text not saved", error=type(e).__name__)
+        run_log.log("SUBMIT", "evidence text not saved", error=type(e).__name__)
     try:
         picture = stem.with_suffix(".png")
         page.screenshot(path=str(picture), timeout=8000)
         saved.append(picture)
     except Exception as e:
-        runlog.log("SUBMIT", "screenshot not saved", error=type(e).__name__)
-    runlog.log("SUBMIT", "evidence saved", files=", ".join(p.name for p in saved) or None)
+        run_log.log("SUBMIT", "screenshot not saved", error=type(e).__name__)
+    run_log.log("SUBMIT", "evidence saved", files=", ".join(p.name for p in saved) or None)
     return saved
 
 
