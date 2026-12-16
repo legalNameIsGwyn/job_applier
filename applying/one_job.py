@@ -10,6 +10,7 @@ from runtime.run_mode import full_auto
 from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED
 from runtime.run_mode import parking_enabled
 from applying.report import save_fill_report
+from applying.sites.carry_on import AGAIN, keep_filling, wants_again
 from applying.sites.find_form import open_standard_form
 from applying.sites.standard_form import fill_form
 from applying.run.notify import ping
@@ -59,6 +60,17 @@ def unattended_block(outcome: str, pages: list) -> Blocked | None:
     if needs:
         return Blocked(FIELDS_NEED_YOU, "; ".join(" ".join(n.split())[:40] for n in needs)[:120])
     return None
+
+
+def ask_if_submitted(ask) -> str:
+    """The last question of an application: applied | skipped | opened, or "again" to keep filling from this page."""
+    ping()   # the form is filled and waiting for you
+    reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
+                "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet,\n"
+                "  r = it isn't finished: keep filling from this page: ").strip().lower()
+    if wants_again(reply):
+        return AGAIN
+    return "applied" if reply.startswith("a") else "skipped" if reply.startswith("s") else "opened"
 
 
 def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None, submit: bool = False,
@@ -132,16 +144,29 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 result = auto_submit(page, job, url, ats, verdict, form_found)
             else:
                 ui.note("Not submitted. Open it with  python apply.py --url <job link>  to check it and submit it yourself.")
-        elif submit and form_found and outcome == "review":
-            result = ask_submit(page, job, url, ats, pages_filled, ask)
         else:
-            if submit:
-                warn("No form was found, so there is nothing to submit. It's open in the browser for you.")
-            ping()   # the form is filled and waiting for you
-            reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
-                        "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
-            reply = reply.strip().lower()
-            result = "applied" if reply.startswith("a") else "skipped" if reply.startswith("s") else "opened"
+            since = 0                    # the first page filled since you last answered r
+            while True:
+                if submit and form_found and outcome == "review":
+                    answer = ask_submit(page, job, url, ats, pages_filled[since:], ask)
+                else:
+                    if submit:
+                        warn("The program didn't get to the last page, so it can't submit this. It's open in the browser for you.")
+                    answer = ask_if_submitted(ask)
+                if answer != AGAIN:
+                    result = answer
+                    break
+                since = len(pages_filled)
+                try:
+                    outcome = keep_filling(page, ats, answerer, resume_file, letter_file, ask, show_line, capture, {
+                        "auto_advance": GENERIC_AUTO_ADVANCE, "max_steps": GENERIC_MAX_STEPS,
+                        "workday_auto_advance": WORKDAY_AUTO_ADVANCE, "workday_max_steps": WORKDAY_MAX_STEPS})
+                except Blocked:
+                    raise
+                except Exception as e:   # what is filled so far is still in the browser: ask again instead of losing it
+                    outcome = "stopped"
+                    warn(f"Couldn't keep filling ({type(e).__name__}). The page is still open in the browser.")
+                form_found = outcome == "review"
     except Blocked:
         result = "parked"
         raise

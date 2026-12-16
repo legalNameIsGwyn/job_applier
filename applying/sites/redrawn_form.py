@@ -49,7 +49,7 @@ def _settle(frame) -> None:
         waited += 250
 
 
-def _no_file(frame, f: dict, name: str) -> bool:
+def no_file(frame, f: dict, name: str) -> bool:
     """True when the box is empty and the form doesn't show the file's name beside it (some sites empty the box but keep the file)."""
     return frame.locator(f'[data-aj="{f["id"]}"]').evaluate("""(box, name) => {
         if (box.files.length) return false;
@@ -120,7 +120,7 @@ def _refresh(frame, keyed: list[tuple], done: dict, unlisted: dict, uploads: dic
             report.filled.remove(unlisted.pop(key))   # wiped: let fill_one do it again
             del done[key]
             continue
-        if uploads.get(key) and f["required"] and _no_file(frame, f, uploads[key]):
+        if uploads.get(key) and f["required"] and no_file(frame, f, uploads[key]):
             report.uploaded.remove(uploads[key])
             del done[key]
             continue

@@ -8,6 +8,8 @@ set_parking() decides for a run whether a blocked job is parked. If nobody calls
 config/apply_settings.py decides.
 """
 
+from contextlib import contextmanager
+
 import config.apply_settings as _cfg
 from runtime import run_log
 
@@ -38,3 +40,14 @@ def set_parking(on: bool | None) -> None:
 
 def parking_enabled() -> bool:
     return bool(getattr(_cfg, "PARK_BLOCKED", True)) if _parking is None else _parking
+
+
+@contextmanager
+def asking_you():
+    """While this is open, a blocked job asks you instead of being parked: you just answered a question, so you are here."""
+    global _parking
+    before, _parking = _parking, False
+    try:
+        yield
+    finally:
+        _parking = before

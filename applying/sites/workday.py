@@ -159,17 +159,19 @@ def _start_application(page, resume_file, ask) -> None:
 
 
 def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask, show=ui.show, show_report=None,
-                     auto_advance=True, max_steps=12) -> str:
-    """Walk the Workday wizard. Returns "review" (ready for you), "closed" or "stopped"."""
-    run_log.log("WORKDAY", "open page", url=link)
-    page.goto(link, timeout=45000, wait_until="domcontentloaded")
-    page.wait_for_timeout(3000)
-    clear_popups(page, ask)
-    if closed_in_text(body_text(page)) and not visible(page.locator('[data-automation-id="adventureButton"]')):
-        show("  This Workday posting says it is closed.")
-        return "closed"
-
-    _start_application(page, resume_file, ask)
+                     auto_advance=True, max_steps=12, carry_on=False) -> str:
+    """Walk the Workday wizard. Returns "review" (ready for you), "closed" or "stopped". carry_on=True starts from the
+    page that is showing instead of opening the link (applying/sites/carry_on.py)."""
+    if not carry_on:
+        run_log.log("WORKDAY", "open page", url=link)
+        page.goto(link, timeout=45000, wait_until="domcontentloaded")
+        page.wait_for_timeout(3000)
+        clear_popups(page, ask)
+        if closed_in_text(body_text(page)) and not visible(page.locator('[data-automation-id="adventureButton"]')):
+            show("  This Workday posting says it is closed.")
+            return "closed"
+    if not carry_on or visible(page.locator('[data-automation-id="adventureButton"], [data-automation-id="applyManually"]')):
+        _start_application(page, resume_file, ask)
     last_title, repeats = None, 0
     for _ in range(max_steps):
         page.wait_for_timeout(2000)

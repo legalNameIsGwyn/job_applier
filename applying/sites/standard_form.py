@@ -15,7 +15,7 @@ from applying.report import Report
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
-from applying.sites.redrawn_form import Redrawn, fill_all, is_gone
+from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
 from runtime.run_mode import full_auto
@@ -58,6 +58,10 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 lowered = f["label"].lower()
                 is_letter = "cover" in lowered
                 path = letter_file if is_letter else resume_file
+                if path and not no_file(frame, f, path.name):   # from an earlier pass over this page
+                    run_log.log("FORM", "skip", field=label, why="the file is already attached")
+                    resume_done = resume_done or not is_letter
+                    return
                 if path and path.exists() and (is_letter or not resume_done or re.search(r"resume|cv", lowered)):
                     loc(f["id"]).set_input_files(str(path))
                     report.uploaded.append(path.name)

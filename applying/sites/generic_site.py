@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 from applying.park_reasons import NO_FORM, SIGN_IN, stop_or_ask
 from applying.run.notify import ping
+from applying.sites.carry_on import pick_button
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.popups import clear_popups, popup_note
@@ -79,11 +80,12 @@ def _signature(page, frame) -> str:
 
 
 def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask, show=ui.show, show_report=None,
-                     auto_advance=True, max_steps=10, timeout_ms=30000) -> str:
-    """Fill the application. Returns "review" (ready for you), "closed", "noform" or "stopped"."""
-    frame = open_generic_form(page, link, timeout_ms)
+                     auto_advance=True, max_steps=10, timeout_ms=30000, carry_on=False) -> str:
+    """Fill the application. Returns "review" (ready for you), "closed", "noform" or "stopped". carry_on=True starts from
+    the page that is showing instead of opening the link (applying/sites/carry_on.py)."""
+    frame = None if carry_on else open_generic_form(page, link, timeout_ms)
     body = body_text(page)
-    if frame is None and not needs_sign_in(page) and closed_in_text(body):
+    if not carry_on and frame is None and not needs_sign_in(page) and closed_in_text(body):
         show("  This posting says it is closed.")
         return "closed"
 
@@ -128,6 +130,12 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         clear_popups(page, ask)
         next_button, final = forward_buttons(page)
         run_log.log("GENERIC", "buttons", next=next_button is not None, final=final)
+        chosen = False   # you picked the button yourself, so there is nothing to pause for
+        if next_button is None and carry_on and (step == 1 or not final):
+            picked = pick_button(page, ask, BUTTONS, _button_text, lambda text: bool(FINAL_RE.search(text)))
+            if picked == "moved":
+                continue
+            next_button, chosen = picked, picked is not None
         if next_button is None:
             if final:
                 show("  Reached the last page (only Submit / Review is left). Check everything, then send it yourself.")
@@ -135,7 +143,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
                 show("  No Next button found. The rest is for you.")
             return "review"
 
-        if report.attention or not auto_advance or stuck:
+        if not chosen and (report.attention or not auto_advance or stuck):
             if park_or_stop_here(report, stuck, f"page {step}", show):
                 return "review"
             why = pause_reason(report, stuck)

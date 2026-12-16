@@ -128,8 +128,8 @@ Defaults for count and age come from `config\apply_settings.py` (`STALE_AFTER_DA
 **Several at once.** The terminal where you ran the command only shows a short summary. Up to `PARALLEL_JOBS`
 applications open at once, each in its own terminal window and its own browser window, using a temporary copy of your
 saved browser profile (one profile can't be open in two browsers at once). In each window, check the form, fix what is
-listed under NEEDS YOUR ATTENTION, press Submit yourself, then answer `a` (I submitted it), `s` (skip for good) or
-Enter (not yet). Because the copies are deleted afterwards, an account you create on a site inside one of these windows
+listed under NEEDS YOUR ATTENTION, press Submit yourself, then answer `a` (I submitted it), `s` (skip for good),
+`r` (it isn't finished: keep filling) or Enter (not yet). Because the copies are deleted afterwards, an account you create on a site inside one of these windows
 (a Workday account, for example) is not kept: create it once with `python apply.py --url <job> --parallel 1`.
 
 **Checking the result of a submit (applying/submit/page_evidence.py).** After Submit is clicked the program looks at the page and decides:
@@ -289,7 +289,7 @@ Code: `applying/park_reasons.py` (the `Blocked` signal and the park-or-ask decis
 (the notifier; add your own handler with `register()`). 
 `apply.py --parked` opens each parked job fresh, best score first (`--top` caps how many; `--url <job>` picks one).
 It checks the posting is still open (closed ones leave the list) and uses the saved link. Blockers ask you in the terminal
-instead of parking again. At the review prompt: `a` = I submitted it, `s` = skip for good (both leave the list),
+instead of parking again. At the review prompt: `a` = I submitted it, `s` = skip for good (both leave the list), `r` = keep filling from this page,
 Enter = not yet (it stays parked). Ctrl+C stops and leaves the rest parked.
 
 **Old parked jobs.** At the start of every `--parked` run, a job parked longer than `STALE_AFTER_DAYS` is checked
@@ -354,6 +354,12 @@ before you do that with a consent popup: it agrees for you every time. Other run
 can't be reached, the job is parked with the popup's text in the reason. Cookie banners are closed with reject or close,
 never accept. Sign-in boxes, bot checks and buttons such as Submit are never pressed. Your choices are in
 `data\popups.json`; see, add, remove or test them with `python -m tools.popups`. Self-test: `python -m tests.popups`
+
+**It stopped too early?** If you still see a Continue button or more pages, answer `r` at the last question instead of `a`.
+The program looks at the page you are on and keeps filling, page after page, then asks the last question again. Go to the
+right page in the browser first if you need to. Answers and files that are already there are kept, including ones you fixed
+by hand. If it doesn't know which button goes on, it lists the page's buttons and you pick one (buttons that send the
+application are never listed). `r` works in every run where you are asked, also with `--submit` and in the separate windows.
 
 **School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,

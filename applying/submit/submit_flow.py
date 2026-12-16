@@ -3,6 +3,7 @@
 from applying.submit import classify_outcome, click, policy
 from applying.park_reasons import Blocked
 from applying.run.notify import ping
+from applying.sites.carry_on import AGAIN, wants_again
 from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from runtime import control_file
@@ -50,13 +51,16 @@ def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) 
 
 def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> str:
     """--submit: you reviewed the form; y clicks Submit, n leaves it open, s skips the job for good.
-    Returns applied | submitted-unverified | skipped | opened. Raises Blocked when the click did not happen or the site refused."""
+    Returns applied | submitted-unverified | skipped | opened, or "again" for r (fill again from this page). Raises Blocked when the click did not happen or the site refused."""
     open_items = sum(len(r.attention) for r in report_pages)
     if open_items:
         warn(f"{open_items} field(s) above still need you. Fix them in the browser before you answer y.")
     ping()   # a question is waiting for you
     reply = ask("\n  Review the form and fix anything in the browser.\n"
-                "  Submit this application?  y = click Submit,  n = not yet,  s = skip this job for good: ").strip().lower()
+                "  Submit this application?  y = click Submit,  n = not yet,  s = skip this job for good,\n"
+                "  r = it isn't finished: keep filling from this page: ").strip().lower()
+    if wants_again(reply):
+        return AGAIN
     if reply.startswith("s"):
         return "skipped"
     if not reply.startswith("y"):

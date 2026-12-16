@@ -50,6 +50,15 @@ SCAN_JS = r"""
     return found.length === 2 && found.every(b => /^(yes|no)$/i.test(txt(b))) ? found : null;
   };
 
+  // What a dropdown widget shows as chosen. Many (react-select) empty their box and draw the choice beside it.
+  const shownChoice = c => {
+    for (let e = c.parentElement, i = 0; e && i < 5 && e.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1; e = e.parentElement, i++) {
+      const hit = e.querySelector('[class*="single-value" i], [class*="singleValue"], [class*="multi-value" i], [class*="multiValue"]');
+      if (hit && vis(hit)) return txt(hit);
+    }
+    return '';
+  };
+
   document.querySelectorAll('[data-aj]').forEach(e => e.removeAttribute('data-aj'));  // ids from an earlier scan
   const out = [], radios = {};
   let n = 0;
@@ -100,7 +109,7 @@ SCAN_JS = r"""
     }
     const combo = c.getAttribute('role') === 'combobox' || c.getAttribute('aria-haspopup') === 'listbox';
     out.push({ id, kind: c.tagName === 'TEXTAREA' ? 'textarea' : (combo ? 'combobox' : 'text'),
-               label, required, options: [], value: c.value || '' });
+               label, required, options: [], value: c.value || (combo ? shownChoice(c) : '') });
   }
   for (const key in radios) {
     const members = radios[key];

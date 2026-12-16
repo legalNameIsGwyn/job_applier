@@ -8,7 +8,7 @@ window with the full details. In that window the tool fills the form, and then w
   - "waiting for your answer"                   the tool asked a question in that window; type the answer
 
 When you have submitted (or decided not to), answer the last question in that window:
-a = I submitted it,  s = skip this job for good,  Enter = not yet. The window then closes by itself.
+a = I submitted it,  s = skip this job for good,  Enter = not yet,  r = keep filling from this page. The window then closes by itself.
 These windows never click Submit: you do.
 
 How it works: the main program writes the documents (one at a time, because the local model does the
