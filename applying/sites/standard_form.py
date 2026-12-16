@@ -14,6 +14,7 @@ from applying.park_reasons import Blocked
 from applying.report import Report
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, set_field
 from applying.sites.form_scan_js import SCAN_JS
+from applying.sites.phone_box import only_country_code, type_number, with_country_code
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
 from runtime.run_mode import full_auto
@@ -89,7 +90,8 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                     pacing.field_pause(frame, full_auto())
                 continue
 
-            if f["value"]:  # already filled in (pre-filled by the site, or by an earlier run)
+            country_code = f["value"] if only_country_code(f) else ""   # "+1" in a phone box is not an answer yet
+            if f["value"] and not country_code:  # already filled in (pre-filled by the site, or by an earlier run)
                 run_log.log("FORM", "skip", field=label, why="already filled in")
                 continue
 
@@ -103,7 +105,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             if kind == "combobox":
                 options = open_combobox_options(frame, loc(f["id"]))
             value, source = answerer.answer({"label": label, "kind": kind, "options": options,
-                                             "required": bool(f["required"])})
+                                             "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):
                 close_dropdown(frame)  # we opened it to read the choices; leave it closed
@@ -124,7 +126,12 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                     run_log.log("FORM", "skip", field=label, why="a rule says leave it blank")
                 continue
 
-            set_field(frame, f, value)
+            if country_code:
+                value = with_country_code(country_code, value)
+                run_log.log("FORM", "only a country code was there", field=label, found=country_code)
+                type_number(loc(f["id"]), value)
+            else:
+                set_field(frame, f, value)
 
             shown = value if len(value) <= 60 else value[:57] + "..."
             report.filled.append((label, shown, source))
