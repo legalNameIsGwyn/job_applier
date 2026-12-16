@@ -121,9 +121,9 @@ def acquire_or_exit(mode: str, command: str = "") -> None:
     try:
         acquire(mode, command)
     except Held as held:
-        from console.lines import tag
-        tag("LOCK", f"Not starting: {held}", "bad")
-        tag("LOCK", "Another run is going. If it is really gone:  python -m tools.control status  and  unlock")
+        from views import ui
+        ui.tag("LOCK", f"Not starting: {held}", "bad")
+        ui.tag("LOCK", "Another run is going. If it is really gone:  python -m tools.control status  and  unlock")
         run_log.log("RUN", "refused", reason=str(held))
         run_log.log("RUN", "end", exit_code=EXIT_LOCKED, meaning="locked")
         raise SystemExit(EXIT_LOCKED)

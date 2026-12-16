@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from runtime import run_log
+from views import ui
 
 
 def load_learned(file: Path) -> dict:
@@ -25,5 +26,5 @@ def remember(file: Path, key: str, value: str) -> dict:
         os.replace(tmp, file)
         run_log.log("ANSWER", "saved to learned answers", question=key)
     except OSError as e:
-        print(f"  (could not save the answer: {e})")
+        ui.show(f"  (could not save the answer: {e})")
     return current

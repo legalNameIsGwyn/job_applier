@@ -41,11 +41,11 @@ from applying.terminal import show_banner
 from config.apply_settings import APPLY_MAX_PER_RUN
 from config.settings import MIN_SCORE, STALE_AFTER_DAYS
 from runtime import control_file, run_lock, run_log
-from console.lines import tag
 from runtime.stop_flag import request_stop, stop_requested
 from db.writes import init_db, set_apply_url
 from db.active_profile import active_profile_name
 from db.profile_cli import add_profile_arguments, select_profile_from_args
+from views import ui
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fill job applications in a browser. Submits only with --url and --submit, after you say y.")
@@ -79,7 +79,7 @@ if __name__ == "__main__":
         problem = full_auto_conflict(args)
         if problem:
             run_log.log("RUN", "refused", reason=problem)
-            tag("APPLY", problem, "bad")
+            ui.tag("APPLY", problem, "bad")
             finish(EXIT_ERROR)
         set_full_auto(True)
     show_banner("FULL-AUTO (unattended)" if args.full_auto else "FULL-AUTO", args.min_score)
@@ -96,11 +96,11 @@ if __name__ == "__main__":
         else:
             if args.recheck_links:
                 init_db()
-                tag("APPLY", f"Cleared {forget_missing_links()} 'no link found' result(s).")
+                ui.tag("APPLY", f"Cleared {forget_missing_links()} 'no link found' result(s).")
             if args.set_url:
                 init_db()
                 ok = set_apply_url(*args.set_url)
-                tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
+                ui.tag("APPLY", "Saved." if ok else "That job URL isn't in the database.")
             else:
                 if args.full_auto and not (args.list or args.url or args.top <= 0):
                     if not run_unattended_loop(args):   # apply, scrape, repeat until you stop it

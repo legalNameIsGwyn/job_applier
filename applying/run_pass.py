@@ -18,7 +18,6 @@ from config.apply_settings import AUTO_FIND_LINKS, CHECK_STILL_OPEN, LINKEDIN_CL
 from config.settings import MAX_CONSECUTIVE_FAILURES
 from runtime import control_file, daily_limits, pacing, run_log
 from console.job_card import fmt_score
-from console.lines import decision, job_head, note, step, tag
 from filtering.title_company import filter_reason
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop, stop_requested
@@ -27,6 +26,7 @@ from db.writes import init_db, record_application
 from db.active_profile import active_profile_name
 from documents.naming import job_folder
 from sheet.job_rows import handled_urls
+from views import ui
 
 PARALLEL_JOBS = getattr(_cfg, "PARALLEL_JOBS", 3)
 
@@ -38,12 +38,12 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
     for job in jobs:
         reason = filter_reason(job["title"], job["company"], job.get("description"))
         if reason:
-            decision("skip", f"skip: {job['title']} - {job['company']}: {reason.removeprefix('Filtered: ')}")
+            ui.decision("skip", f"skip: {job['title']} - {job['company']}: {reason.removeprefix('Filtered: ')}")
         else:
             keep.append(job)
     if len(keep) < len(jobs):
-        note(f"{len(jobs) - len(keep)} job(s) skipped by your current filters. "
-             "Run  python -m tools.recheck_jobs --filters  to mark them filtered for good.")
+        ui.note(f"{len(jobs) - len(keep)} job(s) skipped by your current filters. "
+                "Run  python -m tools.recheck_jobs --filters  to mark them filtered for good.")
     return keep
 
 
@@ -59,13 +59,13 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         auto_sync()   # a status you typed in the sheet is saved before jobs are chosen
     jobs = get_candidates(min_score, days, handled_urls, include_opened, url)
     if not jobs:
-        tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
+        ui.tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
         return PassResult()
     
     if not url:   # --url names a job on purpose, so it is never skipped
         jobs = drop_filtered(jobs)
         if not jobs:
-            tag("APPLY", "No jobs left to apply to after your current filters.")
+            ui.tag("APPLY", "No jobs left to apply to after your current filters.")
             return PassResult()
 
     parked = []   # jobs set aside this run
@@ -78,22 +78,22 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     handled = len(parked)   # jobs that got a status this pass (a posting parked by the LinkedIn step has one)
     for job in jobs:
         link, ats, reason = target_for(job)
-        print()
-        job_head(f"{fmt_score(job['match_score'])}  {job['title']}", job["company"], link or job["job_url"])
+        ui.show()
+        ui.job_head(f"{fmt_score(job['match_score'])}  {job['title']}", job["company"], link or job["job_url"])
         status = check_open(link) if (CHECK_STILL_OPEN and not reason) else "open"
         if reason:
-            decision("skip", f"skip: {reason}")
+            ui.decision("skip", f"skip: {reason}")
         elif status == "closed":
-            decision("bad", "closed: the posting is no longer open")
+            ui.decision("bad", "closed: the posting is no longer open")
             record_application(job["job_url"], "closed", apply_url=link, ats=ats)
             handled += 1
         else:
-            decision("ok", f"ready: {ats}{' (generic filler, best effort)' if ats in GENERIC_SITES else ''}")
+            ui.decision("ok", f"ready: {ats}{' (generic filler, best effort)' if ats in GENERIC_SITES else ''}")
             if status == "maybe_closed":
                 warn("The page text mentions the job being closed. Not recorded as closed; check it when the form opens.")
             ready.append((job, link, ats))
-    print()
-    tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
+    ui.show()
+    ui.tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
 
     if list_only or not ready or limit <= 0:
         show_parked_summary(parked)
@@ -109,7 +109,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        tag("APPLY", "Playwright isn't installed. Run:  pip install playwright   then   playwright install chromium")
+        ui.tag("APPLY", "Playwright isn't installed. Run:  pip install playwright   then   playwright install chromium")
         if full_auto():
             raise RuntimeError("Playwright isn't installed")   # the loop must not carry on without a browser
         return PassResult(handled=handled)
@@ -123,31 +123,31 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         try:
             for number, (job, link, ats) in enumerate(batch, 1):
                 if not control_file.checkpoint(f"before job {number}/{len(batch)}"):
-                    tag("APPLY", "Stopped.")
+                    ui.tag("APPLY", "Stopped.")
                     break
                 if not url:   # --url names a job on purpose, so the caps never hold it back
                     capped = daily_limits.cap_reason(active_profile_name(), ats)
                     if capped:
                         why, whole_day = capped
-                        decision("skip", f"skip: {job['title']} - {job['company']}: {why}")
+                        ui.decision("skip", f"skip: {job['title']} - {job['company']}: {why}")
                         run_log.log("APPLY", "held back by a cap", job=job["job_url"], ats=ats, why=why)
                         if whole_day:
-                            tag("APPLY", "Daily cap reached: no more applications today.", "warn")
+                            ui.tag("APPLY", "Daily cap reached: no more applications today.", "warn")
                             break
                         continue
                 if done and not pacing.between_jobs(full_auto()):
-                    tag("APPLY", "Stopped.")
+                    ui.tag("APPLY", "Stopped.")
                     break
 
-                step(None, "APPLYING", right=f"score {fmt_score(job['match_score'])}")
-                print()
-                job_head(job["title"], job["company"], link)
+                ui.step(None, "APPLYING", right=f"score {fmt_score(job['match_score'])}")
+                ui.show()
+                ui.job_head(job["title"], job["company"], link)
                 try:
                     status = apply_to_job(context, job, link, ats, submit=submit)
                 except KeyboardInterrupt:
-                    print()
+                    ui.show()
                     request_stop()
-                    tag("APPLY", "Stopped.")
+                    ui.tag("APPLY", "Stopped.")
                     break
                 except Blocked as b:
                     park_job(job, link, ats, b, number, len(batch), parked)
@@ -155,7 +155,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                     failures = 0
                     continue
                 except Exception as e:
-                    decision("bad", f"failed: {e}")
+                    ui.decision("bad", f"failed: {e}")
                     run_log.log("ERROR", "apply failed", job=job["job_url"], ats=ats, message=str(e))
                     if full_auto():   # record it, or the loop would pick this job again and again
                         park_job(job, link, ats, Blocked(FILL_ERROR, " ".join(str(e).split())[:120]), number, len(batch), parked)
@@ -163,7 +163,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                         failures += 1
                         if failures >= MAX_CONSECUTIVE_FAILURES:
                             trouble = True
-                            tag("APPLY", f"{failures} failures in a row: ending this pass.", "bad")
+                            ui.tag("APPLY", f"{failures} failures in a row: ending this pass.", "bad")
                             break
                     continue
                 record_application(job["job_url"], status, apply_url=link, ats=ats)
@@ -175,13 +175,13 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
                     try:
                         tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
                     except Exception as e:   # tracking must never break applying
-                        note(f"(couldn't start tracking: {e})")
+                        ui.note(f"(couldn't start tracking: {e})")
                 done += 1
                 show_result(status)
         finally:
             context.close()
-    print()
-    tag("APPLY", f"Opened {done} application(s).")
+    ui.show()
+    ui.tag("APPLY", f"Opened {done} application(s).")
     auto_sync()   # what was just applied to goes into the sheet
     show_parked_summary(parked)
     policy.show_summary()   # --full-auto: how many filled jobs would have been submitted

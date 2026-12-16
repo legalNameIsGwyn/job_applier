@@ -8,11 +8,11 @@ from config.settings import DESCRIPTION_CHARS_WRITING
 from config.writing_style import BRIDGE_PROMPT, STYLE_RULES, TRUTH_RULES
 from console.colors import paint
 from console.layout import INDENT, LABEL, wrap
-from console.lines import say
 from documents.style_checks import clean_style, slop_flags, unsupported_numbers
 from llm import ollama_client
 from llm.prompt_template import fill_prompt
 from scoring.resume_loader import resume_facts
+from views import ui
 
 MAX_BRIDGE_LINES = getattr(_settings, "MAX_BRIDGE_LINES", 2)
 BRIDGE_SCHEMA = {
@@ -34,10 +34,10 @@ BRIDGE_SCHEMA = {
 def bridge_line(b: dict, show_source: bool = False) -> None:
     """   bridge   <requirement>
                 → <resume line>"""
-    say("bridge", b["requirement"], "orange")
+    ui.say("bridge", b["requirement"], "orange")
     pad = INDENT + " " * (LABEL + 1)
     line = b["line"] + (f"  [from: {b['source']}]" if show_source and b.get("source") else "")
-    print(wrap(line, pad + paint("→ ", "gray"), pad + "  "))
+    ui.show(wrap(line, pad + paint("→ ", "gray"), pad + "  "))
 
 
 def bridgeable_gaps(job: dict) -> list[str]:
@@ -98,11 +98,11 @@ def suggest_bridges(job: dict, resume: dict, ask=None) -> list[dict]:
     return out[:MAX_BRIDGE_LINES]
 
 
-def review_bridges(bridges: list[dict], ask=input) -> list[dict]:
+def review_bridges(bridges: list[dict], ask=ui.ask) -> list[dict]:
     """Let you accept, edit or skip each proposed line (--suggest-bridges). An edited line is yours as written."""
     kept = []
     for b in bridges:
-        print(f"\n  Requirement:      {b['requirement']}\n  From your resume: {b['source']}\n  Line:             {b['line']}")
+        ui.show(f"\n  Requirement:      {b['requirement']}\n  From your resume: {b['source']}\n  Line:             {b['line']}")
         while True:
             reply = ask("  [A]ccept, [E]dit, [S]kip (Enter = accept): ").strip().lower()
             if reply in ("", "a"):

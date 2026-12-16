@@ -12,7 +12,6 @@ import shutil
 from pathlib import Path
 
 from config.settings import COVER_LETTER_FILENAME, NOTES_FILENAME, RESUME_FILENAME
-from console.lines import decision, say
 from documents.bridges import bridge_line, review_bridges, suggest_bridges
 from documents.cover_letter import write_cover_letter
 from documents.docx_builders import build_cover_letter, build_resume
@@ -21,10 +20,11 @@ from documents.naming import job_folder, name_fields, OUTPUT_DIR, render_name
 from documents.notes_file import notes_text
 from documents.tailor_resume import tailor_resume
 from scoring.resume_loader import load_resume
+from views import ui
 
 
 def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = False,
-                       mode: str | None = None, review: bool = False, ask=input) -> Path | None:
+                       mode: str | None = None, review: bool = False, ask=ui.ask) -> Path | None:
     """Create the resume, cover letter (.docx) and notes.txt for one job.
 
         mode: standard | bridge | boilerplate | auto; None uses TAILOR_MODE. review: check each bridge line yourself first.
@@ -34,7 +34,7 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
     """
     folder = job_folder(job, out_root)
     if folder.exists() and not force:
-        decision("skip", f"skipped: already exists ({folder.name})")
+        ui.decision("skip", f"skipped: already exists ({folder.name})")
         return None
 
     resume = load_resume()
@@ -50,14 +50,14 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
         try:
             bridges = suggest_bridges(job, resume)
         except Exception as e:
-            decision("warn", f"bridge: could not propose bridge lines ({e}); writing the standard letter")
+            ui.decision("warn", f"bridge: could not propose bridge lines ({e}); writing the standard letter")
         if review and bridges:
             bridges = review_bridges(bridges, ask=ask)
-    say("mode", f"{mode} ({why})", MODE_COLORS.get(mode))
+    ui.say("mode", f"{mode} ({why})", MODE_COLORS.get(mode))
     for b in bridges:
         bridge_line(b)
     if mode == "bridge" and not bridges:
-        say("bridge", "nothing on the resume honestly connects to this job's gaps, so the standard letter is used", "gray")
+        ui.say("bridge", "nothing on the resume honestly connects to this job's gaps, so the standard letter is used", "gray")
 
     tailored = tailor_resume(job, resume, mode, bridges)
     paragraphs, warnings = write_cover_letter(job, resume, mode, bridges)
@@ -74,7 +74,7 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
 
     notes = notes_text(job, resume, mode, why, paragraphs, bridges, warnings)
     (folder / NOTES_FILENAME).write_text(notes, encoding="utf-8")
-    decision("ok", f"created: {folder.name}")
+    ui.decision("ok", f"created: {folder.name}")
     for w in warnings:
-        decision("warn", f"check: {w}")
+        ui.decision("warn", f"check: {w}")
     return folder

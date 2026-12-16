@@ -5,11 +5,11 @@ import json
 from sqlalchemy import select
 
 from config.settings import DB_PATH
-from console.lines import tag
 from db.active_profile import active_profile_name, current_profile_id, get_or_create_profile
 from db.engine import create_tables, get_engine, session_scope
 from db.models import Application, Job, JobScore, utcnow
 from runtime.run_log import log as run_log
+from views import ui
 
 # match_score stored when scoring failed, so failures differ from a real 0 (auto-reject).
 FAILED_SCORE = -1.0
@@ -20,7 +20,7 @@ def init_db(db_path: str = DB_PATH) -> None:
     create_tables(get_engine(db_path))
     with session_scope(db_path) as s:
         get_or_create_profile(s, active_profile_name())
-    tag("DB", f"Initialized database at {db_path} (profile: {active_profile_name()})")
+    ui.tag("DB", f"Initialized database at {db_path} (profile: {active_profile_name()})")
 
 
 def get_scored_urls(db_path: str = DB_PATH) -> set[str]:

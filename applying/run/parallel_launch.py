@@ -29,8 +29,8 @@ from pathlib import Path
 
 from config.settings import PROJECT_DIR
 from applying.run.worker_status import read_status, write_status
-from console.lines import say, tag
 from db.active_profile import active_profile_name
+from views import ui
 
 RUNS_DIR = PROJECT_DIR / "data" / "apply_runs"
 
@@ -50,24 +50,24 @@ def launch_all(ready: list, parallel: int, prepare=None, poll: float = 2.0, spaw
     """
     spawn = spawn or _spawn
     if spawn is _spawn and os.name != "nt":
-        tag("APPLY", "Separate terminal windows are only set up for Windows. Use  --parallel 1  here.")
+        ui.tag("APPLY", "Separate terminal windows are only set up for Windows. Use  --parallel 1  here.")
         return []
     run_dir = RUNS_DIR / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     total = len(ready)
     parallel = max(1, min(parallel, total))
-    tag("APPLY", f"{total} application(s), {parallel} window(s) at a time. Details are in each window; "
-          f"this one shows progress.\n")
+    ui.tag("APPLY", f"{total} application(s), {parallel} window(s) at a time. Details are in each window; "
+             f"this one shows progress.\n")
 
     queue = []
     for n, (job, link, ats) in enumerate(ready, start=1):
         label = f"{job['title'][:38]} - {job['company'][:22]}"
         if prepare:
-            tag("APPLY", f"Documents {n}/{total}: {label}")
+            ui.tag("APPLY", f"Documents {n}/{total}: {label}")
             try:
                 prepare(job)
             except Exception as e:
-                tag("APPLY", f"Couldn't make the documents ({type(e).__name__}: {e}). Skipping this job.", "bad")
+                ui.tag("APPLY", f"Couldn't make the documents ({type(e).__name__}: {e}). Skipping this job.", "bad")
                 continue
         spec, status = run_dir / f"job{n}.json", run_dir / f"job{n}.status.json"
         spec.write_text(json.dumps({"job": job, "link": link, "ats": ats, "n": n, "total": total,
@@ -81,30 +81,30 @@ def launch_all(ready: list, parallel: int, prepare=None, poll: float = 2.0, spaw
             while queue and len(running) < parallel:
                 item = queue.pop(0)
                 running[item["n"]] = (spawn(item["spec"]), item)
-                tag("APPLY", f"Opened window {item['n']}/{total}: {item['label']}")
+                ui.tag("APPLY", f"Opened window {item['n']}/{total}: {item['label']}")
             for n, (proc, item) in list(running.items()):
                 st = read_status(item["status"])
                 text = st.get("text", "")
                 if text and shown.get(n) != text:
-                    say(f"[{n}/{total}]", f"{item['label']}: {text}")
+                    ui.say(f"[{n}/{total}]", f"{item['label']}: {text}")
                     shown[n] = text
                 if proc.poll() is not None:
                     del running[n]
                     st = read_status(item["status"])
                     if st.get("state") not in ("done", "error"):
-                        say(f"[{n}/{total}]", f"{item['label']}: window closed before finishing (not recorded)", "yellow")
+                        ui.say(f"[{n}/{total}]", f"{item['label']}: window closed before finishing (not recorded)", "yellow")
                         st = {"state": "closed", "text": "window closed before finishing"}
                     results.append({"n": n, "label": item["label"], **st})
             time.sleep(poll)
     except KeyboardInterrupt:
-        print()
-        tag("APPLY", "Stopped watching. Windows that are already open keep running on their own.")
+        ui.show()
+        ui.tag("APPLY", "Stopped watching. Windows that are already open keep running on their own.")
         return results
 
-    print()
+    ui.show()
 
-    tag("APPLY", f"Finished {len(results)} application(s):")
+    ui.tag("APPLY", f"Finished {len(results)} application(s):")
     for r in sorted(results, key=lambda r: r["n"]):
-        say(f"{r['n']}.", f"{r['label']}: {r.get('text', r.get('state'))}",
-            {"done": "green", "error": "red", "closed": "yellow"}.get(r.get("state")))
+        ui.say(f"{r['n']}.", f"{r['label']}: {r.get('text', r.get('state'))}",
+               {"done": "green", "error": "red", "closed": "yellow"}.get(r.get("state")))
     return results

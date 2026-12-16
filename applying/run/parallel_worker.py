@@ -13,9 +13,9 @@ from applying.one_job import apply_to_job
 from applying.run.worker_status import write_status
 from applying.terminal import print_report, show_banner, show_result, style_prompt
 from config.settings import PROJECT_DIR
-from console.lines import decision, job_head, note, step
 from db.writes import record_application
 from runtime.run_mode import set_parking
+from views import ui
 
 PARALLEL_PROFILE_DIR = Path(getattr(_cfg, "PARALLEL_PROFILE_DIR", PROJECT_DIR / "browser_profile_workers"))
 
@@ -44,7 +44,7 @@ def _copy_profile(src: Path, dst: Path) -> None:
     try:
         shutil.copytree(src, dst, ignore=PROFILE_SKIP, dirs_exist_ok=True)
     except shutil.Error as e:   # a few locked files: the rest is copied, which is what matters
-        print(f"  (couldn't copy {len(e.args[0])} profile file(s); continuing)")
+        ui.show(f"  (couldn't copy {len(e.args[0])} profile file(s); continuing)")
 
 
 def worker_main(spec_path: str) -> int:
@@ -63,10 +63,10 @@ def worker_main(spec_path: str) -> int:
         from config.settings import MIN_SCORE
         show_banner(f"FULL-AUTO {n}/{total}", MIN_SCORE)
     except Exception as e:
-        note(f"(could not show the header: {e})")
-    step(None, f"APPLYING {n}/{total}", right=f"score {job['match_score']:g}")
-    print()
-    job_head(job["title"], job["company"], link)
+        ui.note(f"(could not show the header: {e})")
+    ui.step(None, f"APPLYING {n}/{total}", right=f"score {job['match_score']:g}")
+    ui.show()
+    ui.job_head(job["title"], job["company"], link)
     status("working", "starting a browser window")
 
     profile = PARALLEL_PROFILE_DIR / f"{spec['run']}_job{n}"
@@ -91,11 +91,11 @@ def worker_main(spec_path: str) -> int:
                 _set_title(f"[{n}/{total}] QUESTION - {job['company'][:26]}")
             status("waiting", text)
             try:
-                return input(style_prompt(prompt))
+                return ui.ask(style_prompt(prompt))
             finally:
                 status("working", "working")
 
-        note("Copying your browser profile...")
+        ui.note("Copying your browser profile...")
         _copy_profile(_cfg.BROWSER_PROFILE_DIR, profile)
         status("working", "filling the form")
         with sync_playwright() as p:
@@ -112,18 +112,18 @@ def worker_main(spec_path: str) -> int:
                 from documents.naming import job_folder
                 tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
             except Exception as e:                   # tracking must never break applying
-                note(f"(couldn't start tracking: {e})")
+                ui.note(f"(couldn't start tracking: {e})")
         status("done", {"applied": "applied (recorded)", "skipped": "skipped for good", "opened": "left open, not finished",
                         "closed": "posting is closed"}.get(result, result))
-        print()
+        ui.show()
         show_result(result)
     except KeyboardInterrupt:
         status("error", "stopped with Ctrl-C (not recorded)")
         failed = True
     except Exception as e:
         status("error", f"failed: {type(e).__name__}: {e}")
-        print()
-        decision("bad", f"failed: {type(e).__name__}: {e}")
+        ui.show()
+        ui.decision("bad", f"failed: {type(e).__name__}: {e}")
         traceback.print_exc()
         failed = True
     finally:
@@ -131,11 +131,11 @@ def worker_main(spec_path: str) -> int:
 
     if failed:
         try:
-            input("\nPress Enter to close this window: ")
+            ui.ask("\nPress Enter to close this window: ")
         except (EOFError, KeyboardInterrupt):
             pass
         return 1
-    note("Closing this window...")
+    ui.note("Closing this window...")
     time.sleep(3)
     return 0
 

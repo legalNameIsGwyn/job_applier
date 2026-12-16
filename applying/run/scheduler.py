@@ -23,9 +23,9 @@ from typing import Callable
 
 import config.apply_settings as _cfg
 from applying.run.loop_state import load_state, loop_setting, save_state, time_text
-from console.lines import tag
 from runtime import control_file, run_log
 from runtime.stop_flag import request_stop, stop_requested, stop_requests, wait
+from views import ui
 
 MAX_PASSES = 100        # a safety stop for one apply stage (a pass handles up to --top jobs)
 SLICE_SECONDS = 10.0    # a wait is cut into pieces this long, so pause and stop are noticed
@@ -69,8 +69,8 @@ def apply_stage(apply_pass: Callable[[], PassResult]) -> tuple[int, bool, bool]:
         if result.handled == 0:
             break
     else:
-        tag("LOOP", f"apply stage stopped after {MAX_PASSES} passes (a safety limit).", "warn")
-    tag("LOOP", f"apply stage done: {total} job(s) in {passes} pass(es).")
+        ui.tag("LOOP", f"apply stage stopped after {MAX_PASSES} passes (a safety limit).", "warn")
+    ui.tag("LOOP", f"apply stage done: {total} job(s) in {passes} pass(es).")
     return total, False, False
 
 
@@ -100,7 +100,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
         failures += 1
         run_log.log("LOOP", "failure", reason=reason, in_a_row=failures, breaker=breaker)
         if breaker and failures >= int(breaker):
-            tag("LOOP", f"circuit open: {failures} failures in a row (last: {reason}). Ending the run; fix the cause and start it again.", "bad")
+            ui.tag("LOOP", f"circuit open: {failures} failures in a row (last: {reason}). Ending the run; fix the cause and start it again.", "bad")
             run_log.log("LOOP", "circuit open", failures=failures, reason=reason)
             return True
         return False
@@ -117,7 +117,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             minutes = state["backoff_minutes"]
             state["backoff_minutes"] = min(minutes * 2, cap)
             save_state(profile, state)
-            tag("LOOP", f"too many failures in a row: waiting {minutes:g} min, then the apply stage runs again (no scrape).", "bad")
+            ui.tag("LOOP", f"too many failures in a row: waiting {minutes:g} min, then the apply stage runs again (no scrape).", "bad")
             if not wait_for(minutes * 60, clock, waiter):
                 return True
             continue
@@ -125,11 +125,11 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             state["backoff_minutes"] = start
             save_state(profile, state)
         if cycles is not None and scrapes >= cycles:
-            tag("LOOP", f"done: {scrapes} scrape(s), as asked with --cycles.")
+            ui.tag("LOOP", f"done: {scrapes} scrape(s), as asked with --cycles.")
             return not last_scrape_failed
         remaining = state["next_scrape_at"] - clock()
         if remaining > 0:
-            tag("LOOP", f"next scrape not before {time_text(state['next_scrape_at'])}: waiting {remaining / 60:.0f} min.")
+            ui.tag("LOOP", f"next scrape not before {time_text(state['next_scrape_at'])}: waiting {remaining / 60:.0f} min.")
             if not wait_for(remaining, clock, waiter):
                 return True
         if not control_file.checkpoint("before the scrape"):
@@ -137,7 +137,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
         state["next_scrape_at"] = clock() + gap * 60       # the minimum gap counts from the start, even if the scrape crashes
         save_state(profile, state)
         before = stop_requests()
-        tag("LOOP", "scraping (the same as python find.py).")
+        ui.tag("LOOP", "scraping (the same as python find.py).")
         try:
             new = scrape()
         except Exception as e:                              # a crash is a failure, not the end of an always-on run
@@ -145,30 +145,30 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
             last_scrape_failed = True
             message = " ".join(str(e).split())[:200]
             run_log.log("ERROR", "scrape failed", error=type(e).__name__, message=message)
-            tag("LOOP", f"the scrape failed ({type(e).__name__}: {message}).", "bad")
+            ui.tag("LOOP", f"the scrape failed ({type(e).__name__}: {message}).", "bad")
             if breaker_trips("scrape crashed"):
                 return False
             minutes = state["backoff_minutes"]
             state["next_scrape_at"] = max(state["next_scrape_at"], clock() + minutes * 60)
             state["backoff_minutes"] = min(minutes * 2, cap)
             save_state(profile, state)
-            tag("LOOP", f"trying again not before {time_text(state['next_scrape_at'])}.", "warn")
+            ui.tag("LOOP", f"trying again not before {time_text(state['next_scrape_at'])}.", "warn")
             continue
         scrapes += 1
         last_scrape_failed = False
         failures = 0                                        # a scrape that worked ends a failure streak
         if stop_requests() > before:                        # find.py clears the stop flag itself, so count the requests
             request_stop()
-            tag("LOOP", "stop requested during the scrape: ending the run.", "warn")
+            ui.tag("LOOP", "stop requested during the scrape: ending the run.", "warn")
             return True
         if not control_file.checkpoint("after the scrape"):
             return True
         if new > 0:
             state["backoff_minutes"] = start
-            tag("LOOP", f"{new} new job(s): back to the apply stage.")
+            ui.tag("LOOP", f"{new} new job(s): back to the apply stage.")
         else:
             minutes = state["backoff_minutes"]
             state["next_scrape_at"] = max(state["next_scrape_at"], clock() + minutes * 60)
             state["backoff_minutes"] = min(minutes * 2, cap)
-            tag("LOOP", f"nothing new: the next scrape is not before {time_text(state['next_scrape_at'])} ({minutes:g} min).")
+            ui.tag("LOOP", f"nothing new: the next scrape is not before {time_text(state['next_scrape_at'])} ({minutes:g} min).")
         save_state(profile, state)

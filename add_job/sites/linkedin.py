@@ -67,7 +67,7 @@ def fetch(url: str) -> Posting:
     import requests
     from config.settings import DESCRIPTION_FETCH_ATTEMPTS, RATE_LIMIT_BACKOFF_SECONDS
     from scraping import linkedin_page
-    from console.lines import tag
+    from views import ui
 
     session = requests.Session()
     session.headers.update(linkedin_page.REQUEST_HEADERS)
@@ -83,7 +83,7 @@ def fetch(url: str) -> Posting:
                 raise IntakeError(f"LinkedIn still says too many requests after {tries} tries. Wait a few minutes "
                                   "(or longer after heavy scraping) and try again.") from None
             wait = RATE_LIMIT_BACKOFF_SECONDS * attempt
-            tag("ADDJOB", f"LinkedIn says too many requests (429). Waiting {wait}s... (try {attempt}/{tries}; Ctrl-C to give up)", "warn")
+            ui.tag("ADDJOB", f"LinkedIn says too many requests (429). Waiting {wait}s... (try {attempt}/{tries}; Ctrl-C to give up)", "warn")
             _sleep(wait)
         except linkedin_page.PostingGone:
             raise IntakeError("LinkedIn says this posting no longer exists.") from None

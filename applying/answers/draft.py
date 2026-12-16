@@ -7,6 +7,7 @@ from documents.style_checks import clean_style
 from llm.ollama_client import ask_json
 from runtime import run_log
 from scoring.resume_loader import resume_facts
+from views import ui
 
 
 def draft_answer(question: str, resume: dict, job: dict) -> str | None:
@@ -29,7 +30,7 @@ def draft_answer(question: str, resume: dict, job: dict) -> str | None:
         text = clean_style(str(ask_json(prompt, schema).get("answer", "")).strip())
     except Exception as e:
         run_log.log("ERROR", "draft failed", message=str(e))
-        print(f"  (the model could not draft an answer: {e})")
+        ui.show(f"  (the model could not draft an answer: {e})")
         return None
     if DRAFT_SELF_CHECK and text:
         text = verify_draft(question, text, resume_facts(resume), ask_json)
@@ -63,10 +64,10 @@ def verify_draft(question: str, draft: str, facts: str, ask_model) -> str | None
         corrected = str(result.get("corrected", "")).strip()
     except Exception as e:
         run_log.log("ERROR", "draft self-check failed", message=str(e))
-        print(f"  (could not check the draft against your resume: {e}; not using it)")
+        ui.show(f"  (could not check the draft against your resume: {e}; not using it)")
         return None
     if not unsupported:
         return draft
     run_log.log("MODEL", "self-check removed claims", count=len(unsupported))
-    print(f"  (self-check removed {len(unsupported)} claim(s) your resume doesn't support)")
+    ui.show(f"  (self-check removed {len(unsupported)} claim(s) your resume doesn't support)")
     return corrected or None

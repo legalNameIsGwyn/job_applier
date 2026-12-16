@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 import config.settings as _settings
-from console.lines import tag
+from views import ui
 
 COLUMNS = ["job_url", "score", "compat_pct", "title",  "folder", "status", "changed_by", "notes", "company", "location", "mode", "date", "last_checked"]
 SYNC_COLUMNS = ("status", "changed_by", "notes")   # the cells sheet/auto_sync.py may write
@@ -34,7 +34,7 @@ _announced: set[str] = set()   # messages already printed this run, so they aren
 def _once(key: str, message: str) -> None:
     if key not in _announced:
         _announced.add(key)
-        tag("CSV", message)
+        ui.tag("CSV", message)
 
 
 def sheet_enabled() -> bool:
@@ -247,11 +247,11 @@ def save_rows(path: Path, fields: list[str], rows: list[dict], retry_note: str) 
         tmp.replace(path)
     except PermissionError:
         tmp.unlink(missing_ok=True)
-        tag("CSV", f"Could not write {path.name}. Is it open in Excel? Close it; {retry_note}.")
+        ui.tag("CSV", f"Could not write {path.name}. Is it open in Excel? Close it; {retry_note}.")
         return False
     except OSError as e:
         tmp.unlink(missing_ok=True)
-        tag("CSV", f"Could not write {path.name}: {e}")
+        ui.tag("CSV", f"Could not write {path.name}: {e}")
         return False
     return True
 
@@ -261,5 +261,5 @@ def load_rows(path: Path):
     try:
         return _load(path)
     except _READ_ERRORS as e:
-        tag("CSV", f"Could not read {path.name} ({e}); leaving it alone.")
+        ui.tag("CSV", f"Could not read {path.name} ({e}); leaving it alone.")
         return None

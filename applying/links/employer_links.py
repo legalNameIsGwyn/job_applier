@@ -4,9 +4,9 @@ from applying.links.ats_detect import application_url, detect_ats, IMPLEMENTED, 
 from applying.links.link_markers import EASY_APPLY, NO_LINK, NO_LINK_MARKERS, RECHECKABLE_MARKERS
 from config.apply_settings import ENABLED_SITES, FIND_LINKS_MAX
 from config.settings import DB_PATH
-from console.lines import tag
 from db.writes import clear_missing_link_markers
 from db.writes import set_apply_url
+from views import ui
 
 
 def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
@@ -55,20 +55,20 @@ def find_employer_links(jobs: list[dict]) -> int:
     try:
         from applying.links.company_boards import LinkFinder
     except ImportError:
-        tag("APPLY", "ats_lookup.py not found; skipping the company-board search.")
+        ui.tag("APPLY", "ats_lookup.py not found; skipping the company-board search.")
         return 0
 
     todo = [j for j in jobs if not j.get("apply_url") and "linkedin.com" in j["job_url"]][:FIND_LINKS_MAX]
     if not todo:
         return 0
-    tag("APPLY", f"Searching company job boards (Greenhouse, Lever, Ashby) for {len(todo)} job(s)...")
+    ui.tag("APPLY", f"Searching company job boards (Greenhouse, Lever, Ashby) for {len(todo)} job(s)...")
     finder, found = LinkFinder(), 0
     for job in todo:
         link = finder.find(job["company"], job["title"], job.get("location", ""))
         set_apply_url(job["job_url"], link or NO_LINK)
         job["apply_url"] = link or NO_LINK
         found += bool(link)
-    tag("APPLY", f"Found a direct application page for {found} of {len(todo)}.")
+    ui.tag("APPLY", f"Found a direct application page for {found} of {len(todo)}.")
     return len(todo)
 
 

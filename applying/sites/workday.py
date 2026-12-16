@@ -18,8 +18,8 @@ from applying.park_reasons import NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIG
 from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log, visible
 from applying.sites.standard_form import fill_form
 from runtime import run_log
-from console.lines import tag
 from still_open.closed_text import closed_in_text
+from views import ui
 
 NEXT_BUTTONS = ('[data-automation-id="pageFooterNextButton"], '
                 '[data-automation-id="bottom-navigation-next-button"]')
@@ -120,13 +120,13 @@ def _start_application(page, resume_file, ask) -> None:
         parts = urlsplit(page.url)
         path = parts.path.rstrip("/")
         if not path.endswith("/apply"):
-            tag("WORKDAY", "Couldn't find the Apply button; opening the posting's /apply address instead.")
+            ui.tag("WORKDAY", "Couldn't find the Apply button; opening the posting's /apply address instead.")
             try:
                 page.goto(urlunsplit((parts.scheme, parts.netloc, path + "/apply", parts.query, "")),
                           timeout=45000, wait_until="domcontentloaded")
                 page.wait_for_timeout(3000)
             except Exception as e:
-                tag("WORKDAY", f"Could not open it: {type(e).__name__}", "warn")
+                ui.tag("WORKDAY", f"Could not open it: {type(e).__name__}", "warn")
         if not _in_application_already(page):
             stop_or_ask(NO_APPLY_BUTTON, "\n  Still no Apply button. Click Apply yourself in the browser window "
                         "(leave the page on the sign-in or autofill step), then press Enter here: ", ask,
@@ -148,7 +148,7 @@ def _start_application(page, resume_file, ask) -> None:
                 run_log.log("WORKDAY", "click", target="Continue after autofill")
                 cont.first.click(timeout=5000)
         except Exception as e:
-            tag("WORKDAY", f"Could not use Autofill with Resume: {type(e).__name__}; continuing manually", "warn")
+            ui.tag("WORKDAY", f"Could not use Autofill with Resume: {type(e).__name__}; continuing manually", "warn")
         return
     manual = page.locator('[data-automation-id="applyManually"]').or_(
         page.get_by_text(re.compile(r"apply manually", re.I))).filter(visible=True)
@@ -157,7 +157,7 @@ def _start_application(page, resume_file, ask) -> None:
         manual.first.click(timeout=5000)
 
 
-def _run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
+def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask, show=ui.show, show_report=None,
                      auto_advance=True, max_steps=12) -> str:
     """Walk the Workday wizard. Returns "review" (ready for you), "closed" or "stopped"."""
     run_log.log("WORKDAY", "open page", url=link)

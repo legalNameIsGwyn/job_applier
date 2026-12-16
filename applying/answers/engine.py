@@ -23,12 +23,13 @@ from config.answers import ANSWER_RULES, NEVER_ANSWER
 from config.apply_settings import ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRAFT_FREE_TEXT, LEARNED_ANSWERS_FILE
 from runtime.run_mode import full_auto, parking_enabled
 from scoring.resume_loader import resume_values
+from views import ui
 
 
 class Answerer:
     """Answers form questions for one job. `ask` is input() by default (a stand-in in tests)."""
 
-    def __init__(self, resume: dict, job: dict, ask=input, learned_file=LEARNED_ANSWERS_FILE,
+    def __init__(self, resume: dict, job: dict, ask=ui.ask, learned_file=LEARNED_ANSWERS_FILE,
                  ask_unknown: bool = ASK_ABOUT_UNKNOWN, draft_free_text: bool = DRAFT_FREE_TEXT,
                  drafter=None, answer_optional: bool = ANSWER_OPTIONAL_FIELDS):
         self.resume = resume

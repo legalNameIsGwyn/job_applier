@@ -18,9 +18,9 @@ def enable_soft_stop():
 
     def on_ctrl_c(signum, frame):
         if not stop_requested():
-            from console.lines import decision
-            print()
-            decision("warn", "stopping: finishing the current request, then moving on")
+            from views import ui
+            ui.show()
+            ui.decision("warn", "stopping: finishing the current request, then moving on")
         request_stop()
 
     previous = signal.signal(signal.SIGINT, on_ctrl_c)

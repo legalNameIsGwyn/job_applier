@@ -26,6 +26,7 @@ from applying.sites.standard_form import fill_form
 from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log
 from runtime import run_log
 from still_open.closed_text import closed_in_text
+from views import ui
 
 # Buttons that move forward without sending anything.
 NEXT_RE = re.compile(
@@ -76,7 +77,7 @@ def _signature(page, frame) -> str:
     return page.url + "|" + "|".join(labels)
 
 
-def _run_application(page, link, answerer, resume_file, letter_file, ask=input, show=print, show_report=None,
+def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask, show=ui.show, show_report=None,
                      auto_advance=True, max_steps=10, timeout_ms=30000) -> str:
     """Fill the application. Returns "review" (ready for you), "closed", "noform" or "stopped"."""
     frame = open_generic_form(page, link, timeout_ms)

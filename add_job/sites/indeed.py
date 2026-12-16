@@ -10,6 +10,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 from add_job.types import clean_text, IntakeError, Posting
+from views import ui
 
 NAME = "indeed"
 
@@ -98,8 +99,8 @@ def fetch(url: str) -> Posting:
             html, told = page.content(), False
             while indeed_browser.classify(html) == "unknown" and time.time() < deadline:
                 if not told:   # a bot check: leave the window open for the person to solve it
-                    print("   Indeed is showing a check page. Solve it in the browser window; waiting up to "
-                          f"{WAIT_FOR_YOU_SECONDS} seconds...")
+                    ui.show("   Indeed is showing a check page. Solve it in the browser window; waiting up to "
+                            f"{WAIT_FOR_YOU_SECONDS} seconds...")
                     told = True
                 time.sleep(2)
                 html = page.content()

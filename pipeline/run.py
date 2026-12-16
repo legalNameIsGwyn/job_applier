@@ -7,7 +7,6 @@ from runtime.run_mode import full_auto
 from config.settings import (
     HOURS_OLD, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, RESULTS_WANTED,
 )
-from console.lines import banner, decision, note, say
 from scoring.resume_loader import load_resume
 from llm.ollama_client import MODEL
 from sheet.auto_sync import auto_sync
@@ -20,6 +19,7 @@ from pipeline.stage_recheck import ask_unanswered, recheck_saved
 from pipeline.stage_results import show_results
 from pipeline.stage_scoring import score_jobs
 from pipeline.stage_scrape import new_jobs, scrape
+from views import ui
 
 
 def show_summary(already_shown: set[str] | None = None) -> None:
@@ -34,7 +34,7 @@ def show_summary(already_shown: set[str] | None = None) -> None:
         from pipeline.summary import print_summary
         print_summary(already_shown=already_shown)
     except Exception as e:
-        decision("warn", f"summary skipped: {e}")
+        ui.decision("warn", f"summary skipped: {e}")
 
 
 async def run_pipeline(
@@ -67,15 +67,15 @@ async def run_pipeline(
         asyncio.run(run_pipeline(["linkedin"], ["junior software engineer", "python developer"], "Norfolk, VA"))
     """
     init_db()
-    banner(active_profile_name(), "FULL-AUTO (scrape)" if full_auto() else "SEMI-AUTO", MODEL, load_resume().get("name", "unknown"),
-           doc_min_score, datetime.now().strftime("%a %Y-%m-%d %H:%M"))
+    ui.banner(active_profile_name(), "FULL-AUTO (scrape)" if full_auto() else "SEMI-AUTO", MODEL, load_resume().get("name", "unknown"),
+              doc_min_score, datetime.now().strftime("%a %Y-%m-%d %H:%M"))
     auto_sync()   # a status you typed in the sheet is saved before anything is scraped, scored or skipped
 
     search_terms = [search_term] if isinstance(search_term, str) else list(search_term)
     df = await scrape(site_names, search_terms, location, results_wanted, hours_old)
     if df.empty:
-        print()
-        decision("warn", "nothing found: the scrapers returned no jobs")
+        ui.show()
+        ui.decision("warn", "nothing found: the scrapers returned no jobs")
         show_summary()
         return
 
@@ -86,11 +86,11 @@ async def run_pipeline(
         return
 
     if todo.empty:
-        print()
-        say("result", "nothing new to score")
+        ui.show()
+        ui.say("result", "nothing new to score")
         if skipped:
-            note("Jobs without descriptions usually mean LinkedIn is rate limiting; "
-                 "wait a while or lower results_wanted.")
+            ui.note("Jobs without descriptions usually mean LinkedIn is rate limiting; "
+                    "wait a while or lower results_wanted.")
         unanswered = recheck_saved(set(df["job_url"]))
         if make_docs:  # still catch up on documents for jobs scored earlier
             generate_documents(doc_min_score, max_docs)
@@ -103,12 +103,12 @@ async def run_pipeline(
     shown_urls = show_results(scored.results, rejected + closed + scored.filtered, scored.duplicates, doc_min_score)
 
     if make_docs and scored.model_down:
-        print()
-        decision("warn", f"documents skipped: scoring failed {MAX_CONSECUTIVE_FAILURES} times in a row, so the model is "
-                         "probably down. Start Ollama and run again to make them.")
+        ui.show()
+        ui.decision("warn", f"documents skipped: scoring failed {MAX_CONSECUTIVE_FAILURES} times in a row, so the model is "
+                            "probably down. Start Ollama and run again to make them.")
     elif make_docs:
         generate_documents(doc_min_score, max_docs)
 
     show_summary(shown_urls)
     ask_unanswered(unanswered)
-    print()
+    ui.show()

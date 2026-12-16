@@ -23,6 +23,7 @@ from config.settings import DESCRIPTION_CHARS_WRITING
 from runtime import run_log
 from console.colors import paint
 from console.layout import INDENT
+from views import ui
 
 MODES = ("off", "flag", "replace", "ask")
 REVIEWED_SOURCES = ("rule", "learned", "draft")   # what you typed yourself ("asked") is not second-guessed
@@ -119,11 +120,11 @@ def apply_verdicts(frame, report, problems: list[dict], mode: str, ask) -> None:
             if mode == "replace" and suggestion:
                 _replace(frame, report, item, suggestion)
             elif attended:
-                print(f"{INDENT}{paint('review', 'orange', True)} {item['label'][:60]}")
-                print(f"{INDENT}  answer: {item.get('value') or '(blank)'}")
-                print(f"{INDENT}  problem: {problem}")
+                ui.show(f"{INDENT}{paint('review', 'orange', True)} {item['label'][:60]}")
+                ui.show(f"{INDENT}  answer: {item.get('value') or '(blank)'}")
+                ui.show(f"{INDENT}  problem: {problem}")
                 if suggestion:
-                    print(f"{INDENT}  suggestion: {suggestion}")
+                    ui.show(f"{INDENT}  suggestion: {suggestion}")
                 ping()   # waiting for your choice
                 reply = ask(f"{INDENT}  Enter = keep it" + (",  y = use the suggestion" if suggestion else "") + ",  or type your own answer: ").strip()
                 if reply.lower() == "y" and suggestion:
@@ -156,6 +157,6 @@ def review_page(frame, answerer, report, ask_model=None) -> None:
         run_log.log("REVIEW", "checked", fields=len(items), problems=len(problems))
     except Exception as e:
         run_log.log("ERROR", "answer review failed", message=str(e))
-        print(f"{INDENT}(the answer review was skipped: {e})")
+        ui.show(f"{INDENT}(the answer review was skipped: {e})")
         return
     apply_verdicts(frame, report, problems, mode, answerer.ask)

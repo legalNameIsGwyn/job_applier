@@ -12,11 +12,11 @@ from datetime import date
 import pandas as pd
 
 from config.settings import CHECK_AVAILABILITY_OTHER_SITES, DESCRIPTION_FETCH_DELAY
-from console.lines import tag
 from jobinfo.job_label import short_label
 from runtime.stop_flag import stop_requested, wait as stop_wait
 from still_open import indeed_browser, indeed_policy
 from still_open.check_url import check_open
+from views import ui
 
 
 def mark_closed_elsewhere(df: pd.DataFrame, enabled: bool = CHECK_AVAILABILITY_OTHER_SITES, check=check_open,
@@ -36,7 +36,7 @@ def mark_closed_elsewhere(df: pd.DataFrame, enabled: bool = CHECK_AVAILABILITY_O
             and worth_asking(str(row["job_url"]))]
     if not todo:
         return df
-    tag("AVAILABILITY", f"Asking {len(todo)} job(s) on other sites whether they are still open.")
+    ui.tag("AVAILABILITY", f"Asking {len(todo)} job(s) on other sites whether they are still open.")
     try:
         return _ask_other_sites(df, todo, check, delay)
     finally:
@@ -46,15 +46,15 @@ def mark_closed_elsewhere(df: pd.DataFrame, enabled: bool = CHECK_AVAILABILITY_O
 def _ask_other_sites(df, todo, check, delay):
     for n, idx in enumerate(todo, start=1):
         if stop_requested():
-            tag("AVAILABILITY", "Stopped by you. The jobs not asked about yet are kept as open.", "warn")
+            ui.tag("AVAILABILITY", "Stopped by you. The jobs not asked about yet are kept as open.", "warn")
             break
         row = df.loc[idx]
         status = check(row["job_url"])
         if status == "closed":
             df.at[idx, "closed"] = True
-            tag("AVAILABILITY", f"{n}/{len(todo)}: {short_label(row)}: closed", "warn")
+            ui.tag("AVAILABILITY", f"{n}/{len(todo)}: {short_label(row)}: closed", "warn")
         else:
-            tag("AVAILABILITY", f"{n}/{len(todo)}: {short_label(row)}: {'open' if status == 'open' else 'no answer, kept'}")
+            ui.tag("AVAILABILITY", f"{n}/{len(todo)}: {short_label(row)}: {'open' if status == 'open' else 'no answer, kept'}")
         if n < len(todo):
             stop_wait(random.uniform(*delay))
     return df

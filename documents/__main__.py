@@ -30,7 +30,6 @@ see the file-name templates in config/settings.py. Always read the cover letter 
 
 import argparse
 
-from console.lines import decision, job_head, say, step
 from db.job_queries import get_job_by_url, get_jobs
 from db.profile_cli import add_profile_arguments, select_profile_from_args
 from documents.bridges import bridge_line, review_bridges, suggest_bridges
@@ -39,6 +38,7 @@ from documents.modes import MODES
 from documents.naming import OUTPUT_DIR
 from llm.ollama_client import MODEL
 from scoring.resume_loader import load_resume
+from views import ui
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Generate tailored resumes and cover letters.")
@@ -68,33 +68,33 @@ if __name__ == "__main__":
     if args.bridges_only:
         resume = load_resume()
         for job in jobs:
-            print()
-            job_head(job["title"], job["company"], job["job_url"])
+            ui.show()
+            ui.job_head(job["title"], job["company"], job["job_url"])
             found = suggest_bridges(job, resume)
             if found and args.suggest_bridges:
                 found = review_bridges(found)
             for b in found:
                 bridge_line(b, show_source=True)
             if not found:
-                say("bridge", "nothing on the resume honestly connects to this job's gaps", "gray")
+                ui.say("bridge", "nothing on the resume honestly connects to this job's gaps", "gray")
         raise SystemExit(0)
     
     mode = args.mode or ("bridge" if args.suggest_bridges else None)
 
-    step(None, "DOCUMENTS", f"{len(jobs)} job(s), model: {MODEL}")
+    ui.step(None, "DOCUMENTS", f"{len(jobs)} job(s), model: {MODEL}")
     made, failures = 0, 0
     for job in jobs:
-        print()
-        job_head(job["title"], job["company"], job["job_url"])
+        ui.show()
+        ui.job_head(job["title"], job["company"], job["job_url"])
         try:
             if create_application(job, force=args.force, mode=mode, review=args.suggest_bridges):
                 made += 1
             failures = 0
         except Exception as e:
             failures += 1
-            decision("bad", f"failed: {e}")
+            ui.decision("bad", f"failed: {e}")
             if failures >= 3:
-                decision("bad", "stopped: 3 failures in a row. Is Ollama running?")
+                ui.decision("bad", "stopped: 3 failures in a row. Is Ollama running?")
                 break
-    print()
-    say("result", f"{made} created in {OUTPUT_DIR}")
+    ui.show()
+    ui.say("result", f"{made} created in {OUTPUT_DIR}")

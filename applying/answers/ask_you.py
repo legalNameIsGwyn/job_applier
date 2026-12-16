@@ -7,15 +7,16 @@ from console.colors import paint
 from console.layout import INDENT
 from runtime import run_log
 from runtime.ask import has_terminal, timed_input
+from views import ui
 
 
 def ask_user(ask, label: str, kind: str, options: list[str]) -> str | None:
     """Show one question in the terminal and read your answer with `ask` (input, or a timed one). None = you skipped it."""
-    print()
-    print(INDENT + paint("? ", "gold", True) + paint(label, "white", True) + paint("   (no answer rule)", "gray"))
+    ui.show()
+    ui.show(INDENT + paint("? ", "gold", True) + paint(label, "white", True) + paint("   (no answer rule)", "gray"))
     if kind in CHOICE_KINDS and options:
         for i, option in enumerate(options, 1):
-            print(INDENT + "  " + paint(f"{i:>2}.", "gray") + " " + option)
+            ui.show(INDENT + "  " + paint(f"{i:>2}.", "gray") + " " + option)
         reply = ask("    Number or text (Enter to skip): ").strip()
         if not reply:
             return None

@@ -16,6 +16,7 @@ import time
 from difflib import SequenceMatcher
 
 from runtime import run_log
+from views import ui
 
 try:
     import requests
@@ -153,4 +154,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 3:
         sys.exit('usage: python -m applying.links.company_boards "Company" "Job title" ["City, ST"]')
     link = LinkFinder().find(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
-    print(link or "No matching posting on a public Greenhouse / Lever / Ashby board.")
+    ui.show(link or "No matching posting on a public Greenhouse / Lever / Ashby board.")

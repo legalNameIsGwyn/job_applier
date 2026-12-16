@@ -14,8 +14,8 @@ Exit codes: 0 done, 2 the link or posting couldn't be used, 3 stopped on purpose
 
 from dataclasses import dataclass, field
 
-from console.lines import decision, tag
 from add_job.types import IntakeError, Posting
+from views import ui
 
 # An application in one of these states means you are done with the job: stop unless --again.
 DONE_STATUSES = ("applied", "submitting", "submitted-unverified", "screening", "interview", "offer",
@@ -52,7 +52,7 @@ class Run:
 
 def check_link(run: Run, svc) -> None:
     run.source, run.url = svc.identify(run.raw)
-    tag("ADDJOB", f"{run.source.NAME}: {run.url}", "ok")
+    ui.tag("ADDJOB", f"{run.source.NAME}: {run.url}", "ok")
 
 
 def find_saved_job(run: Run, svc) -> None:
@@ -63,16 +63,16 @@ def find_saved_job(run: Run, svc) -> None:
     if status in DONE_STATUSES and not run.again:
         raise Stop(f"You already have this job as '{status}'. Add --again to go on anyway.")
     if status:
-        decision("warn", f"this job is already in your list as '{status}'")
+        ui.decision("warn", f"this job is already in your list as '{status}'")
     if run.state.get("score_status") == "scored" and (run.state.get("description") or "").strip():
         run.reused, run.job, run.final = True, run.state, run.state["match_score"]
-        tag("ADDJOB", f"Already in your database with score {run.final:g}: using it (no reading or scoring again).", "ok")
+        ui.tag("ADDJOB", f"Already in your database with score {run.final:g}: using it (no reading or scoring again).", "ok")
 
 
 def read_posting(run: Run, svc) -> None:
     if run.reused:
         return
-    tag("ADDJOB", "Reading the posting...")
+    ui.tag("ADDJOB", "Reading the posting...")
     run.posting = svc.read(run.source, run.url)
     svc.show(run.posting)
     run.job = run.posting.as_job()
@@ -87,13 +87,13 @@ def read_posting(run: Run, svc) -> None:
 def score_posting(run: Run, svc) -> None:
     if run.reused:
         return
-    tag("ADDJOB", "Scoring...")
+    ui.tag("ADDJOB", "Scoring...")
     try:
         run.score, run.model, run.keyword, run.compat = svc.score(run.job)
     except Exception as e:
         raise Stop(f"Scoring failed ({e}). Is Ollama running and is the model pulled?", 2, "bad") from None
     run.final = run.score["match_score"]
-    decision("ok", f"suitability {run.final:g}/10 · compatibility {svc.compat_text(run.compat)}")
+    ui.decision("ok", f"suitability {run.final:g}/10 · compatibility {svc.compat_text(run.compat)}")
 
 
 def save_score(run: Run, svc) -> None:
@@ -116,10 +116,10 @@ def check_filters(run: Run, svc) -> None:
         reasons.append(f"looks like the same job as '{twin['title']}' at {twin['company']} ({twin.get('job_url', '')})")
     run.reasons = reasons
     if not reasons:
-        decision("ok", "no filter would skip this job")
+        ui.decision("ok", "no filter would skip this job")
         return
     for reason in reasons:
-        decision("warn", f"would normally be skipped: {reason}")
+        ui.decision("warn", f"would normally be skipped: {reason}")
     if run.ignore_filters:
         return
     if run.mode == "auto":
@@ -135,18 +135,18 @@ def make_documents(run: Run, svc) -> None:
     try:
         name, made = svc.docs(run.state or run.job)
     except Exception as e:   # applying makes them on demand, so this isn't the end
-        decision("warn", f"documents not made ({e}); apply.py will try again")
+        ui.decision("warn", f"documents not made ({e}); apply.py will try again")
         return
-    decision("ok", f"{'created' if made else 'already there'}: {name}")
+    ui.decision("ok", f"{'created' if made else 'already there'}: {name}")
 
 
 def hand_to_apply(run: Run, svc) -> None:
     flag = "--submit" if run.mode == "semi" else "--full-auto"
     if run.no_apply:
-        tag("ADDJOB", f"Stopped before applying (--no-apply). To apply later: python apply.py --url {run.url} {flag}"
-            + (f" --profile {run.profile}" if run.profile else ""), "ok")
+        ui.tag("ADDJOB", f"Stopped before applying (--no-apply). To apply later: python apply.py --url {run.url} {flag}"
+               + (f" --profile {run.profile}" if run.profile else ""), "ok")
         return
-    tag("ADDJOB", f"Handing over to apply.py ({run.mode}).")
+    ui.tag("ADDJOB", f"Handing over to apply.py ({run.mode}).")
     code = svc.handoff(run.url, run.mode, run.profile)
     if code:
         raise Stop(f"apply.py ended with code {code}.", code, "bad")
@@ -157,7 +157,7 @@ STAGES = [check_link, find_saved_job, read_posting, score_posting, save_score, c
 
 def read_only(run: Run, svc) -> None:
     """--read-only: show what the page says and stop. Saves nothing."""
-    tag("ADDJOB", "Reading the posting...")
+    ui.tag("ADDJOB", "Reading the posting...")
     posting = svc.read(run.source, run.url)
     svc.show(posting)
 
@@ -170,12 +170,12 @@ def run_stages(run: Run, svc, stages=None) -> int:
         try:
             stage(run, svc)
         except Stop as s:
-            tag("ADDJOB", s.message, s.kind)
+            ui.tag("ADDJOB", s.message, s.kind)
             return s.code
         except IntakeError as e:
-            tag("ADDJOB", str(e), "bad")
+            ui.tag("ADDJOB", str(e), "bad")
             return 2
         except KeyboardInterrupt:
-            tag("ADDJOB", "Stopped (Ctrl-C).", "warn")
+            ui.tag("ADDJOB", "Stopped (Ctrl-C).", "warn")
             return 130
     return 0

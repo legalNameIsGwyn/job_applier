@@ -16,8 +16,8 @@ guards each handler).
 """
 
 import config.apply_settings as _cfg
-from console.lines import tag
 from runtime.run_mode import full_auto
+from views import ui
 
 try:
     import winsound   # Windows only
@@ -29,7 +29,7 @@ def terminal_handler(event: dict) -> None:
     """[PARKED 3/12] Job title - Company: reason"""
     place = f"{event['number']}/{event['total']}" if event.get("number") and event.get("total") else ""
     name = f"{event.get('state', 'parked')} {place}".strip().upper()
-    tag(name, f"{event.get('title', '?')} - {event.get('company', '?')}: {event.get('reason', '')}", "warn")
+    ui.tag(name, f"{event.get('title', '?')} - {event.get('company', '?')}: {event.get('reason', '')}", "warn")
 
 
 def _beep() -> None:

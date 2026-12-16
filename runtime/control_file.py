@@ -19,8 +19,8 @@ from pathlib import Path
 
 import config.apply_settings as _cfg
 from runtime import run_log
-from console.lines import tag
 from runtime.stop_flag import request_stop, stop_requested, wait
+from views import ui
 
 RUN, PAUSE, STOP = "run", "pause", "stop"
 WORDS = {"run": RUN, "resume": RUN, "start": RUN, "pause": PAUSE, "stop": STOP}
@@ -76,7 +76,7 @@ def checkpoint(where: str = "") -> bool:
             _stop(where)
             return False
         if state == PAUSE:
-            tag("CONTROL", f"paused {where}".strip() + ". Run  python -m tools.control resume  to carry on, or  stop  to end the run.", "warn")
+            ui.tag("CONTROL", f"paused {where}".strip() + ". Run  python -m tools.control resume  to carry on, or  stop  to end the run.", "warn")
             while True:
                 if wait(POLL_SECONDS):
                     return False                   # Ctrl-C, or the watcher saw "stop"
@@ -85,7 +85,7 @@ def checkpoint(where: str = "") -> bool:
                     _stop(where)
                     return False
                 if state == RUN:
-                    tag("CONTROL", "resumed")
+                    ui.tag("CONTROL", "resumed")
                     return True
         return True
     except Exception as e:
@@ -94,7 +94,7 @@ def checkpoint(where: str = "") -> bool:
 
 
 def _stop(where: str) -> None:
-    tag("CONTROL", f"stop requested {where}".strip() + ": finishing, then ending the run.", "warn")
+    ui.tag("CONTROL", f"stop requested {where}".strip() + ": finishing, then ending the run.", "warn")
     request_stop()
 
 

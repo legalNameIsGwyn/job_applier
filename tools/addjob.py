@@ -16,10 +16,10 @@ auto works like  apply.py --url URL --full-auto.
 import argparse
 import sys
 
-from console.lines import tag
 from add_job.identify_link import identify
 from add_job.types import IntakeError
 from add_job.steps import READ_ONLY_STAGES, Run, run_stages, STAGES
+from views import ui
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,9 +43,9 @@ def main(argv=None) -> int:
         try:
             source, url = identify(args.url)
         except IntakeError as e:
-            tag("ADDJOB", str(e), "bad")
+            ui.tag("ADDJOB", str(e), "bad")
             return 2
-        tag("ADDJOB", f"{source.NAME}: {url}", "ok")
+        ui.tag("ADDJOB", f"{source.NAME}: {url}", "ok")
         return 0
     run = Run(args.url, mode=args.mode, no_apply=args.no_apply, again=args.again,
               ignore_filters=args.ignore_filters, profile=args.profile)

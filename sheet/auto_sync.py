@@ -9,9 +9,9 @@ sheet/conflict_prompts.py). The database is imported inside the functions, so th
 """
 
 import config.settings as _settings
-from console.lines import tag
 from sheet import file_io, job_rows
 from sheet.sync_report import report
+from views import ui
 
 
 def auto_enabled() -> bool:
@@ -46,7 +46,7 @@ def auto_sync():
     try:
         return sync_sheet(quiet=True)
     except Exception as e:
-        tag("SYNC", f"Status sync skipped: {e}", "warn")
+        ui.tag("SYNC", f"Status sync skipped: {e}", "warn")
         return None
 
 

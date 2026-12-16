@@ -12,9 +12,9 @@ account. Leave it off if you can't afford a restriction.
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from console.lines import tag
 from runtime import run_log
 from still_open.closed_text import closed_in_text
+from views import ui
 
 # LinkedIn's own page furniture (messaging dock, top navigation): never click anything in these.
 CHROME = "#msg-overlay, [class*='msg-overlay'], #global-nav, .global-nav, [role=navigation]"
@@ -182,28 +182,28 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
         run_log.log("LINKEDIN", "job page loaded", url=page.url[:200])
 
         if NOT_A_JOB_PAGE.search(page.url):
-            tag("LINKEDIN", f"LinkedIn sent us to {page.url} instead of the job. Not clicking anything.")
+            ui.tag("LINKEDIN", f"LinkedIn sent us to {page.url} instead of the job. Not clicking anything.")
             return "unknown", None
         if LOGIN_WALL.search(page.url) or page.locator(".contextual-sign-in-modal").count() > 0:
             run_log.log("LINKEDIN", "login wall", url=page.url[:200])
             return "login", None
         if _page_says_closed(page):
-            tag("LINKEDIN", "This posting is closed (no longer taking applications).")
+            ui.tag("LINKEDIN", "This posting is closed (no longer taking applications).")
             return "closed", None
         
         kind, apply, info = find_apply_control(page)
         run_log.log("LINKEDIN", "apply control", kind=kind, info=str(info)[:200])
 
         if kind == "direct":
-            tag("LINKEDIN", f"Read the employer link from the Apply button (nothing clicked): {info}")
+            ui.tag("LINKEDIN", f"Read the employer link from the Apply button (nothing clicked): {info}")
             return "link", info
         if kind == "easy":
-            tag("LINKEDIN", f"This job's own button says Easy Apply ({info!r}), so there is no employer link.")
+            ui.tag("LINKEDIN", f"This job's own button says Easy Apply ({info!r}), so there is no employer link.")
             return "easy", None
         if kind == "none":
-            tag("LINKEDIN", f"No Apply button found. {info}")
+            ui.tag("LINKEDIN", f"No Apply button found. {info}")
             return "unknown", None
-        tag("LINKEDIN", f"Clicking {info}")
+        ui.tag("LINKEDIN", f"Clicking {info}")
         
         try:
             with context.expect_page(timeout=8000) as opened:
@@ -211,10 +211,10 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
             popup = opened.value
             run_log.log("LINKEDIN", "new tab opened", url=popup.url[:200])
             try:
-                tag("LINKEDIN", f"A new tab opened: {popup.url[:120]}")
+                ui.tag("LINKEDIN", f"A new tab opened: {popup.url[:120]}")
                 url = _settle(popup)
                 if not url:
-                    tag("LINKEDIN", f"Apply opened a page but no employer URL was found there: {popup.url}")
+                    ui.tag("LINKEDIN", f"Apply opened a page but no employer URL was found there: {popup.url}")
                 return ("link", url) if url else ("unknown", None)
             finally:
                 popup.close()
@@ -222,7 +222,7 @@ def resolve_apply_link(context, job_url: str) -> tuple[str, str | None]:
         except PlaywrightTimeout:  # no new tab: it may have gone to the employer in this tab
             url = external_target(page.url) if page.url != job_url else None
             if not url:
-                tag("LINKEDIN", f"Clicked Apply but no new page opened and this one didn't change: {page.url}")
+                ui.tag("LINKEDIN", f"Clicked Apply but no new page opened and this one didn't change: {page.url}")
             return ("link", url) if url else ("unknown", None)
     finally:
         page.close()

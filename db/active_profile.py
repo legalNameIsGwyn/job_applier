@@ -8,9 +8,9 @@ database row is added on first use.
 from sqlalchemy import select
 
 from config.settings import ACTIVE_PROFILE, DB_PATH
-from console.lines import tag
 from db.engine import create_tables, get_engine, session_scope
 from db.models import Profile
+from views import ui
 
 _active_name: str | None = None
 
@@ -59,6 +59,6 @@ def select_profile(name: str | None = None, db_path=DB_PATH) -> str:
     with session_scope(db_path) as s:
         if s.scalar(select(Profile.id).where(Profile.name == name)) is None:
             s.add(Profile(name=name))
-            tag("PROFILE", f"First use of '{name}': added it to the database.")
+            ui.tag("PROFILE", f"First use of '{name}': added it to the database.")
     set_active_profile(name)
     return name

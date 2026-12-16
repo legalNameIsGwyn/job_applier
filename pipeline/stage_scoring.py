@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from config.settings import MAX_CONSECUTIVE_FAILURES
 from filtering.hard_blockers import drop_reason
-from console.lines import decision, job_head, step, tag
 from jobinfo.duplicates import duplicate_gap, load_known
 from filtering.title_company import filter_reason
 from filtering.applicant_limit import applicant_limit_reason
@@ -17,6 +16,7 @@ from db.calibrations import load_calibration
 from db.writes import FAILED_SCORE, save_job
 from documents.modes import choose_mode
 from pipeline.rows import compat_text, job_from_row, save_blocked, save_filtered, short_reason
+from views import ui
 
 
 def applicant_reason(row, job: dict) -> str | None:
@@ -35,9 +35,9 @@ class ScoringResult:
 
 def score_jobs(todo, doc_min_score: float) -> ScoringResult:
     """Stage 4: filter on the full text, then score. Each job is saved right after it is scored."""
-    step("SCORING",
-         "Suitability is how well you fit this kind of job for your profile, out of 10. "
-         "Compatibility is the share of the posting's listed requirements your resume meets.")
+    ui.step("SCORING",
+            "Suitability is how well you fit this kind of job for your profile, out of 10. "
+            "Compatibility is the share of the posting's listed requirements your resume meets.")
     results = []
     consecutive_failures = 0
     known = load_known()      # jobs already scored, to spot the same posting listed again
@@ -52,22 +52,22 @@ def score_jobs(todo, doc_min_score: float) -> ScoringResult:
             stopped = True
             break
         job = job_from_row(row)
-        print()                   # <-- delete this line to remove the blank line between jobs
-        job_head(job["title"], job["company"], job["job_url"])
+        ui.show()                   # <-- delete this line to remove the blank line between jobs
+        ui.job_head(job["title"], job["company"], job["job_url"])
 
-        tag("FILTER", f"Checking job: {job['title']}")
+        ui.tag("FILTER", f"Checking job: {job['title']}")
         blocker = blocked_reason(job["title"], job["description"])
         reason = blocker or applicant_reason(row, job) or filter_reason(job["title"], job["company"], job["description"])
         if reason:
-            tag("FILTER", f"Removed: {short_reason(reason)}", "bad")
+            ui.tag("FILTER", f"Removed: {short_reason(reason)}", "bad")
             (save_blocked if blocker else save_filtered)(job, reason)
             filtered += 1
             continue
-        tag("FILTER", "Accepted: no blockers or filter rules matched", "ok")
+        ui.tag("FILTER", "Accepted: no blockers or filter rules matched", "ok")
 
         original = known.duplicate_of(job)
         if original:
-            decision("skip", f"skipped: duplicate of {original['company'][:25]}")
+            ui.decision("skip", f"skipped: duplicate of {original['company'][:25]}")
             save_job(job, {"match_score": 0.0, "matched_skills": [], "gaps": duplicate_gap(original)},
                      status="duplicate", model_score=0.0, duplicate_of=original["job_url"])
             duplicates += 1
@@ -78,14 +78,14 @@ def score_jobs(todo, doc_min_score: float) -> ScoringResult:
             score, model_score, keyword, compat = score_and_blend(job, cal)
             consecutive_failures = 0
         except Exception as e:
-            decision("bad", f"failed: scoring error ({e})")
+            ui.decision("bad", f"failed: scoring error ({e})")
             score = {"match_score": FAILED_SCORE, "matched_skills": [], "gaps": ["scoring failed"]}
             model_score = keyword = compat = None
             consecutive_failures += 1
 
         late = drop_reason(compat)   # a hard blocker only the detailed check could see
         if late:
-            tag("FILTER", f"Removed: {short_reason(late)}", "bad")
+            ui.tag("FILTER", f"Removed: {short_reason(late)}", "bad")
             save_blocked(job, late)
             filtered += 1
             continue
@@ -96,28 +96,28 @@ def score_jobs(todo, doc_min_score: float) -> ScoringResult:
             final = score["match_score"]
             if final <= 0:
                 why = (score.get("gaps") or ["scored 0"])[0]
-                decision("bad", f"rejected: {why}")
+                ui.decision("bad", f"rejected: {why}")
             else:
                 text = f"scored: suitability {final:g}/10 · compatibility {compat_text(compat)}"
                 if final >= doc_min_score:
                     mode = choose_mode({"compat_pct": (compat or {}).get("pct"),
                                         "compat_detail_pct": (compat or {}).get("detail_pct")})[0]
-                    decision("ok", f"{text} · {mode} documents")
+                    ui.decision("ok", f"{text} · {mode} documents")
                 else:
-                    decision("skip", f"{text} · below your minimum of {doc_min_score:g}")
+                    ui.decision("skip", f"{text} · below your minimum of {doc_min_score:g}")
             results.append((final, job))
             known.add(job)
 
         if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
-            print()
-            decision("bad", f"stopped: {MAX_CONSECUTIVE_FAILURES} failures in a row. Is Ollama running "
-                            f"and is '{MODEL}' pulled? Progress so far is saved.")
+            ui.show()
+            ui.decision("bad", f"stopped: {MAX_CONSECUTIVE_FAILURES} failures in a row. Is Ollama running "
+                               f"and is '{MODEL}' pulled? Progress so far is saved.")
             model_down = True
             break
 
     restore_ctrl_c()
     reset_stop()
     if stopped:
-        print()
-        decision("warn", "stopped: Ctrl-C pressed. Jobs scored so far are saved; the rest are retried next run.")
+        ui.show()
+        ui.decision("warn", "stopped: Ctrl-C pressed. Jobs scored so far are saved; the rest are retried next run.")
     return ScoringResult(results, filtered, duplicates, model_down)

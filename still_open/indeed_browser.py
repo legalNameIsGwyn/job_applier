@@ -16,8 +16,8 @@ driven from its own thread because Playwright's sync API can't run inside find.p
 import atexit
 import re
 from concurrent.futures import ThreadPoolExecutor
+from views import ui
 
-from console.lines import tag
 
 # The banner in the page's visible text. Scripts and styles are ignored, so a JSON blob can't trigger it.
 EXPIRED = re.compile(r"this job has expired on indeed", re.IGNORECASE)
@@ -100,11 +100,11 @@ class _Browser:
             status = self._run(self._check, url)
         except Exception as e:   # Playwright missing, no browser installed, ...
             self.broken = True
-            tag("AVAILABILITY", f"Could not open a browser to check Indeed jobs ({type(e).__name__}). "
-                "Run: playwright install chromium", "warn")
+            ui.tag("AVAILABILITY", f"Could not open a browser to check Indeed jobs ({type(e).__name__}). "
+                   "Run: playwright install chromium", "warn")
             return "unknown"
         if self.blocked:
-            tag("AVAILABILITY", "Indeed showed a bot check. The other Indeed jobs are left for the next run.", "warn")
+            ui.tag("AVAILABILITY", "Indeed showed a bot check. The other Indeed jobs are left for the next run.", "warn")
         return status
 
     def _stop(self):

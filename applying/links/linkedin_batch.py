@@ -6,8 +6,8 @@ import random
 import time
 
 from applying.links.linkedin_page import resolve_apply_link
-from console.lines import tag
 from runtime import run_log
+from views import ui
 
 
 def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
@@ -38,12 +38,12 @@ def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
                 try:
                     outcome, url = resolve_apply_link(context, job_url)
                 except Exception as e:
-                    tag("LINKEDIN", f"{job_url}: {type(e).__name__}: {e}")
+                    ui.tag("LINKEDIN", f"{job_url}: {type(e).__name__}: {e}")
                     outcome, url = "error", None
                 if outcome not in ("unknown", "error"):
                     break
                 if attempt < attempts:
-                    tag("LINKEDIN", f"Try {attempt} of {attempts} didn't work; trying again...")
+                    ui.tag("LINKEDIN", f"Try {attempt} of {attempts} didn't work; trying again...")
                     wait = random.uniform(3, 6)
                     run_log.log("LINKEDIN", "pause", seconds=round(wait, 1), why="before trying again")
                     sleep(wait)
@@ -59,20 +59,20 @@ def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
                 break
         results[job_url] = (outcome, url)
         if outcome == "budget":
-            tag("LINKEDIN", "Not opening more LinkedIn pages for now; the rest are left for later.")
+            ui.tag("LINKEDIN", "Not opening more LinkedIn pages for now; the rest are left for later.")
             break
         if outcome == "stopped":
-            tag("LINKEDIN", "Stopped while waiting.")
+            ui.tag("LINKEDIN", "Stopped while waiting.")
             break
         if outcome == "blocked":
-            tag("LINKEDIN", f"A login wall or check came up {checks} times on the same posting. Parking it and leaving "
-                "LinkedIn alone until the next cycle.", "bad")
+            ui.tag("LINKEDIN", f"A login wall or check came up {checks} times on the same posting. Parking it and leaving "
+                   "LinkedIn alone until the next cycle.", "bad")
             break
         if outcome == "login":
-            tag("LINKEDIN", "Not logged in (or LinkedIn wants verification). "
-                  "Run  python apply.py --login  and sign in, then try again.")
+            ui.tag("LINKEDIN", "Not logged in (or LinkedIn wants verification). "
+                     "Run  python apply.py --login  and sign in, then try again.")
             break
-        tag("LINKEDIN", f"{n}/{len(job_urls)} {outcome}" + (f": {url}" if url else ""))
+        ui.tag("LINKEDIN", f"{n}/{len(job_urls)} {outcome}" + (f": {url}" if url else ""))
         if n < len(job_urls):
             wait = pause() if pause is not None else random.uniform(*delay)
             run_log.log("LINKEDIN", "pause", seconds=round(wait, 1), why="between postings")

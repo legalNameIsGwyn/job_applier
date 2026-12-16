@@ -6,9 +6,9 @@ from applying.run.notify import ping
 from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from runtime import control_file
-from console.lines import decision, note
 from db.writes import record_application
 from documents.naming import job_folder
+from views import ui
 
 
 def click_submit(page, job: dict, url: str, ats: str):
@@ -16,14 +16,14 @@ def click_submit(page, job: dict, url: str, ats: str):
     "submitted-unverified", or None for a problem (bot check, code, rejected). Raises Blocked when nothing was clicked."""
     outcome, files = click.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
     if files:
-        note(f"What the page showed after Submit is saved: {files[0].parent}")
+        ui.note(f"What the page showed after Submit is saved: {files[0].parent}")
     if outcome.status == classify_outcome.CONFIRMED:
-        decision("ok", f"submitted: {outcome.detail}")
+        ui.decision("ok", f"submitted: {outcome.detail}")
         return "applied", outcome
     if outcome.status == classify_outcome.UNVERIFIED:
-        decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
+        ui.decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
         return "submitted-unverified", outcome
-    decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: attended, you may be able to finish it
+    ui.decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: attended, you may be able to finish it
     return None, outcome
 
 
@@ -32,13 +32,13 @@ def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) 
     applied | submitted-unverified. Raises Blocked when the click did not happen or the site refused the application."""
     if not verdict.submit:
         record_application(job["job_url"], "held", apply_url=url, ats=ats, note="; ".join(verdict.reasons)[:200])
-        note("Held, not submitted. Review it with  python apply.py --url <job link> --submit")
+        ui.note("Held, not submitted. Review it with  python apply.py --url <job link> --submit")
         return "held"
     if not form_found:
         warn(f"The {ats} form is not at its last step: it stays filled for you.")
         return "filled"
     if not control_file.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
-        note("Stopped before Submit. The job stays filled.")
+        ui.note("Stopped before Submit. The job stays filled.")
         return "filled"
     status, outcome = click_submit(page, job, url, ats)
     if status is None:

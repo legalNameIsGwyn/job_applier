@@ -10,6 +10,7 @@ Report is what one filled page hands back; the fillers fill it in and the termin
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from views import ui
 
 
 @dataclass
@@ -70,5 +71,5 @@ def save_fill_report(folder: Path, job: dict, url: str, ats: str, pages: list, r
         path.write_text((existing + "\n\n" if existing else "") + section, encoding="utf-8")
         return path
     except OSError as e:
-        print(f"  (could not save the fill report: {e})")
+        ui.show(f"  (could not save the fill report: {e})")
         return None

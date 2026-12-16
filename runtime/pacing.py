@@ -16,8 +16,8 @@ from typing import Callable
 
 import config.apply_settings as _cfg
 from runtime import control_file, run_log
-from console.lines import tag
 from runtime.stop_flag import wait
+from views import ui
 
 SLICE_SECONDS = 5.0
 
@@ -88,6 +88,6 @@ def cooldown(why: str, waiter=None) -> bool:
     """After a LinkedIn login wall or bot check: wait LINKEDIN_COOLDOWN_MINUTES (random). True = carry on, False = stop."""
     limits = _pair("LINKEDIN_COOLDOWN_MINUTES", (20, 60)) or (20.0, 60.0)
     minutes = random.uniform(*limits)
-    tag("LINKEDIN", f"{why}: waiting {minutes:.0f} min before trying again (pause or stop works while waiting).", "warn")
+    ui.tag("LINKEDIN", f"{why}: waiting {minutes:.0f} min before trying again (pause or stop works while waiting).", "warn")
     run_log.log("PACING", "cooldown", minutes=round(minutes, 1), why=why)
     return (waiter or wait_for)(minutes * 60, "LinkedIn cooldown")

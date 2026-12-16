@@ -15,12 +15,12 @@ from config.settings import (
     CHECK_AVAILABILITY, DESCRIPTION_FETCH_ATTEMPTS, DESCRIPTION_FETCH_DELAY, RATE_LIMIT_BACKOFF_SECONDS,
     RATE_LIMIT_STOP_AFTER_JOBS,
 )
-from console.lines import tag
 from runtime.stop_flag import stop_requested, wait as stop_wait
 from scraping.linkedin_page import (
     fetch_page, linkedin_job_id, page_says_closed, parse_applicants, parse_apply_link, parse_description,
     PostingGone, RateLimited, REQUEST_HEADERS,
 )
+from views import ui
 
 
 def _is_blank(value) -> bool:
@@ -38,13 +38,13 @@ def _job_label(df: pd.DataFrame, idx, limit: int = 60) -> str:
 def _say_nothing_to_download(df: pd.DataFrame) -> None:
     blank = [idx for idx, row in df.iterrows() if _is_blank(row["description"])]
     if df.empty:
-        tag("SCRAPER", "Nothing to download: no jobs are left after the pre-filter.")
+        ui.tag("SCRAPER", "Nothing to download: no jobs are left after the pre-filter.")
     elif not blank:
-        tag("SCRAPER", f"Nothing to download: all {len(df)} job(s) already came with a description "
-                       "(Indeed and most other sites include it in the search results; only LinkedIn pages are fetched separately).")
+        ui.tag("SCRAPER", f"Nothing to download: all {len(df)} job(s) already came with a description "
+                          "(Indeed and most other sites include it in the search results; only LinkedIn pages are fetched separately).")
     else:
-        tag("SCRAPER", f"Nothing to download: {len(blank)} job(s) have no description, but they are not on LinkedIn, "
-                       "so there is no page to fetch it from. They are skipped.", "warn")
+        ui.tag("SCRAPER", f"Nothing to download: {len(blank)} job(s) have no description, but they are not on LinkedIn, "
+                          "so there is no page to fetch it from. They are skipped.", "warn")
 
 
 def _fetch_with_retries(session, job_id: str, tries: int, min_delay: float, max_delay: float) -> tuple[str, str, bool, bool]:
@@ -60,12 +60,12 @@ def _fetch_with_retries(session, job_id: str, tries: int, min_delay: float, max_
         except RateLimited:
             limited = True
             if attempt < tries:
-                tag("SCRAPER", f"Rate limited (429), waiting {RATE_LIMIT_BACKOFF_SECONDS * attempt}s... (try {attempt}/{tries})", "warn")
+                ui.tag("SCRAPER", f"Rate limited (429), waiting {RATE_LIMIT_BACKOFF_SECONDS * attempt}s... (try {attempt}/{tries})", "warn")
                 if stop_wait(RATE_LIMIT_BACKOFF_SECONDS * attempt):
                     break
             continue
         except requests.RequestException as e:
-            tag("SCRAPER", f"Could not fetch the page (try {attempt}/{tries}): {e}", "warn")
+            ui.tag("SCRAPER", f"Could not fetch the page (try {attempt}/{tries}): {e}", "warn")
             page = ""
         if CHECK_AVAILABILITY and page and page_says_closed(page):
             closed = True
@@ -111,12 +111,12 @@ def fill_missing_descriptions(
         return df
 
     if requests is None or BeautifulSoup is None:
-        tag("SCRAPER", "'requests' and 'beautifulsoup4' are needed to fetch descriptions: "
-              "pip install requests beautifulsoup4")
+        ui.tag("SCRAPER", "'requests' and 'beautifulsoup4' are needed to fetch descriptions: "
+                 "pip install requests beautifulsoup4")
         return df
 
-    tag("SCRAPER", f"Fetching {len(missing)} LinkedIn descriptions "
-          f"(~{int(len(missing) * (min_delay + max_delay) / 2)}s, spaced out to avoid rate limits)")
+    ui.tag("SCRAPER", f"Fetching {len(missing)} LinkedIn descriptions "
+             f"(~{int(len(missing) * (min_delay + max_delay) / 2)}s, spaced out to avoid rate limits)")
 
     session = requests.Session()
     session.headers.update(REQUEST_HEADERS)
@@ -132,14 +132,14 @@ def fill_missing_descriptions(
         if not job_id:
             continue
         label = _job_label(df, idx)
-        tag("SCRAPER", f"Fetching {n}/{len(missing)}: {label}")
+        ui.tag("SCRAPER", f"Fetching {n}/{len(missing)}: {label}")
         page, text, limited, closed = _fetch_with_retries(session, job_id, tries, min_delay, max_delay)
         if stop_requested() and not text and not closed:
             break   # stopped mid-job: nothing is saved for it and it is retried next run
         if closed:   # no more tries, and nothing to retry next run
             df.at[idx, "closed"] = True
             limited_in_a_row = 0
-            tag("SCRAPER", "The posting is closed.", "warn")
+            ui.tag("SCRAPER", "The posting is closed.", "warn")
             stop_wait(random.uniform(min_delay, max_delay))
             continue
         link = parse_apply_link(page) if page else None  # usually absent: LinkedIn hides it
@@ -147,11 +147,11 @@ def fill_missing_descriptions(
         if not text:
             gave_up += 1
             why = "rate limited" if limited else "no description on the page"
-            tag("SCRAPER", f"No description after {tries} tries ({why}); it will be retried next run.", "warn")
+            ui.tag("SCRAPER", f"No description after {tries} tries ({why}); it will be retried next run.", "warn")
             limited_in_a_row = limited_in_a_row + 1 if limited else 0
             if RATE_LIMIT_STOP_AFTER_JOBS and limited_in_a_row >= RATE_LIMIT_STOP_AFTER_JOBS:
-                tag("SCRAPER", f"LinkedIn rate limited {limited_in_a_row} jobs in a row. Stopping description "
-                      "fetching; wait a while and re-run to pick up the rest.", "warn")
+                ui.tag("SCRAPER", f"LinkedIn rate limited {limited_in_a_row} jobs in a row. Stopping description "
+                         "fetching; wait a while and re-run to pick up the rest.", "warn")
                 break
         else:
             limited_in_a_row = 0
@@ -159,8 +159,8 @@ def fill_missing_descriptions(
         if text:
             df.at[idx, "description"] = text
             filled += 1
-            tag("SCRAPER", f"Got the description ({len(text):,} characters)"
-                + (f" · {count} applicants" if count is not None else ""), "ok")
+            ui.tag("SCRAPER", f"Got the description ({len(text):,} characters)"
+                   + (f" · {count} applicants" if count is not None else ""), "ok")
 
         if count is not None:
             df.at[idx, "applicants"] = count
@@ -175,10 +175,10 @@ def fill_missing_descriptions(
         stop_wait(random.uniform(min_delay, max_delay))
 
     if stop_requested():
-        tag("SCRAPER", "Stopped by you. The jobs not fetched yet are retried next run.", "warn")
+        ui.tag("SCRAPER", "Stopped by you. The jobs not fetched yet are retried next run.", "warn")
 
     closed_now = int(df.loc[missing, "closed"].sum())
-    tag("SCRAPER", f"Got descriptions for {filled}/{len(missing)} jobs"
-          + (f" ({closed_now} closed)" if closed_now else "")
-          + (f" ({gave_up} still missing after {tries} tries; they are retried next run)" if gave_up else ""))
+    ui.tag("SCRAPER", f"Got descriptions for {filled}/{len(missing)} jobs"
+             + (f" ({closed_now} closed)" if closed_now else "")
+             + (f" ({gave_up} still missing after {tries} tries; they are retried next run)" if gave_up else ""))
     return df

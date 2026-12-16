@@ -19,6 +19,7 @@ from db.duplicate_queries import dedupe_candidates, load_known as _load_known
 from db.writes import mark_duplicates as _mark_duplicates
 from db.writes import init_db
 from db.profile_cli import add_profile_arguments, select_profile_from_args
+from views import ui
 
 DESCRIPTION_SIMILARITY = 0.9
 SHORTER_OVERLAP = 0.75       # same title + same city: duplicate if 75% of the SHORTER posting's words are in the other
@@ -131,7 +132,7 @@ if __name__ == "__main__":
     select_profile_from_args(args)
     dupes = mark_duplicates(dry_run=args.dry_run)
     for dup, kept in dupes:
-        print(f"duplicate: {dup['title'][:45]} - {dup['company'][:25]}  ({dup['location']})\n"
-              f"   of:     {kept['title'][:45]} - {kept['company'][:25]}  ({kept['location']})")
+        ui.show(f"duplicate: {dup['title'][:45]} - {dup['company'][:25]}  ({dup['location']})\n"
+                f"   of:     {kept['title'][:45]} - {kept['company'][:25]}  ({kept['location']})")
     verb = "Would mark" if args.dry_run else "Marked"
-    print(f"\n{verb} {len(dupes)} duplicate job(s).")
+    ui.show(f"\n{verb} {len(dupes)} duplicate job(s).")

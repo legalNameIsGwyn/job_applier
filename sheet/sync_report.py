@@ -1,7 +1,7 @@
 """What a status sync prints: the one-line result, and the list of changes for the command."""
 
 import sheet.status_rules as R
-from console.lines import tag
+from views import ui
 
 RESOLVE_COMMAND = "python -m tools.sheet_sync --resolve"
 
@@ -20,17 +20,17 @@ def report(result, quiet: bool = False) -> None:
     if written:
         parts.append(f"{written} sheet row(s) updated")
     if parts:
-        tag("SYNC", ("Would sync: " if result.dry_run else "Status sync: ") + ", ".join(parts) + ".")
+        ui.tag("SYNC", ("Would sync: " if result.dry_run else "Status sync: ") + ", ".join(parts) + ".")
     elif not quiet and not plan.conflicts:
-        tag("SYNC", "The sheet and the database already match.")
+        ui.tag("SYNC", "The sheet and the database already match.")
     if written and not result.dry_run and not result.wrote_sheet:
-        tag("SYNC", "The sheet could not be updated (see above). Those rows are tried again on the next sync.", "warn")
+        ui.tag("SYNC", "The sheet could not be updated (see above). Those rows are tried again on the next sync.", "warn")
     if plan.conflicts:
-        tag("SYNC", f"{len(plan.conflicts)} job(s) where you and the program both changed the status. "
-                    f"Nothing was overwritten. Compare and choose with:  {RESOLVE_COMMAND}", "warn")
+        ui.tag("SYNC", f"{len(plan.conflicts)} job(s) where you and the program both changed the status. "
+                       f"Nothing was overwritten. Compare and choose with:  {RESOLVE_COMMAND}", "warn")
 
 
-def print_changes(result, show=print, limit: int = 40) -> None:
+def print_changes(result, show=ui.show, limit: int = 40) -> None:
     """One line per job that changes (or would), for the command."""
     lines = []
     for d in result.plan.decisions:

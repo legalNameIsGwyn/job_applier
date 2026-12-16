@@ -18,12 +18,12 @@ from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, war
 from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
 from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
 from runtime import run_log
-from console.lines import decision, note, tag
 from still_open.check_url import check_open as _check_open
 from still_open.closed_text import closed_in_text
 from scoring.resume_loader import load_resume
 from documents.create import create_application
 from documents.naming import job_folder, name_fields, render_name
+from views import ui
 
 
 def check_open(url: str) -> str:
@@ -42,7 +42,7 @@ def document_files(job: dict) -> tuple[Path, Path]:
     """This job's resume and cover letter paths, creating them first if they don't exist."""
     folder = job_folder(job)
     if not folder.exists():
-        tag("DOCS", "Making this job's resume and cover letter first...")
+        ui.tag("DOCS", "Making this job's resume and cover letter first...")
         create_application(job)
     fields = name_fields(load_resume(), job)
     return (folder / f"{render_name(RESUME_FILENAME, fields)}.docx",
@@ -127,11 +127,11 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             result = "filled"
             verdict = policy.judge(job, pages_filled, ats)
             if verdict is not None:
-                decision("ok" if verdict.submit else "warn", verdict.line())
+                ui.decision("ok" if verdict.submit else "warn", verdict.line())
             if verdict is not None and policy.submit_mode() == "on":
                 result = auto_submit(page, job, url, ats, verdict, form_found)
             else:
-                note("Not submitted. Open it with  python apply.py --url <job link>  to check it and submit it yourself.")
+                ui.note("Not submitted. Open it with  python apply.py --url <job link>  to check it and submit it yourself.")
         elif submit and form_found and outcome == "review":
             result = ask_submit(page, job, url, ats, pages_filled, ask)
         else:
@@ -150,5 +150,5 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         run_log.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
         saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result, verdict)
         if saved:
-            note(f"Fill report saved: {saved}")
+            ui.note(f"Fill report saved: {saved}")
     return result

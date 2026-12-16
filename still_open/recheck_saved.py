@@ -10,13 +10,13 @@ from config.settings import (
     RATE_LIMIT_BACKOFF_SECONDS,
 )
 from console.layout import INDENT, link
-from console.lines import tag
 from db.open_checks import delete_application, job_and_application_status, load_check_state, stamp_checked
 from jobinfo.job_label import short_label
 from runtime.stop_flag import stop_requested, wait as stop_wait
 from sheet import file_io, job_rows
 from still_open import indeed_browser, indeed_policy
 from still_open.check_url import check_open
+from views import ui
 
 PROTECTED = ("applied", "skipped", "closed")   # an application row in one of these: leave the job alone
 
@@ -58,7 +58,7 @@ def pick_rows(csv_rows: list, db_jobs: dict, app_status: dict, tracked: set, ski
 
 
 def check_with_retries(url: str, check=check_open, tries: int = DESCRIPTION_FETCH_ATTEMPTS,
-                       backoff: float = RATE_LIMIT_BACKOFF_SECONDS, sleep=stop_wait, log=tag) -> str:
+                       backoff: float = RATE_LIMIT_BACKOFF_SECONDS, sleep=stop_wait, log=ui.tag) -> str:
     """open / closed / unknown. A LinkedIn job that gets no answer (a 429, usually) is tried again after a wait;
     other sites are asked once, because 'unknown' from them is a real answer."""
     tries = max(1, int(tries)) if "linkedin.com" in url else 1
@@ -87,13 +87,13 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
     from db.writes import record_application
     counts = {"checked": 0, "closed": 0, "open": 0, "no_answer": 0, "unanswered": []}
     if not file_io.sheet_enabled():
-        tag("AVAILABILITY", "CSV_LOG is off, so there is no list of jobs with documents to check.")
+        ui.tag("AVAILABILITY", "CSV_LOG is off, so there is no list of jobs with documents to check.")
         return counts
     db_jobs, app_status, tracked = load_check_state(db_path)
     todo, left = pick_rows(job_rows.open_rows(), db_jobs, app_status, tracked, set(skip_urls), days,
                            indeed_days=indeed_policy.stale_days() if indeed_policy.indeed_check_on() else None)
     skipped = ", ".join(f"{n} {why}" for why, n in left.items() if n)
-    tag("AVAILABILITY", f"Re-checking {len(todo)} saved job(s) that have documents" + (f" (left out: {skipped})" if skipped else "") + ".")
+    ui.tag("AVAILABILITY", f"Re-checking {len(todo)} saved job(s) that have documents" + (f" (left out: {skipped})" if skipped else "") + ".")
     updates = {}
     try:
         for n, row in enumerate(todo, start=1):
@@ -101,15 +101,15 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
                 break
             url = row["job_url"]
             label = short_label({"title": row["title"], "company": row["company"], "job_url": url})
-            tag("AVAILABILITY", f"Checking {n}/{len(todo)}: {label}")
-            print(INDENT + "  " + link(url))
+            ui.tag("AVAILABILITY", f"Checking {n}/{len(todo)}: {label}")
+            ui.show(INDENT + "  " + link(url))
             status = check_with_retries(url, check, sleep=sleep)
             if status == "unknown" and stop_requested():
                 break   # stopped while waiting on this job: it is not counted and is checked again next run
             if status == "unknown":
                 counts["no_answer"] += 1
                 counts["unanswered"].append(row)
-                tag("AVAILABILITY", "No answer; it will be checked again next run.", "warn")
+                ui.tag("AVAILABILITY", "No answer; it will be checked again next run.", "warn")
             else:
                 counts["checked"] += 1
                 counts[status] += 1
@@ -119,18 +119,18 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
                     record_application(url, "closed", note="Posting is no longer open (found by the availability re-check)",
                                        db_path=db_path)
                     updates[url]["status"] = "closed"
-                    tag("AVAILABILITY", "The posting is closed. Marked closed.", "warn")
+                    ui.tag("AVAILABILITY", "The posting is closed. Marked closed.", "warn")
                 else:
-                    tag("AVAILABILITY", "Still open.", "ok")
+                    ui.tag("AVAILABILITY", "Still open.", "ok")
             if n < len(todo):
                 sleep(random.uniform(*delay))
     finally:   # also on Ctrl-C: what was checked so far is written down
         job_rows.update_rows(updates)
         indeed_browser.close_indeed_browser()
     if stop_requested():
-        tag("AVAILABILITY", "Stopped by you. The jobs not checked yet are checked next run.", "warn")
-    tag("AVAILABILITY", f"{counts['open']} open, {counts['closed']} closed"
-        + (f", {counts['no_answer']} gave no answer (retried next run)" if counts["no_answer"] else "") + ".")
+        ui.tag("AVAILABILITY", "Stopped by you. The jobs not checked yet are checked next run.", "warn")
+    ui.tag("AVAILABILITY", f"{counts['open']} open, {counts['closed']} closed"
+           + (f", {counts['no_answer']} gave no answer (retried next run)" if counts["no_answer"] else "") + ".")
     return counts
 
 
@@ -148,7 +148,7 @@ def mark_jobs(urls, as_status: str = "closed", db_path=DB_PATH) -> dict:
         job, current = job_and_application_status(url, db_path)
         if current == "applied":
             counts["skipped"] += 1
-            tag("MARK", f"Left alone (you applied to it): {url}", "warn")
+            ui.tag("MARK", f"Left alone (you applied to it): {url}", "warn")
             continue
         if as_status == "closed":
             if job and not record_application(url, "closed", note="Marked closed by hand", db_path=db_path):
@@ -162,7 +162,7 @@ def mark_jobs(urls, as_status: str = "closed", db_path=DB_PATH) -> dict:
         if job:
             stamp_checked(url, db_path)
         counts["done"] += 1
-        tag("MARK", f"{'Marked closed' if as_status == 'closed' else 'Marked open again'}"
-            + ("" if job else " (not in the database, so only the CSV was changed)") + f": {url}", "ok")
+        ui.tag("MARK", f"{'Marked closed' if as_status == 'closed' else 'Marked open again'}"
+               + ("" if job else " (not in the database, so only the CSV was changed)") + f": {url}", "ok")
     job_rows.update_rows(updates)
     return counts

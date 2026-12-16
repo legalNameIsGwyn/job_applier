@@ -5,7 +5,7 @@ from runtime.run_mode import full_auto
 from applying.run.notify import ping
 from config.apply_settings import BROWSER_PROFILE_DIR, HEADLESS, SLOW_MO_MS
 from runtime import run_log
-from console.lines import tag
+from views import ui
 
 BROWSER = getattr(_cfg, "BROWSER", "chromium")
 
@@ -35,7 +35,7 @@ def login(site: str = "linkedin") -> None:
             page = context.new_page()
             page.goto(url)
             ping()   # waiting for you to sign in
-            input(f"Log in to {site} in the browser window (including any verification), then press Enter here: ")
+            ui.ask(f"Log in to {site} in the browser window (including any verification), then press Enter here: ")
         finally:
             context.close()
-    tag("APPLY", "Saved. Your login is remembered in the browser profile folder.")
+    ui.tag("APPLY", "Saved. Your login is remembered in the browser profile folder.")

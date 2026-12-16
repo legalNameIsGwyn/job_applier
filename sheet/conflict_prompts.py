@@ -1,10 +1,10 @@
 """Where you and the program both changed a status: shows both, job by job, and asks who wins."""
 
 import sheet.status_rules as R
-from console.lines import tag
 from sheet import job_rows
 from sheet.auto_sync import active_profile_id, sync_sheet
 from sheet.sync_report import quote, report
+from views import ui
 
 
 def _who(d) -> str:
@@ -12,7 +12,7 @@ def _who(d) -> str:
     return f"{by}, {d.db_changed_at:%Y-%m-%d}" if d.db_changed_at else by
 
 
-def ask_conflicts(plan, rows: list[dict], ask=input, show=print) -> dict[str, str]:
+def ask_conflicts(plan, rows: list[dict], ask=ui.ask, show=ui.show) -> dict[str, str]:
     """Show each conflict side by side and ask. Returns {job_url: "sheet" or "database"} for the ones you chose.
 
     s = keep the sheet's value · d = keep the database's value · k = decide later · q = stop asking.
@@ -50,7 +50,7 @@ def ask_conflicts(plan, rows: list[dict], ask=input, show=print) -> dict[str, st
     return choices
 
 
-def resolve(ask=input, show=print):
+def resolve(ask=ui.ask, show=ui.show):
     """python -m tools.sheet_sync --resolve: compare and choose, then write the result. Returns the Result, or None."""
     from sheet import db_sync
     rows = job_rows.read_rows()
@@ -58,11 +58,11 @@ def resolve(ask=input, show=print):
         return None
     plan = db_sync.make_plan(rows, active_profile_id())
     if not plan.conflicts:
-        tag("SYNC", "No conflicts to resolve. Running a normal sync.")
+        ui.tag("SYNC", "No conflicts to resolve. Running a normal sync.")
         return sync_sheet()
     choices = ask_conflicts(plan, rows, ask, show)
     if not choices:
-        tag("SYNC", "Nothing chosen. The conflicts stay flagged.")
+        ui.tag("SYNC", "Nothing chosen. The conflicts stay flagged.")
         return None
     result = db_sync.settle(plan, choices, write_sheet=job_rows.write_cells)
     report(result)

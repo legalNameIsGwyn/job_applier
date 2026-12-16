@@ -14,6 +14,7 @@ import threading
 import time
 
 from runtime.stop_flag import Abandon, request_stop, stop_requested
+from views import ui
 
 
 def ask(prompt: str = "") -> str:
@@ -25,9 +26,9 @@ def ask(prompt: str = "") -> str:
     on_main = threading.current_thread() is threading.main_thread()
     previous = signal.signal(signal.SIGINT, signal.default_int_handler) if on_main else None
     try:
-        return input(prompt)
+        return ui.ask(prompt)
     except (KeyboardInterrupt, EOFError):
-        print()
+        ui.show()
         request_stop()
         raise Abandon()
     finally:
@@ -52,7 +53,7 @@ def timed_input(prompt: str, seconds: float, poll: float = POLL_SECONDS) -> str 
     sys.stdout.flush()
     deadline = time.monotonic() + seconds
     text = _read_windows(deadline, poll) if _WINDOWS else _read_posix(deadline, poll)
-    print()   # ends the prompt line
+    ui.show()   # ends the prompt line
     return text
 
 

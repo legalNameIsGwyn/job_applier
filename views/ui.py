@@ -9,7 +9,7 @@ page or a test is one more class with the same methods, switched on with use().
     reply = ui.ask("Submit this application? ")
 """
 
-from console import job_card, layout, lines
+from console import job_card as card, layout, lines, prompts
 
 
 class TerminalView:
@@ -22,7 +22,8 @@ class TerminalView:
     say = staticmethod(lines.say)
     note = staticmethod(lines.note)
     tag = staticmethod(lines.tag)
-    job_card = staticmethod(job_card.job_block)
+    job_card = staticmethod(card.job_block)
+    confirm = staticmethod(prompts.confirm)
 
     @staticmethod
     def heading(title: str, extra: str = "") -> None:
@@ -99,3 +100,8 @@ def show(text: str = "") -> None:
 def ask(prompt: str = "") -> str:
     """Ask, and wait for the answer."""
     return _view.ask(prompt)
+
+
+def confirm(question: str) -> bool:
+    """A yes/no question. Anything but y or yes is a no."""
+    return _view.confirm(question)

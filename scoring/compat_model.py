@@ -7,11 +7,11 @@ COMPAT_DETAIL = False).
 
 from config.prompts import COMPAT_PROMPT
 from config.settings import COMPAT_DETAIL, DESCRIPTION_CHARS_SCORING, MIN_SCORE, SCORING_TEMPERATURE
-from console.lines import tag
 from llm.ollama_client import ask_json
 from llm.prompt_template import fill_prompt
 from scoring.compat_math import clean_requirements, detailed_result, judge_all, KINDS, MAX_REQUIREMENTS, rough_pct
 from scoring.resume_loader import load_resume
+from views import ui
 
 COMPAT_SCHEMA = {
     "type": "object",
@@ -63,5 +63,5 @@ def compute(job: dict, score: dict, final_score: float, resume: dict | None = No
             if result:
                 out.update(result)
         except Exception as e:   # the extra check must never cost a job its score
-            tag("COMPAT", f"Detailed check skipped for '{job.get('title', '')[:40]}': {e}")
+            ui.tag("COMPAT", f"Detailed check skipped for '{job.get('title', '')[:40]}': {e}")
     return out

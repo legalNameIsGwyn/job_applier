@@ -8,9 +8,9 @@ from applying.browser import open_profile
 from applying.parked import park_job
 from config.apply_settings import LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX
 from runtime import daily_limits, pacing, run_log
-from console.lines import tag
 from runtime.stop_flag import stop_requested
 from db.writes import record_application, set_apply_url
+from views import ui
 
 
 def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
@@ -31,12 +31,12 @@ def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
         return 0
     allowed = daily_limits.linkedin_allowance()
     if allowed <= 0:
-        tag("APPLY", f"Not opening LinkedIn: {daily_limits.linkedin_limit_reason()}. {len(waiting)} posting(s) wait for their employer link.", "warn")
+        ui.tag("APPLY", f"Not opening LinkedIn: {daily_limits.linkedin_limit_reason()}. {len(waiting)} posting(s) wait for their employer link.", "warn")
         run_log.log("APPLY", "LinkedIn lookups skipped", waiting=len(waiting), why=daily_limits.linkedin_limit_reason())
         return 0
     todo = waiting[:min(LINKEDIN_CLICK_MAX, allowed)]
-    tag("APPLY", f"Opening up to {len(todo)} LinkedIn posting(s) in your logged-in browser to find the employer link "
-        f"({len(waiting)} waiting)...")
+    ui.tag("APPLY", f"Opening up to {len(todo)} LinkedIn posting(s) in your logged-in browser to find the employer link "
+           f"({len(waiting)} waiting)...")
     with sync_playwright() as p:
         context = open_profile(p)
         try:
@@ -71,8 +71,8 @@ def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:
             jobs.remove(job)
         elif outcome in ("unknown", "error"):   # still failing after every try: left unmarked for the next run
             retry_later += 1
-    tag("APPLY", f"Found {found} employer link(s) through LinkedIn."
-          + (f" {closed} posting(s) are closed and were dropped." if closed else "")
-          + (f" {retry_later} posting(s) didn't work after {LINKEDIN_CLICK_ATTEMPTS} tries and will be tried again next run."
-             if retry_later else ""))
+    ui.tag("APPLY", f"Found {found} employer link(s) through LinkedIn."
+             + (f" {closed} posting(s) are closed and were dropped." if closed else "")
+             + (f" {retry_later} posting(s) didn't work after {LINKEDIN_CLICK_ATTEMPTS} tries and will be tried again next run."
+                if retry_later else ""))
     return found

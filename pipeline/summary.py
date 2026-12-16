@@ -11,15 +11,15 @@ import config.settings as _settings
 import db.tracking as tracking
 from config.settings import DB_PATH
 from console.colors import cmd, paint
-from console.job_card import fmt_score, job_block, score_color
-from console.layout import INDENT, section, wrap
-from console.lines import say, step, tag
+from console.job_card import fmt_score, score_color
+from console.layout import INDENT, wrap
 from db import ratings as R
 from db.active_profile import active_profile_name
 from db.apply_queries import application_counts, get_candidates, parked_jobs, unfinished_applications
 from db.job_queries import get_jobs
 from db.summary_queries import status_counts
 from sheet.job_rows import handled_urls
+from views import ui
 
 SUMMARY_DAYS = getattr(_settings, "SUMMARY_DAYS", 1)            # how far back "new" reaches
 SUMMARY_TOP = getattr(_settings, "SUMMARY_TOP", 10)             # best matches listed
@@ -133,53 +133,53 @@ def print_text(d: dict, already_shown: set[str] | None = None) -> None:
     """The summary in the terminal, in the same column and colors as a pipeline run."""
     new, total = d["new_by_status"], d["total_by_status"]
     when = "the last 24 hours" if d["days"] == 1 else f"the last {d['days']:g} days"
-    step(None, "SUMMARY", right=f"{d['generated']} · {d['profile']}")
-    print()
-    say("new", f"{paint(sum(new.values()), 'white', True)} in {when} · "
-        + _counts(new, (("scored", "scored"), ("filtered", "filtered"), ("blocked", "blocked"), ("closed", "closed"), ("duplicate", "dupes"))
-                  + ((("scoring_failed", "failed"),) if new.get("scoring_failed") else ())))
-    say("total", f"{paint(sum(total.values()), 'white', True)} in the database · "
-        + _counts(total, (("scored", "scored"), ("filtered", "filtered"), ("blocked", "blocked"), ("closed", "closed"), ("duplicate", "dupes"))))
+    ui.step(None, "SUMMARY", right=f"{d['generated']} · {d['profile']}")
+    ui.show()
+    ui.say("new", f"{paint(sum(new.values()), 'white', True)} in {when} · "
+           + _counts(new, (("scored", "scored"), ("filtered", "filtered"), ("blocked", "blocked"), ("closed", "closed"), ("duplicate", "dupes"))
+                     + ((("scoring_failed", "failed"),) if new.get("scoring_failed") else ())))
+    ui.say("total", f"{paint(sum(total.values()), 'white', True)} in the database · "
+           + _counts(total, (("scored", "scored"), ("filtered", "filtered"), ("blocked", "blocked"), ("closed", "closed"), ("duplicate", "dupes"))))
 
     # Best new matches, in full. Jobs find.py just showed in stage 5 are only counted, not repeated.
     shown = already_shown or set()
     best = [j for j in d["top_new"] if j["job_url"] not in shown]
     repeat = len(d["top_new"]) - len(best)
-    print()
-    print(section(f"BEST NEW MATCHES ({d['min_score']:g}+)",
-                  paint(f"{repeat} more shown under RESULTS above", "gray") if repeat else ""))
+    ui.show()
+    ui.heading(f"BEST NEW MATCHES ({d['min_score']:g}+)",
+                  paint(f"{repeat} more shown under RESULTS above", "gray") if repeat else "")
     if not best:
-        print(INDENT + paint("none" if not repeat else "nothing else", "gray"))
+        ui.show(INDENT + paint("none" if not repeat else "nothing else", "gray"))
     for job in best:
-        print()
-        job_block(job, _mode(job, d["min_score"]))
+        ui.show()
+        ui.job_card(job, _mode(job, d["min_score"]))
 
-    print()
-    print(section("READY TO APPLY", f"{paint(len(d['ready']), 'white', True)} job(s)   {cmd('python apply.py --top 3')}"))
+    ui.show()
+    ui.heading("READY TO APPLY", f"{paint(len(d['ready']), 'white', True)} job(s)   {cmd('python apply.py --top 3')}")
     for j in d["ready"][:10]:
-        print(INDENT + paint(fmt_score(j["match_score"]), score_color(j["match_score"]), True) + "  "
-              + paint(j['title'][:38], "white", True) + paint(" · ", "gray") + f"{j['company'][:20]}  "
-              + paint("[", "gray") + paint(j["ats"], "magenta", True) + paint("]", "gray"))
+        ui.show(INDENT + paint(fmt_score(j["match_score"]), score_color(j["match_score"]), True) + "  "
+                + paint(j['title'][:38], "white", True) + paint(" · ", "gray") + f"{j['company'][:20]}  "
+                + paint("[", "gray") + paint(j["ats"], "magenta", True) + paint("]", "gray"))
     if d["blocked"]:
-        print()
-        print(section("CAN'T BE FILLED YET"))
+        ui.show()
+        ui.heading("CAN'T BE FILLED YET")
         for reason, jobs in sorted(d["blocked"].items(), key=lambda kv: -len(kv[1])):
-            print(wrap(reason, INDENT + paint(str(len(jobs)).ljust(3), "yellow", True) + "  ", INDENT + " " * 5))
+            ui.show(wrap(reason, INDENT + paint(str(len(jobs)).ljust(3), "yellow", True) + "  ", INDENT + " " * 5))
 
-    print()
-    print(section("NEEDS YOU"))
+    ui.show()
+    ui.heading("NEEDS YOU")
     todo = _todo(d)
     if not todo:
-        print(INDENT + paint("nothing", "gray"))
+        ui.show(INDENT + paint("nothing", "gray"))
     for what, command in todo:
-        print(wrap(what, INDENT + paint("•", "pink", True) + " ", INDENT + "  "))
-        print(INDENT + "  " + cmd(command))
+        ui.show(wrap(what, INDENT + paint("•", "pink", True) + " ", INDENT + "  "))
+        ui.show(INDENT + "  " + cmd(command))
 
     apps = d["applications"]
     if apps:
-        print()
-        print(section("APPLICATIONS", paint(" · ", "gray").join(
-            f"{paint(k, APP_COLORS.get(k, 'white'))} {paint(v, 'white', True)}" for k, v in sorted(apps.items()))))
+        ui.show()
+        ui.heading("APPLICATIONS", paint(" · ", "gray").join(
+            f"{paint(k, APP_COLORS.get(k, 'white'))} {paint(v, 'white', True)}" for k, v in sorted(apps.items())))
 
 
 def _mode(job: dict, min_score: float) -> str | None:
@@ -268,6 +268,6 @@ def print_summary(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score:
         SUMMARY_DIR.mkdir(parents=True, exist_ok=True)
         path = SUMMARY_DIR / f"summary_{datetime.now():%Y-%m-%d_%H%M}.html"
         path.write_text(render_html(data), encoding="utf-8")
-        tag("SUMMARY", f"Saved {path}")
+        ui.tag("SUMMARY", f"Saved {path}")
         if open_it:
             webbrowser.open(path.resolve().as_uri())

@@ -11,7 +11,7 @@ from config.settings import (
     LINKEDIN_RESULTS_WANTED, RESULTS_WANTED,
 )
 from console.library_logs import route_library_logs
-from console.lines import tag
+from views import ui
 
 # LinkedIn search results carry no job description unless asked to fetch each
 # page (slower). The parameter name differs between jobspy versions, so pass
@@ -50,7 +50,7 @@ async def scrape_sites(
     if normalized_site not in AVAILABLE_SITES:
         raise ValueError(f"Invalid site name. Must be one of: {AVAILABLE_SITES}")
 
-    tag("SCRAPER", f'Scraping {normalized_site}: "{search_term}" in {location}')
+    ui.tag("SCRAPER", f'Scraping {normalized_site}: "{search_term}" in {location}')
 
     try:
         # scrape_jobs is blocking, so run it in a worker thread; this is what
@@ -64,11 +64,11 @@ async def scrape_sites(
             **(DESCRIPTION_KWARGS if LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS else {}),
             **config,
         )
-        tag("SCRAPER", f"Found {len(df)} jobs from {normalized_site}")
+        ui.tag("SCRAPER", f"Found {len(df)} jobs from {normalized_site}")
         return df
 
     except Exception as e:
-        tag("SCRAPER", f"Error scraping {normalized_site}: {e}")
+        ui.tag("SCRAPER", f"Error scraping {normalized_site}: {e}")
         raise
 
 
@@ -91,7 +91,7 @@ async def scrape_multiple_sites(
         raise RuntimeError("No sites scraped successfully")
 
     combined_df = pd.concat(dfs, ignore_index=True)
-    tag("SCRAPER", f"Total jobs found across all sites: {len(combined_df)}")
+    ui.tag("SCRAPER", f"Total jobs found across all sites: {len(combined_df)}")
     return combined_df
 
 
@@ -117,7 +117,7 @@ async def scrape_multiple_terms(
         try:
             df = await scrape_multiple_sites(site_names, term, location, results_wanted, hours_old)
         except Exception as e:
-            tag("SCRAPER", f'Skipping "{term}": {e}')
+            ui.tag("SCRAPER", f'Skipping "{term}": {e}')
             continue
         df["search_term"] = term
         dfs.append(df)
@@ -128,5 +128,5 @@ async def scrape_multiple_terms(
     combined = pd.concat(dfs, ignore_index=True)
     before = len(combined)
     combined = combined.drop_duplicates(subset="job_url").reset_index(drop=True)
-    tag("SCRAPER", f"{before} jobs across {len(dfs)} search terms -> {len(combined)} unique")
+    ui.tag("SCRAPER", f"{before} jobs across {len(dfs)} search terms -> {len(combined)} unique")
     return combined

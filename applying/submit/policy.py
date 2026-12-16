@@ -24,9 +24,9 @@ import config.apply_settings as _cfg
 from applying.links.ats_detect import site_key
 from applying.submit.checkbox_rules import tick_boxes
 from applying.submit.warn_once import warn_once
-from console.lines import tag
 from runtime import run_log
 from runtime.run_mode import full_auto
+from views import ui
 
 SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> what the run does with a filled job
 _floor: float | None = None            # the apply minimum score of this run (set by applying.run_pass.run)
@@ -139,13 +139,13 @@ def show_summary() -> None:
     held = ", ".join(f"{n} x {why}" for why, n in sorted(_held_reasons.items()))
     if submit_mode() == "on":
         sent = _tally["applied"] + _tally["unverified"]
-        tag("SUBMIT", f"on: of {total} filled job(s), {_tally['applied']} submitted and confirmed, {_tally['unverified']} submitted "
-            f"but unconfirmed (check them), {_tally['held']} held" + (f" ({held})" if held else "")
-            + f", {_tally['would_submit'] - sent} not submitted (parked after the click, stopped, or an unsupported site).",
-            "warn" if _tally["unverified"] else None)
+        ui.tag("SUBMIT", f"on: of {total} filled job(s), {_tally['applied']} submitted and confirmed, {_tally['unverified']} submitted "
+               f"but unconfirmed (check them), {_tally['held']} held" + (f" ({held})" if held else "")
+               + f", {_tally['would_submit'] - sent} not submitted (parked after the click, stopped, or an unsupported site).",
+               "warn" if _tally["unverified"] else None)
     else:
-        tag("SUBMIT", f"{submit_mode()}: of {total} filled job(s), {_tally['would_submit']} would be submitted and "
-            f"{_tally['held']} held" + (f" ({held})." if held else ".") + " Nothing was submitted.")
+        ui.tag("SUBMIT", f"{submit_mode()}: of {total} filled job(s), {_tally['would_submit']} would be submitted and "
+               f"{_tally['held']} held" + (f" ({held})." if held else ".") + " Nothing was submitted.")
     run_log.log("SUBMIT", "summary", mode=submit_mode(), filled=total, would_submit=_tally["would_submit"],
                held=_tally["held"], submitted=_tally["applied"], unverified=_tally["unverified"], held_because=held or None)
 

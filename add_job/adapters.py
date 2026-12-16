@@ -7,6 +7,7 @@ import sys
 import config.settings as settings
 from add_job.identify_link import identify as _identify
 from add_job.report import show_posting
+from views import ui
 
 
 def _short(reason: str) -> str:
@@ -115,7 +116,7 @@ class Services:
         from applying.run.notify import ping
         ping()   # a question is waiting for you
         try:
-            return input(prompt).strip().lower().startswith("y")
+            return ui.ask(prompt).strip().lower().startswith("y")
         except (EOFError, KeyboardInterrupt):
             return False
 
