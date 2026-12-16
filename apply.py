@@ -1,18 +1,18 @@
 """Open job applications in a browser and fill them in for you. It NEVER clicks Submit.
 
-    python apply_jobs.py --list                 # which jobs qualify and where they would be filled
-    python apply_jobs.py                        # fill the best jobs (APPLY_* settings)
-    python apply_jobs.py --top 3                # at most 3 jobs this run
-    python apply_jobs.py --min-score 8          # only jobs scoring 8+
-    python apply_jobs.py --url <job url>        # one specific job from your database
-    python apply_jobs.py --set-url <job url> <employer application url>
-                                                # save the employer's own link for a job
-    python apply_jobs.py --include-opened       # offer jobs you opened before but didn't finish
-    python apply_jobs.py --recheck-links        # forget "no link found" results and search again
-    python apply_jobs.py --parked               # open the jobs set aside because they needed you, best score first
-    python apply_jobs.py --parked --list        # just show them
-    python apply_jobs.py --login                # log in to LinkedIn by hand, once (or --login indeed)
-    python apply_jobs.py --profile it_support   # use another profile's scores
+    python apply.py --list                 # which jobs qualify and where they would be filled
+    python apply.py                        # fill the best jobs (APPLY_* settings)
+    python apply.py --top 3                # at most 3 jobs this run
+    python apply.py --min-score 8          # only jobs scoring 8+
+    python apply.py --url <job url>        # one specific job from your database
+    python apply.py --set-url <job url> <employer application url>
+                                           # save the employer's own link for a job
+    python apply.py --include-opened       # offer jobs you opened before but didn't finish
+    python apply.py --recheck-links        # forget "no link found" results and search again
+    python apply.py --parked               # open the jobs set aside because they needed you, best score first
+    python apply.py --parked --list        # just show them
+    python apply.py --login                # log in to LinkedIn by hand, once (or --login indeed)
+    python apply.py --profile it_support   # use another profile's scores
 
 LinkedIn jobs: LinkedIn hides the employer's link from logged-out visitors, so each job is searched
 for on the company's public Greenhouse / Lever / Ashby job board (AUTO_FIND_LINKS in
@@ -355,7 +355,7 @@ def offer_parked(parked: list[dict]) -> None:
         except (KeyboardInterrupt, EOFError):
             reply = ""
         if not reply.strip().lower().startswith("y"):
-            note("Okay. Run  python apply_jobs.py --parked  whenever you are ready.")
+            note("Okay. Run  python apply.py --parked  whenever you are ready.")
             return
     run_parked(len(parked), only={p["job_url"] for p in parked})
 
@@ -393,7 +393,7 @@ def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) 
     applied | submitted-unverified. Raises Blocked when the click did not happen or the site refused the application."""
     if not verdict.submit:
         record_application(job["job_url"], "held", apply_url=url, ats=ats, note="; ".join(verdict.reasons)[:200])
-        note("Held, not submitted. Review it with  python apply_jobs.py --url <job link> --submit")
+        note("Held, not submitted. Review it with  python apply.py --url <job link> --submit")
         return "held"
     if not form_found:
         warn(f"The {ats} form is not at its last step: it stays filled for you.")
@@ -500,7 +500,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             if verdict is not None and policy.submit_mode() == "on":
                 result = auto_submit(page, job, url, ats, verdict, form_found)
             else:
-                note("Not submitted. Open it with  python apply_jobs.py --url <job link>  to check it and submit it yourself.")
+                note("Not submitted. Open it with  python apply.py --url <job link>  to check it and submit it yourself.")
         elif submit and form_found and outcome == "review":
             result = ask_submit(page, job, url, ats, pages_filled, ask)
         else:
@@ -710,9 +710,9 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
 
 
 def scrape_new_jobs() -> int:
-    """One scrape-and-score run, the same as python main.py. Returns how many jobs were handled for the first time."""
+    """One scrape-and-score run, the same as python find.py. Returns how many jobs were handled for the first time."""
     import asyncio
-    from main import main as scrape_and_score   # imported here: main.py is large and only the loop needs it
+    from find import main as scrape_and_score   # imported here: find.py is large and only the loop needs it
     from config.settings import LOCATION, SEARCH_TERMS, SITES
     from db.repo import get_scored_urls
     before = len(get_scored_urls())
@@ -775,7 +775,7 @@ def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
 
 
 def run_parked(limit: int, url: str | None = None, list_only: bool = False, only: set | None = None, min_score: float = MIN_SCORE) -> None:
-    """apply_jobs.py --parked: the jobs set aside earlier, best score first. You are here, so a blocker asks you
+    """apply.py --parked: the jobs set aside earlier, best score first. You are here, so a blocker asks you
     instead of parking the job again."""
     init_db()
     set_parking(False)
@@ -891,7 +891,7 @@ def full_auto_conflict(args) -> str | None:
     return None
 
 def show_banner(mode: str, min_score) -> None:
-    """The same header main.py prints, so you can see which profile this run loaded."""
+    """The same header find.py prints, so you can see which profile this run loaded."""
     from datetime import datetime
     banner(active_profile_name(), mode, MODEL, load_resume().get("name", "unknown"), min_score,
            datetime.now().strftime("%a %Y-%m-%d %H:%M"), score_label="apply")

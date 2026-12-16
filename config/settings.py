@@ -18,7 +18,7 @@ config/profile_loader.py. What a profile changes, and where each value comes fro
 import os
 from pathlib import Path
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains main.py
+PROJECT_DIR = Path(__file__).resolve().parent.parent  # the folder that contains find.py
 
 DEFAULT_PROFILE = "software"   # the profile used when you don't pass --profile
 ACTIVE_PROFILE = DEFAULT_PROFILE
@@ -67,7 +67,7 @@ CSV_FORMAT = "xlsx"   # the applications list's file type: "xlsx" or "csv"
 STATUS_WORDS = ["applied", "screening", "interview", "offer", "rejected", "ghosted", "withdrawn",
                 "skipped", "closed", "parked", "held", "submitting", "submitted-unverified", "other"]
 STATUS_SYNONYMS = {"auto-applied": "applied"}   # other wording -> the word it means
-STATUS_SYNC_AUTO = True                         # sync during main.py and apply_jobs.py (python -m tools.csv_sync always works)
+STATUS_SYNC_AUTO = True                         # sync during find.py and apply.py (python -m tools.csv_sync always works)
 
 # --------------------------------------------------------------------- files and folders
 RESUME_FILE = PROJECT_DIR / "data" / "resume.json"                 # your resume data (stays outside config/)
@@ -78,7 +78,7 @@ APPLICATIONS_DIR = PROJECT_DIR / "data" /"applications"           # generated re
 # -------------------------------------------------------------- scraping: LinkedIn
 LINKEDIN_RESULTS_WANTED = 5   # LinkedIn blocks big pulls
 LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS = False  # False = JobSpy won't open every job page
-# main.py's slower fetcher fills descriptions in instead
+# find.py's slower fetcher fills descriptions in instead
 
 # LinkedIn applicant-count filter (MAX_APPLICANTS is under EVERYDAY SETTINGS above)
 KEEP_UNKNOWN_APPLICANTS = True   # keep jobs whose page shows no usable count
@@ -107,7 +107,7 @@ CHECK_AVAILABILITY = None                 # drop postings that are already close
 CHECK_AVAILABILITY_OTHER_SITES = None    # also ask Indeed and other sites whether a posting is open: one extra request per job, and many sites just answer "unknown"
 
 AVAILABILITY_ASK = None                   # after the summary, ask you about saved jobs the sites would not answer for (only when you are at the keyboard)
-AVAILABILITY_RECHECK = None               # main.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
+AVAILABILITY_RECHECK = None               # find.py also re-checks saved jobs that have documents and marks the closed ones (one request each)
 INDEED_BROWSER_CHECK = None               # check Indeed postings in a real browser for Indeed's own "This job has expired" banner (plain requests are refused, so Indeed jobs otherwise end up in "check yourself")
 INDEED_STALE_DAYS = 14                    # ...but only jobs added at least this many days ago AND not checked within this many days (0 = every Indeed job, every time)
 AVAILABILITY_RECHECK_DAYS = 1             # skip a job checked within this many days (0 = check every job every run; python -m tools.check --availability ignores this)
@@ -158,7 +158,7 @@ FIT_ON_ALL_RATINGS = True       # True = every rating you've ever made counts; F
 CALIBRATION_HISTORY_LIMIT = 50  # past calibrations kept in calibration.json
 SHOW_DEFAULT_COUNT = 10         # rows printed by `python show_jobs.py`
 
-SUMMARY_AFTER_RUN = True      # print the summary at the end of main.py
+SUMMARY_AFTER_RUN = True      # print the summary at the end of find.py
 SUMMARY_DAYS = 1              # how far back "new" reaches
 SUMMARY_TOP = 5              # best matches listed
 SUMMARY_DIR = PROJECT_DIR / "data" / "reports"   # optional: where --html reports are saved

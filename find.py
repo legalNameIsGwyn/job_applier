@@ -1,6 +1,6 @@
 """Main job scraper pipeline: scrape -> filter -> score -> save -> make documents.
 
-Run it with:  python main.py
+Run it with:  python find.py
 What to search for, which model to use and every other setting is in config/settings.py.
 """
 

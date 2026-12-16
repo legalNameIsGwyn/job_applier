@@ -232,7 +232,7 @@ def main():
     s.add_argument("date")
     s.set_defaults(fn=cmd_followup)
 
-    s = sub.add_parser("sync", help="track jobs already marked applied by apply_jobs.py")
+    s = sub.add_parser("sync", help="track jobs already marked applied by apply.py")
     s.set_defaults(fn=cmd_sync)
 
     args = p.parse_args()

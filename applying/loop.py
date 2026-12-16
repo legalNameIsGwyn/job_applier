@@ -1,7 +1,7 @@
-"""The unattended loop (apply_jobs.py --full-auto): apply, scrape, repeat.
+"""The unattended loop (apply.py --full-auto): apply, scrape, repeat.
 
-    apply stage   passes of apply_jobs.run() until one handles nothing (every job it touches gets a status, so this ends)
-    scrape        the same as python main.py (scrape, filter, score, make documents). How many jobs it scored for the
+    apply stage   passes of apply.run() until one handles nothing (every job it touches gets a status, so this ends)
+    scrape        the same as python find.py (scrape, filter, score, make documents). How many jobs it scored for the
                   first time decides what happens next.
     nothing new   the next scrape waits LOOP_BACKOFF_START_MINUTES (60), then double that each time it happens again,
                   up to LOOP_BACKOFF_MAX_MINUTES (360). New jobs, or a pass that handled a job, set it back to the start.
@@ -14,7 +14,7 @@ scrape again at once. Pause and stop (core/control.py) are checked between every
 circuit breaker  LOOP_BREAKER_FAILURES (5) failures in a row (scrape crashes, apply stages with trouble) end the run with
                  exit code 1. A scrape that works starts the count over. A scrape that crashes alone is retried after the backoff.
 --cycles N ends the run after the Nth scrape and the apply stage that follows it (0 = apply to what is there, no scrape).
-This module does not import apply_jobs.py or main.py: it is given the two functions to call.
+This module does not import apply.py or find.py: it is given the two functions to call.
 """
 
 import json
@@ -150,7 +150,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
     Returns True when the run ended normally (you stopped it, or --cycles was reached) and False when the circuit
     breaker ended it (LOOP_BREAKER_FAILURES failures in a row: scrape crashes or apply stages with trouble; the caller
     exits with code 1). A failure streak starts over when a scrape completes. `on_cycle` is called at the start of
-    every cycle (apply_jobs.py uses it to give the cycle its LinkedIn allowance)."""
+    every cycle (apply.py uses it to give the cycle its LinkedIn allowance)."""
     start = _setting("LOOP_BACKOFF_START_MINUTES", 60)
     cap = _setting("LOOP_BACKOFF_MAX_MINUTES", 360)
     gap = _setting("SCRAPE_MIN_GAP_MINUTES", 30)
@@ -205,7 +205,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
         state["next_scrape_at"] = clock() + gap * 60       # the minimum gap counts from the start, even if the scrape crashes
         save_state(profile, state)
         before = stop_requests()
-        tag("LOOP", "scraping (the same as python main.py).")
+        tag("LOOP", "scraping (the same as python find.py).")
         try:
             new = scrape()
         except Exception as e:                              # a crash is a failure, not the end of an always-on run
@@ -225,7 +225,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
         scrapes += 1
         last_scrape_failed = False
         failures = 0                                        # a scrape that worked ends a failure streak
-        if stop_requests() > before:                        # main.py clears the stop flag itself, so count the requests
+        if stop_requests() > before:                        # find.py clears the stop flag itself, so count the requests
             request_stop()
             tag("LOOP", "stop requested during the scrape: ending the run.", "warn")
             return True

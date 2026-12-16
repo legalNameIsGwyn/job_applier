@@ -4,9 +4,9 @@ The fillers (workday.py, generic.py, form_filler.py) reach spots where they cann
 no Apply button, a sign-in page, a form they can't find, a required question with no answer. At each
 spot they call  stop_or_ask(...)  instead of  ask(...):
 
-    parking on   (a normal run)        raises Blocked(reason). apply_jobs.py catches it, parks the job
+    parking on   (a normal run)        raises Blocked(reason). apply.py catches it, parks the job
                                        on the saved list, closes its page and moves on.
-    parking off  (apply_jobs.py --parked, you are present)
+    parking off  (apply.py --parked, you are present)
                                        asks you in the terminal, like before.
 
 Whether parking is on is decided once per run by set_parking(). If nobody calls it, PARK_BLOCKED in

@@ -1,6 +1,6 @@
 """The submit policy: which required checkboxes --full-auto ticks, and whether a filled job WOULD be submitted.
 
-This module does two things, both only in a --full-auto run (apply_jobs.py acts on the verdict; see SUBMIT_MODE):
+This module does two things, both only in a --full-auto run (apply.py acts on the verdict; see SUBMIT_MODE):
 
   1. Required checkboxes. AUTO_TICK_BOXES lists which kinds get ticked: "consent" (ONLY boxes clearly identified as
      privacy policy, terms of use/service, data processing/protection, or permission to be contacted), "attestation"
@@ -38,7 +38,7 @@ CONSENT_PATTERN = (r"privacy|terms (of|and)|terms\s*&|data (processing|protectio
                    r"|(text|sms|e-?mail|phone|call|message).{0,40}(receive|contact)")
 ATTESTATION_EXTRA = r"declare|true and (correct|complete|accurate)|accurate and complete|truthful|false (statement|information)|misrepresent|perjury|falsif"
 
-_floor: float | None = None            # the apply minimum score of this run (set by apply_jobs.run)
+_floor: float | None = None            # the apply minimum score of this run (set by apply.run)
 _warned: set[str] = set()
 
 
@@ -102,7 +102,7 @@ def drafted_ok() -> bool:
 
 
 def set_floor(min_score: float | None) -> None:
-    """apply_jobs.run tells the policy this run's minimum score; AUTO_SUBMIT_MIN_SCORE = None follows it."""
+    """apply.run tells the policy this run's minimum score; AUTO_SUBMIT_MIN_SCORE = None follows it."""
     global _floor
     _floor = min_score
 
@@ -190,7 +190,7 @@ def judge(job: dict, pages: list, ats: str | None = None) -> Verdict | None:
 
 
 def count_submitted(status: str) -> None:
-    """apply_jobs tells the policy how a Submit click ended ("applied" or "submitted-unverified"), for the run summary."""
+    """apply.py tells the policy how a Submit click ended ("applied" or "submitted-unverified"), for the run summary."""
     _tally["applied" if status == "applied" else "unverified"] += 1
 
 

@@ -9,8 +9,8 @@
 LinkedIn and Indeed job links work. Everything uses the active profile (--profile NAME): its filters, minimum score and
 resume. Your filters don't block a job you chose yourself, but they are shown, and you are asked whether to go on
 (--mode auto sets the job aside on the parked list instead; --ignore-filters goes on without asking).
-A job you already applied to stops here unless you add --again. semi works like  apply_jobs.py --url URL --submit;
-auto works like  apply_jobs.py --url URL --full-auto.
+A job you already applied to stops here unless you add --again. semi works like  apply.py --url URL --submit;
+auto works like  apply.py --url URL --full-auto.
 """
 
 import argparse

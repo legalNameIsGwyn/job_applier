@@ -472,7 +472,7 @@ def rate_jobs(
     jobs = eligible_jobs(db_path, rerate)
     if not jobs:
         show("\nNo rated jobs to re-rate yet." if rerate else
-             "\nNo unrated jobs to show. Run main.py to score more, then try again.")
+             "\nNo unrated jobs to show. Run find.py to score more, then try again.")
         return None
 
     batch = pick_batch(jobs, n, random.Random(seed), rerate)

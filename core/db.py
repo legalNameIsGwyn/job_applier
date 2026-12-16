@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS ratings (
 );
 """
 
-# One row per job you have started applying to (apply_jobs.py).
+# One row per job you have started applying to (apply.py).
 # status: applied | skipped | opened (form filled but you did not confirm sending)
 CREATE_APPLICATIONS_SQL = """
 CREATE TABLE IF NOT EXISTS applications (
@@ -131,7 +131,7 @@ def save_job(
     job:           site, job_url, title, company, location, description, apply_url and salary (both
                    optional: the employer's own link and the pay range, when the job board gives them)
     score:         match_score (the final score), matched_skills, gaps
-    status:        defaults to "scored" or "scoring_failed"; main.py passes "filtered"
+    status:        defaults to "scored" or "scoring_failed"; find.py passes "filtered"
     model_score:   the raw model score (defaults to match_score unless scoring failed)
     keyword_score: the keyword-match score used in the blend
     """

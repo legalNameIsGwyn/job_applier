@@ -1,6 +1,6 @@
 """A shared "please stop" flag for long loops.
 
-main.py sets it when you press Ctrl-C; loops that can stop early check it, and
+find.py sets it when you press Ctrl-C; loops that can stop early check it, and
 their waits use wait() so they wake up at once instead of sleeping it out.
 """
 

@@ -1,7 +1,7 @@
 """Indeed job links: check them, clean them, and read the posting in a real browser (Indeed refuses plain requests).
 
-The browser is the same saved one apply_jobs.py uses (BROWSER_PROFILE_DIR), so your Indeed sign-in carries over. Close any
-apply_jobs.py window first: one browser profile can't be open twice. If Indeed shows a "verify you are human" page, solve it
+The browser is the same saved one apply.py uses (BROWSER_PROFILE_DIR), so your Indeed sign-in carries over. Close any
+apply.py window first: one browser profile can't be open twice. If Indeed shows a "verify you are human" page, solve it
 in the window; the command waits for you.
 """
 
@@ -86,7 +86,7 @@ def fetch(url: str) -> Posting:
             context = getattr(p, cfg.BROWSER).launch_persistent_context(
                 str(cfg.BROWSER_PROFILE_DIR), headless=bool(cfg.HEADLESS), slow_mo=cfg.SLOW_MO_MS, no_viewport=True)
         except Exception as e:
-            raise IntakeError("Couldn't open the saved browser. Is an apply_jobs.py window still open? Close it and "
+            raise IntakeError("Couldn't open the saved browser. Is an apply.py window still open? Close it and "
                               f"try again. ({e.__class__.__name__})") from None
         try:
             page = context.pages[0] if context.pages else context.new_page()

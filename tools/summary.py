@@ -7,7 +7,7 @@
     python -m tools.summary --profile it_support
 
 Scores, ratings, "ready to apply", applications and the parked list are for the active profile; follow-ups cover
-everything you have tracked. main.py prints this at the end of every run (SUMMARY_AFTER_RUN in
+everything you have tracked. find.py prints this at the end of every run (SUMMARY_AFTER_RUN in
 config/settings.py). Nothing here scrapes, scores or opens a browser; it only reads the database.
 """
 
@@ -42,7 +42,7 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
     data["failed"] = data["total_by_status"].get("scoring_failed", 0)
     data["applications"] = application_counts(db_path)
     data["unfinished"] = unfinished_applications(10, db_path)
-    data["parked"] = parked_jobs(db_path=db_path)   # jobs that needed you: python apply_jobs.py --parked
+    data["parked"] = parked_jobs(db_path=db_path)   # jobs that needed you: python apply.py --parked
     data["ratings"] = R.usable_rating_count(db_path)
     data["unrated_scored"] = R.unrated_count(db_path)
     try:   # application tracking
@@ -60,9 +60,9 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
 
 
 def _apply_readiness(min_score, days, db_path):
-    """Which jobs apply_jobs.py could fill right now, and why the others can't be (no network, no browser)."""
+    """Which jobs apply.py could fill right now, and why the others can't be (no network, no browser)."""
     try:
-        from apply_jobs import target_for
+        from apply import target_for
         from config.settings import STALE_AFTER_DAYS
     except Exception:
         return [], {}
@@ -89,10 +89,10 @@ def _todo(d: dict) -> list[tuple[str, str]]:
         todo.append((f"{d['failed']} job(s) failed scoring", "python -m tools.rescore --failed-only"))
     if d["unfinished"]:
         todo.append((f"{len(d['unfinished'])} application(s) opened but not finished",
-                     "python apply_jobs.py --include-opened"))
+                     "python apply.py --include-opened"))
     if d.get("parked"):
         todo.append((f"{len(d['parked'])} job(s) parked because they needed you ({_parked_reasons(d['parked'])})",
-                     "python apply_jobs.py --parked"))
+                     "python apply.py --parked"))
     apps = d.get("applications", {})
     if apps.get("submitting"):
         todo.append((f"{apps['submitting']} application(s) stuck at 'submitting' (a run ended while the Submit button was being clicked): "
@@ -147,7 +147,7 @@ def print_text(d: dict, already_shown: set[str] | None = None) -> None:
     say("total", f"{paint(sum(total.values()), 'white', True)} in the database · "
         + _counts(total, (("scored", "scored"), ("filtered", "filtered"), ("blocked", "blocked"), ("closed", "closed"), ("duplicate", "dupes"))))
 
-    # Best new matches, in full. Jobs main.py just showed in stage 5 are only counted, not repeated.
+    # Best new matches, in full. Jobs find.py just showed in stage 5 are only counted, not repeated.
     shown = already_shown or set()
     best = [j for j in d["top_new"] if j["job_url"] not in shown]
     repeat = len(d["top_new"]) - len(best)
@@ -161,7 +161,7 @@ def print_text(d: dict, already_shown: set[str] | None = None) -> None:
         job_block(job, _mode(job, d["min_score"]))
 
     print()
-    print(section("READY TO APPLY", f"{paint(len(d['ready']), 'white', True)} job(s)   {cmd('python apply_jobs.py --top 3')}"))
+    print(section("READY TO APPLY", f"{paint(len(d['ready']), 'white', True)} job(s)   {cmd('python apply.py --top 3')}"))
     for j in d["ready"][:10]:
         print(INDENT + paint(fmt_score(j["match_score"]), score_color(j["match_score"]), True) + "  "
               + paint(j['title'][:38], "white", True) + paint(" · ", "gray") + f"{j['company'][:20]}  "
@@ -241,10 +241,10 @@ def render_html(d: dict) -> str:
     if d["failed"]:
         todo.append(f"{d['failed']} job(s) failed scoring: <code>python -m tools.rescore --failed-only</code>")
     if d["unfinished"]:
-        todo.append(f"{len(d['unfinished'])} application(s) opened, not finished: <code>python apply_jobs.py --include-opened</code>")
+        todo.append(f"{len(d['unfinished'])} application(s) opened, not finished: <code>python apply.py --include-opened</code>")
     if d.get("parked"):
         todo.append(f"{len(d['parked'])} job(s) parked because they needed you ({e(_parked_reasons(d['parked']))}): "
-                    "<code>python apply_jobs.py --parked</code>")
+                    "<code>python apply.py --parked</code>")
     if d["ratings"] < 10:
         todo.append(f"Only {d['ratings']} hand rating(s): <code>python -m tools.rating</code>")
     elif d["unrated_scored"]:

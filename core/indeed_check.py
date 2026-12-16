@@ -10,8 +10,8 @@ answer comes from what the page shows:
 Only stale jobs are looked at (see is_stale): added at least INDEED_STALE_DAYS days ago and not checked within that many
 days. After the first bot check in a run the rest of the Indeed jobs are left alone until the next run.
 
-The browser is opened once per run, with no login and no saved profile (so it can't clash with apply_jobs.py), and it is
-driven from its own thread because Playwright's sync API can't run inside main.py's asyncio loop.
+The browser is opened once per run, with no login and no saved profile (so it can't clash with apply.py), and it is
+driven from its own thread because Playwright's sync API can't run inside find.py's asyncio loop.
 """
 
 import atexit

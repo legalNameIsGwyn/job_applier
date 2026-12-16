@@ -1,9 +1,9 @@
-"""Settings for apply_jobs.py (the form filler). Edit freely.
+"""Settings for apply.py (the form filler). Edit freely.
 
-apply_jobs.py opens each application in a browser window and fills in everything it can. A normal run then
+apply.py opens each application in a browser window and fills in everything it can. A normal run then
 STOPS: you read the form, fix anything wrong, and send it yourself. It clicks Submit only when you ask it to:
-  apply_jobs.py --url <job link> --submit    asks "Submit this application?" for that one job
-  apply_jobs.py --full-auto                  with SUBMIT_MODE = "safe-sites" or "all-sites" (see the submit policy section below)
+  apply.py --url <job link> --submit    asks "Submit this application?" for that one job
+  apply.py --full-auto                  with SUBMIT_MODE = "safe-sites" or "all-sites" (see the submit policy section below)
 
 This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
 
@@ -96,9 +96,9 @@ DRAFT_SELF_CHECK = True    # True = the model checks each draft against your res
 # ------------------------------------------------------------ jobs that need you
 PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, unknown required question) is parked on a saved list and the run moves on; False = pause and ask you instead
 NOTIFY_BEEP = True    # one short beep when the program is waiting for you: a question, a sign-in, a form to review (Windows only); a parked job makes no sound
-PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply_jobs.py --parked
+PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply.py --parked
 
-# --------------------------------------------------- unattended mode (apply_jobs.py --full-auto)
+# --------------------------------------------------- unattended mode (apply.py --full-auto)
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
 CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)
 LOCK_DIR = PROJECT_DIR / "data" / "locks"             # one small file per running program, so runs don't overlap

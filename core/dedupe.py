@@ -7,7 +7,7 @@ Two jobs are duplicates when their titles match and EITHER
     python -m core.dedupe --dry-run       # show what would be marked, change nothing
     python -m core.dedupe                 # mark duplicates already in your database
 
-main.py also checks every new job as it goes. A duplicate is saved with status "duplicate" and score 0
+find.py also checks every new job as it goes. A duplicate is saved with status "duplicate" and score 0
 (its model and keyword scores are kept), so it never shows up in ratings, rankings or applications.
 """
 

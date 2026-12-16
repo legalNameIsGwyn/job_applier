@@ -69,9 +69,9 @@ SUBMIT_MODE_PRESETS = {
 # CHECK_AVAILABILITY              drop postings that are already closed (LinkedIn: read from the page already downloaded)
 # CHECK_AVAILABILITY_OTHER_SITES  also ask Indeed and other sites: one extra request per job
 # AVAILABILITY_ASK                after the summary, ask you about saved jobs the sites would not answer for
-# AVAILABILITY_RECHECK            main.py re-checks saved jobs that have documents
+# AVAILABILITY_RECHECK            find.py re-checks saved jobs that have documents
 # INDEED_BROWSER_CHECK            check Indeed postings in a real browser for the "expired" banner
-# CHECK_STILL_OPEN                apply_jobs.py checks the posting is still open before filling it
+# CHECK_STILL_OPEN                apply.py checks the posting is still open before filling it
 CHECK_IF_OPEN_PRESETS = {
     "off": {
         "CHECK_AVAILABILITY": False, "CHECK_AVAILABILITY_OTHER_SITES": False, "AVAILABILITY_ASK": False,

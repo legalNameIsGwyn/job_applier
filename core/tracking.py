@@ -9,7 +9,7 @@ Two small tables live in the same database as the jobs:
 Stages (in order of progress):  applied -> screening -> interview -> offer
 Endings:                          rejected, ghosted, withdrawn
 
-apply_jobs.py logs "applied" for you when you answer `a`. Use track.py to update everything else.
+apply.py logs "applied" for you when you answer `a`. Use track.py to update everything else.
 """
 
 import sqlite3
@@ -244,7 +244,7 @@ def _local_date(utc_text: str | None) -> str:
 
 
 def sync_applied(db_path: str = DB_PATH) -> int:
-    """Start tracking every job apply_jobs.py recorded as 'applied' that isn't tracked yet."""
+    """Start tracking every job apply.py recorded as 'applied' that isn't tracked yet."""
     conn = connect(db_path)
     try:
         try:

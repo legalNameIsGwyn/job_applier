@@ -63,7 +63,7 @@ def from_database(urls: list[str]) -> list[dict]:
     for url in urls:
         job = get_job_by_url(url)
         if not job:
-            raise ValueError(f"{url} is not in your jobs database. Run main.py first, or put it in a posting file.")
+            raise ValueError(f"{url} is not in your jobs database. Run find.py first, or put it in a posting file.")
         found.append(clean(job, url))
     return found
 
@@ -91,7 +91,7 @@ def parse_linkedin_header(page: str) -> dict:
 
 def from_linkedin(urls: list[str]) -> list[dict]:
     """Live LinkedIn postings, fetched with the scraper's own functions (core/scraper.py)."""
-    from core import scraper as s   # its private helpers are reused so the tester and main.py read pages the same way
+    from core import scraper as s   # its private helpers are reused so the tester and find.py read pages the same way
     session = s.requests.Session()
     session.headers.update(s.REQUEST_HEADERS)
     found = []

@@ -1,7 +1,7 @@
 """Opt-in: find a LinkedIn job's employer application link by clicking Apply in YOUR logged-in browser.
 
 Turn it on with LINKEDIN_CLICK_APPLY = True in config/apply_settings.py, then log in once with
-`python apply_jobs.py --login`. For each job the tool opens the LinkedIn posting in the saved browser
+`python apply.py --login`. For each job the tool opens the LinkedIn posting in the saved browser
 profile, clicks Apply, and records the employer page that opens. It does not submit anything.
 
 RISK: LinkedIn forbids automation. This is deliberately low volume (LINKEDIN_CLICK_MAX jobs per run,
@@ -288,7 +288,7 @@ def resolve_links(context, job_urls: list[str], delay=(8, 20), sleep=time.sleep,
             break
         if outcome == "login":
             tag("LINKEDIN", "Not logged in (or LinkedIn wants verification). "
-                  "Run  python apply_jobs.py --login  and sign in, then try again.")
+                  "Run  python apply.py --login  and sign in, then try again.")
             break
         tag("LINKEDIN", f"{n}/{len(job_urls)} {outcome}" + (f": {url}" if url else ""))
         if n < len(job_urls):

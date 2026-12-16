@@ -11,7 +11,7 @@ Run:  python -m tools.csv_sync --profile NAME             sync now
       python -m tools.csv_sync --profile NAME --dry-run   only show what would change
       python -m tools.csv_sync --profile NAME --resolve   compare and choose where you and the program disagree
 
-main.py and apply_jobs.py run the same sync by themselves (STATUS_SYNC_AUTO in config/settings.py).
+find.py and apply.py run the same sync by themselves (STATUS_SYNC_AUTO in config/settings.py).
 """
 
 import argparse
@@ -34,7 +34,7 @@ def main() -> None:
         raise SystemExit("CSV_LOG is off in config/settings.py, so there is no list to sync.")
     path = csv_log.csv_path()
     if not csv_log.log_exists():
-        raise SystemExit(f"No list yet at {path}. Run main.py first.")
+        raise SystemExit(f"No list yet at {path}. Run find.py first.")
     tag("SYNC", f"{path}")
 
     if args.resolve:

@@ -8,7 +8,7 @@
 
 A profile is a folder, profiles/NAME/, holding profile.py (only the settings that differ from the shared
 defaults), resume.json and applications/. It exists as soon as profile.py does. Use it with
-python main.py --profile NAME (every other command takes --profile too).
+python find.py --profile NAME (every other command takes --profile too).
 """
 
 import os
@@ -516,7 +516,7 @@ def cmd_new(name: str) -> None:
     else:
         print(f"  1. Adjust profiles\\{name}\\resume.json for {field} if needed")
     print(f"  2. python -m tools.profile check {name}")
-    print(f"  3. python main.py --profile {name}")
+    print(f"  3. python find.py --profile {name}")
     print(f"  4. python -m tools.rating --profile {name}      (rate ~10 jobs so the scores can be tuned)")
 
 
@@ -728,7 +728,7 @@ def cmd_check(name: str) -> None:
     if fails:
         tint = {"ok": "cyan", "warn": "yellow", "fail": "red"}[level]
         print("  " + mark(paint(what, "white", True) + (paint("  " + detail, tint, True) if detail else "")))
-    print(good(f"Ready to use: python main.py --profile {name}" + (f"   ({warns} warning(s) above)" if warns else "")))
+    print(good(f"Ready to use: python find.py --profile {name}" + (f"   ({warns} warning(s) above)" if warns else "")))
 
 
 # ------------------------------------------------------------------------------------ rename

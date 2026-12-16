@@ -6,7 +6,7 @@
 
 ```
 job_scraper\
-  main.py  apply_jobs.py
+  find.py  apply.py
   README.md  CMDLIST.md  requirements.txt  .gitignore
   docs\        how-it-works, applying, settings, reference
   config\       every editable setting, and the profile loader
@@ -21,7 +21,7 @@ job_scraper\
 ```
 
 Files in `core\`, `db\`, `applying\`, `documents\` and `tools\` are libraries or run as modules from the project root,
-for example `python -m tools.show_jobs`. Only `main.py` and `apply_jobs.py` run as scripts.
+for example `python -m tools.show_jobs`. Only `find.py` and `apply.py` run as scripts.
 
 ### `resume.json`
 
@@ -74,5 +74,5 @@ from the old single-table layout into this one without changing the old file.
 - Showing the applicant count in `tools.show_jobs` and `tools.summary` (it isn't stored in the database)
 - Tracking by email (outcomes are entered by hand with `tools.track`, or in the applications list)
 - PDF export (documents are `.docx`)
-- Scheduled runs (Windows Task Scheduler can run `python main.py` for you)
+- Scheduled runs (Windows Task Scheduler can run `python find.py` for you)
 - Automated tests (the fillers were checked on mock pages only)

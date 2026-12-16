@@ -1,10 +1,10 @@
 # Job Scraper: Command Reference
 
 Run everything from the project root (`job_scraper\`). Settings live in `config\`; each profile overrides them in
-`profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`main.py` only takes `--profile`**, so
+`profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`find.py` only takes `--profile`**, so
 change what it searches, scores and generates in `config\settings.py` (or the profile).
 
-Only `main.py` and `apply_jobs.py` run as scripts. Everything in `tools\`, `core\`, `documents\`, `applying\` and `db\`
+Only `find.py` and `apply.py` run as scripts. Everything in `tools\`, `core\`, `documents\`, `applying\` and `db\`
 runs as a module: `python -m tools.summary`.
 
 ## Choosing a profile
@@ -22,18 +22,18 @@ Every command takes `--profile NAME`.
 ## Daily use
 | Command | What it does |
 |---|---|
-| `python main.py` | Scrape LinkedIn/Indeed, filter (blockers are removed before any model call), score with Ollama, save, write resume + cover letter for the best matches, then print the summary |
+| `python find.py` | Scrape LinkedIn/Indeed, filter (blockers are removed before any model call), score with Ollama, save, write resume + cover letter for the best matches, then print the summary |
 | `python -m tools.summary` | What's new, what's ready to apply to, and what needs you (including jobs parked because they needed you). Counts are for the active profile |
 | `python -m tools.show_jobs` | Top scored jobs |
-| `python apply_jobs.py --list` | Which top jobs can be filled, and which can't and why |
-| `python apply_jobs.py --top 3` | Fill the 3 best applications in the browser (never submits) |
-| `python apply_jobs.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
+| `python apply.py --list` | Which top jobs can be filled, and which can't and why |
+| `python apply.py --top 3` | Fill the 3 best applications in the browser (never submits) |
+| `python apply.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
-| `python apply_jobs.py --full-auto` | Unattended loop: never asks, parks what needs you; applies, scrapes, repeats until you stop it |
-| `python apply_jobs.py --full-auto --cycles 1` | The loop, ending after 1 scrape (`--cycles 0` = apply to what is there, never scrape) |
+| `python apply.py --full-auto` | Unattended loop: never asks, parks what needs you; applies, scrapes, repeats until you stop it |
+| `python apply.py --full-auto --cycles 1` | The loop, ending after 1 scrape (`--cycles 0` = apply to what is there, never scrape) |
 
-While `main.py` runs, each job gets `[FILTER] Checking job: …` and then `Removed: …` (with the reason) or `Accepted: …`.
+While `find.py` runs, each job gets `[FILTER] Checking job: …` and then `Removed: …` (with the reason) or `Accepted: …`.
 A job removed for a clearance or citizenship requirement (in its title, or in its description) is saved with status `blocked`, the reason and no description.
 A posting LinkedIn says is closed is saved with status `closed` and no description. After scoring, a `RE-CHECK` step asks each saved job that has documents
 whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed jobs are read in a browser for the "expired" banner, only once they are `INDEED_STALE_DAYS` (14) days old. Jobs it can't check are left for you if `AVAILABILITY_ASK = True`: each link opens in your browser and you answer
@@ -110,7 +110,7 @@ Run it as a module, because it lives in a package folder:
 
 Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume, cover letter, `notes.txt`).
 
-## Applying: `apply_jobs.py`
+## Applying: `apply.py`
 | Flag | Meaning |
 |---|---|
 | `--list` | Show what would be filled; open nothing |
@@ -172,8 +172,8 @@ make the documents, apply.
 
 | Command | What it does |
 |---|---|
-| `python -m tools.addjob URL` | The whole thing, with you at the keyboard: like `apply_jobs.py --url URL --submit` (you answer questions and confirm Submit) |
-| `python -m tools.addjob URL --mode auto` | Nothing is asked; your `SUBMIT_MODE` decides about Submit (like `apply_jobs.py --url URL --full-auto`) |
+| `python -m tools.addjob URL` | The whole thing, with you at the keyboard: like `apply.py --url URL --submit` (you answer questions and confirm Submit) |
+| `python -m tools.addjob URL --mode auto` | Nothing is asked; your `SUBMIT_MODE` decides about Submit (like `apply.py --url URL --full-auto`) |
 | `python -m tools.addjob URL --no-apply` | Stop after scoring and making the documents |
 | `python -m tools.addjob URL --read-only` | Only read the posting and show it (saves nothing) |
 | `python -m tools.addjob URL --check` | Only check that the link is usable (no network) |
@@ -182,9 +182,9 @@ make the documents, apply.
 
 Your filters don't block a job you chose yourself: a hit (blocked title, clearance, too many years, low score, same job as one you
 already have) is shown and you're asked "Continue anyway?". Saying no marks the job `skipped`. With `--mode auto` the job is set aside on
-the parked list instead; carry on with it later using `python apply_jobs.py --parked --url URL`.
+the parked list instead; carry on with it later using `python apply.py --parked --url URL`.
 A job already in your database with a score is reused, not read and scored again. On a LinkedIn 429 it waits and retries like the scraper does (`RATE_LIMIT_BACKOFF_SECONDS`, `DESCRIPTION_FETCH_ATTEMPTS`). Indeed is read in the saved browser, so close any
-`apply_jobs.py` window first. Exit codes: 0 done, 2 link or posting unusable, 3 stopped on purpose, 4 parked.
+`apply.py` window first. Exit codes: 0 done, 2 link or posting unusable, 3 stopped on purpose, 4 parked.
 
 ## Maintenance
 | Command | Meaning |
@@ -230,5 +230,5 @@ Ratings are saved as you go; models are revealed with average scores when you st
 - **Database:** `data\jobs_db.sqlite`. All state persists between runs. Jobs are stored once; each profile scores them separately.
 - **Statuses:** `scored`, `scoring_failed`, `filtered` (title, company, years or applicants), `blocked` (clearance or citizenship; no description kept), `closed` (posting closed; no description kept) and `duplicate`. A saved job found closed later gets an `applications` row with status `closed` instead; its score and documents stay.
 - **Licenses and certifications:** list them in `resume.json` (`licenses`, `certifications`). A job that requires one you don't list is flagged with `⚠ license`, never dropped.
-- **Submits only when you ask:** `apply_jobs.py` fills forms and stops. Only `--url <job> --submit` can click Submit, one job at a time, after you review it and answer `y`.
+- **Submits only when you ask:** `apply.py` fills forms and stops. Only `--url <job> --submit` can click Submit, one job at a time, after you review it and answer `y`.
 - **More detail:** see the [README](README.md) and the pages in `docs\`.

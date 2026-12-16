@@ -106,7 +106,7 @@ def check_layout() -> list[Path]:
         absent = [n for n in CONFIG_FILES if not (cfg / f"{n}.py").exists()]
         say("fail" if absent else "ok", "config\\ files: " + (f"missing {', '.join(a + '.py' for a in absent)}"
                                                               if absent else "all present"))
-    for name in ("main.py", "apply_jobs.py", "requirements.txt", ".gitignore"):
+    for name in ("find.py", "apply.py", "requirements.txt", ".gitignore"):
         say("ok" if (ROOT / name).exists() else "warn", f"{name} " + ("found" if (ROOT / name).exists() else "not found"))
 
     try:
@@ -413,7 +413,7 @@ def check_database() -> None:
         return
     path = path if path.is_absolute() else ROOT / path
     if not path.exists():
-        say("warn", f"{path.name} doesn't exist yet", "it is created by the first python main.py run")
+        say("warn", f"{path.name} doesn't exist yet", "it is created by the first python find.py run")
         return
     import sqlite3
     try:

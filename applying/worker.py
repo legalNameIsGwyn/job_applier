@@ -1,6 +1,6 @@
 """Apply to several jobs at once: one terminal window and one browser window per job.
 
-This terminal (where you ran  python apply_jobs.py) only shows a short summary. Each job gets its own
+This terminal (where you ran  python apply.py) only shows a short summary. Each job gets its own
 window with the full details. In that window the tool fills the form, and then waits for you:
 
   - "ready: review the form and press Submit"   nothing needed you; check the browser window and submit it
@@ -16,7 +16,7 @@ writing), then starts at most PARALLEL_JOBS windows. Each runs  python -m applyi
 its own copy of your saved browser profile, because one profile can't be open in two browsers at once.
 When a window finishes, the next job starts. Copies are deleted afterwards, so a site account you create
 inside one of these windows (a Workday account, for example) is not kept: create it once with
-python apply_jobs.py --url <job> --parallel 1  which uses your real profile.
+python apply.py --url <job> --parallel 1  which uses your real profile.
 """
 
 import json
@@ -183,7 +183,7 @@ def worker_main(spec_path: str) -> int:
 
     _set_title(f"[{n}/{total}] {job['company'][:30]}")
     try:   # same header as the main window, so each window shows which profile it loaded
-        import apply_jobs as _aj
+        import apply as _aj
         from config.settings import MIN_SCORE
         _aj.show_banner(f"FULL-AUTO {n}/{total}", MIN_SCORE)
     except Exception as e:
@@ -196,7 +196,7 @@ def worker_main(spec_path: str) -> int:
     profile = PARALLEL_PROFILE_DIR / f"{spec['run']}_job{n}"
     result, failed = None, False
     try:
-        import apply_jobs as aj                      # the same filling code the single-window mode uses
+        import apply as aj                      # the same filling code the single-window mode uses
         from playwright.sync_api import sync_playwright
 
         attention = {"n": 0}
@@ -270,5 +270,5 @@ def worker_main(spec_path: str) -> int:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:    # python -m applying.worker <spec file> --profile NAME
-        sys.exit("This is started by  python apply_jobs.py --parallel N ; it is not run by hand.")
+        sys.exit("This is started by  python apply.py --parallel N ; it is not run by hand.")
     sys.exit(worker_main(sys.argv[1]))

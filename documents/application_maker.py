@@ -721,7 +721,7 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
     """Create the resume, cover letter (.docx) and notes.txt for one job.
 
         mode: standard | bridge | boilerplate | auto; None uses TAILOR_MODE. review: check each bridge line yourself first.
-        ask: how the review questions are asked (main.py passes one where Ctrl-C abandons the job).
+        ask: how the review questions are asked (find.py passes one where Ctrl-C abandons the job).
 
     Returns the folder, or None if it already existed (and force is False).
     """
@@ -819,7 +819,7 @@ if __name__ == "__main__":
     if args.url:
         job = get_job_by_url(args.url)
         if not job:
-            raise SystemExit("That URL isn't in the database. Run main.py first.")
+            raise SystemExit("That URL isn't in the database. Run find.py first.")
         jobs = [job]
     elif args.top:
         jobs = get_jobs(args.top, "top", min_score=args.min_score, days=args.days, include_zero=False)

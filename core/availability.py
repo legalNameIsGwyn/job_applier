@@ -1,7 +1,7 @@
 """Is a posting still open?
 
 mark_closed_elsewhere(): new jobs from sites other than LinkedIn (LinkedIn is read from the page the description fetch downloads).
-recheck_stored(): jobs already saved that have documents (main.py, or python -m tools.check --availability).
+recheck_stored(): jobs already saved that have documents (find.py, or python -m tools.check --availability).
 
 mark_closed_elsewhere() asks each job's own site through core.job_status.check_open(): one extra request per job, so it
 only runs when CHECK_AVAILABILITY_OTHER_SITES is on, and only for jobs that already passed the earlier rules. A site that

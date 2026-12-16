@@ -1,6 +1,6 @@
 """Clicks Submit for you, on a Greenhouse, Lever or Ashby form that is already filled in.
 
-Only apply_jobs.py --url <job> --submit gets here, and only after you answered y. It is the one place the tool presses a
+Only apply.py --url <job> --submit gets here, and only after you answered y. It is the one place the tool presses a
 Submit button, so it is strict:
 
   - it finds the button by its visible words ("Submit", "Submit application") and clicks nothing else;

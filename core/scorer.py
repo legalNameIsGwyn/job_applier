@@ -24,7 +24,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)   # no "INFO:httpx:HTTP Req
 MODEL = OLLAMA_MODEL
 
 # A stuck request raises after REQUEST_TIMEOUT_SECONDS instead of hanging forever;
-# main.py records it as a failed job and moves on.
+# find.py records it as a failed job and moves on.
 client = ollama.Client(timeout=REQUEST_TIMEOUT_SECONDS)
 
 SCORE_SCHEMA = {

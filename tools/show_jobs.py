@@ -13,7 +13,7 @@ Or from code:
     show_jobs(10, "top")
 
 The query itself (get_jobs) lives in db/queries.py; the job blocks are drawn by core/console.py, the same
-code main.py uses for "Top matches this run". Under each block: the database id (what tools.track accepts)
+code find.py uses for "Top matches this run". Under each block: the database id (what tools.track accepts)
 and when the job was scraped.
 """
 

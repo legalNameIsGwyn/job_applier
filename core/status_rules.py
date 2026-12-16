@@ -168,7 +168,7 @@ def decide(url: str, raw_status, raw_notes, last_status, last_notes, db_status, 
     last_status, last_notes = clean(last_status), clean(last_notes)
     d0, dn = clean(db_status), clean(db_notes)
 
-    # Did the program (apply_jobs, tools.track...) change the older tables since the last sync?
+    # Did the program (apply.py, tools.track...) change the older tables since the last sync?
     program = tables_word or ""
     program_changed = bool(program) and program != clean(tables_seen) and program != d0
     d1 = program if program_changed else d0

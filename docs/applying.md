@@ -41,10 +41,10 @@ The sheet's `status` column and the database hold one shared status per job. Thr
 | Column | What it holds |
 |---|---|
 | `status` | One word from the dropdown (`STATUS_WORDS` in `config/settings.py`): `applied`, `screening`, `interview`, `offer`, `rejected`, `ghosted`, `withdrawn`, `skipped`, `closed`, `parked`, `held`, `submitting`, `submitted-unverified`, `other`. Blank = nothing yet. |
-| `changed_by` | `sheet` if you made the latest change by hand, `program` if it came from `apply_jobs.py`, the availability check or `tools.track`. Filled in by the sync; don't type in it. |
+| `changed_by` | `sheet` if you made the latest change by hand, `program` if it came from `apply.py`, the availability check or `tools.track`. Filled in by the sync; don't type in it. |
 | `notes` | Your own text. Anything you type in `status` that isn't on the list is saved as `other` and the text moves here. `STATUS_SYNONYMS` maps old wording (`auto-applied`) to a word. |
 
-- **When it runs:** at the start and end of `main.py` and `apply_jobs.py` (`STATUS_SYNC_AUTO = False` turns that off) and
+- **When it runs:** at the start and end of `find.py` and `apply.py` (`STATUS_SYNC_AUTO = False` turns that off) and
   whenever you run `python -m tools.csv_sync`. Close the file in Excel first; if it is open, the database is still
   updated and the sheet is updated on the next sync.
 - **What follows what:** a status you set in the sheet is also written to `tracking.stage` and `applications.status`
@@ -65,7 +65,7 @@ The sheet's `status` column and the database hold one shared status per job. Thr
 
 ## Tracking applications and results
 
-`apply_jobs.py` logs an application as soon as you answer `a` (I submitted it). Everything after that is recorded
+`apply.py` logs an application as soon as you answer `a` (I submitted it). Everything after that is recorded
 with `tools.track`. Stages: `applied` -> `screening` -> `interview` -> `offer`, or an ending: `rejected`, `ghosted`,
 `withdrawn`.
 
@@ -96,29 +96,29 @@ Funnel: scraped -> scored -> good matches -> applied -> heard back -> interview 
 and interview rates by score band. With only a handful of applications the percentages are noisy; `tools.stats` says so.
 
 `tools.summary` shows what's new, the best matches, how many jobs are ready to apply to and why the rest can't be, and
-what needs you. `main.py` prints it at the end of every run (`SUMMARY_AFTER_RUN`). It only reads the database;
+what needs you. `find.py` prints it at the end of every run (`SUMMARY_AFTER_RUN`). It only reads the database;
 `--html` also saves a report under `data\reports\`.
 
 ---
 
-## Applying (`apply_jobs.py`)
+## Applying (`apply.py`)
 
 Opens each application in a visible browser window, attaches this job's resume and cover letter (making them first
 if needed), fills every field it has an answer for, and **stops before Submit**. You review and send each one. It never
 asks for, reads or stores a password.
 
 ```powershell
-python apply_jobs.py --parked                       # open the jobs set aside because they needed you, best score first
-python apply_jobs.py --parked --list                # just show them
-python apply_jobs.py --list                         # which top jobs can be filled, and which can't and why
-python apply_jobs.py --top 3                        # fill the 3 best
-python apply_jobs.py --url "<job url>"              # one job already in the database
-python apply_jobs.py --min-score 6 --days 30        # change who qualifies for this run
-python apply_jobs.py --parallel 1                   # one window at a time, with your real browser profile
-python apply_jobs.py --include-opened               # also offer jobs you opened but didn't finish
-python apply_jobs.py --set-url "<job url>" "<employer application url>"   # give a link by hand
-python apply_jobs.py --recheck-links                # search again for jobs marked "no link found"
-python apply_jobs.py --login                        # log in to LinkedIn by hand, once (or: --login indeed)
+python apply.py --parked                       # open the jobs set aside because they needed you, best score first
+python apply.py --parked --list                # just show them
+python apply.py --list                         # which top jobs can be filled, and which can't and why
+python apply.py --top 3                        # fill the 3 best
+python apply.py --url "<job url>"              # one job already in the database
+python apply.py --min-score 6 --days 30        # change who qualifies for this run
+python apply.py --parallel 1                   # one window at a time, with your real browser profile
+python apply.py --include-opened               # also offer jobs you opened but didn't finish
+python apply.py --set-url "<job url>" "<employer application url>"   # give a link by hand
+python apply.py --recheck-links                # search again for jobs marked "no link found"
+python apply.py --login                        # log in to LinkedIn by hand, once (or: --login indeed)
 ```
 
 Defaults for count and age come from `config\apply_settings.py` (`STALE_AFTER_DAYS` in `config\settings.py` is 7: the same window documents use, so a job too old for one is too old for both); the score cutoff is `MIN_SCORE`. Jobs with a status in
@@ -129,7 +129,7 @@ applications open at once, each in its own terminal window and its own browser w
 saved browser profile (one profile can't be open in two browsers at once). In each window, check the form, fix what is
 listed under NEEDS YOUR ATTENTION, press Submit yourself, then answer `a` (I submitted it), `s` (skip for good) or
 Enter (not yet). Because the copies are deleted afterwards, an account you create on a site inside one of these windows
-(a Workday account, for example) is not kept: create it once with `python apply_jobs.py --url <job> --parallel 1`.
+(a Workday account, for example) is not kept: create it once with `python apply.py --url <job> --parallel 1`.
 
 **Checking the result of a submit (applying/confirmation.py).** After Submit is clicked the program looks at the page and decides:
 confirmed (the form is gone and the page says the application was received: only this becomes `applied`), problem (a bot check,
@@ -139,12 +139,12 @@ screenshot in the job's application folder. To teach it a real confirmation page
 `applying/confirmation.py`. `SUBMIT_CONFIRM_WAIT_SECONDS` (default 20) is how long it looks before giving up.
 Self-test: `python -m applying.confirmation`
 
-The terminal output is colored like `main.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\theme.py`.
+The terminal output is colored like `find.py` (same header and palette). Each filled field shows where its answer came from: green = rule, blue = learned, orange = drafted by the model (read it), gold = answered by you, gray = left blank. Every question for you starts with a gold ▶. Colors turn off when output is piped to a file; change them with `CONSOLE_COLORS` in `config\theme.py`.
 
 ### Unattended mode (`--full-auto`)
 
-`python apply_jobs.py --full-auto` never asks you anything: a job that needs you is parked (see
-`python apply_jobs.py --parked`) and the run moves on. It can't be combined with `--login`, `--parked`
+`python apply.py --full-auto` never asks you anything: a job that needs you is parked (see
+`python apply.py --parked`) and the run moves on. It can't be combined with `--login`, `--parked`
 or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/end`:
 
 | Code | Meaning |
@@ -156,7 +156,7 @@ or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/e
 
 **Questions.** When a required question has no answer rule, `--full-auto` asks in the terminal and waits
 `QUESTION_WAIT_SECONDS` (300). Your answer is used and saved to `learned_answers.json`; no answer parks the job with the
-question saved, so you can answer it later with `python apply_jobs.py --parked`. With no terminal (a scheduled task) it
+question saved, so you can answer it later with `python apply.py --parked`. With no terminal (a scheduled task) it
 parks at once. Other blockers (sign-in, no Apply button, a bot check) always park at once.
 
 **Filled, not submitted.** A form that is filled with nothing left for you is recorded as `filled` and its page is closed.
@@ -164,7 +164,7 @@ Nothing is ever submitted yet. A page that says the posting is closed, a filler 
 you (required checkboxes, legal attestations) park the job instead. `--include-opened` offers `filled` jobs again.
 
 **One run at a time.** A `--full-auto` run takes a lock (a small file in `data\locks\`) and refuses to start while any other
-run is going; while it runs, `apply_jobs.py` and `main.py` refuse to start (exit code 2). `--list` and `--set-url` never
+run is going; while it runs, `apply.py` and `find.py` refuse to start (exit code 2). `--list` and `--set-url` never
 need the lock. A lock left behind by a crash or reboot is detected and removed by the next run.
 
 **Pause, resume, stop.** From another terminal: `python -m tools.control pause | resume | stop | status`. A pause waits
@@ -174,7 +174,7 @@ that is really gone. The same thing is a one-word file, `data\control.txt` (`run
 edit it by hand. Ctrl-C still works.
 
 **The loop.** `--full-auto` keeps going: it applies to every ready job (pass after pass, until one handles nothing),
-then runs a scrape (the same as `python main.py`), then applies again. A scrape that finds nothing new makes the next one
+then runs a scrape (the same as `python find.py`), then applies again. A scrape that finds nothing new makes the next one
 wait the first number of `SCRAPE_EVERY` (60 minutes), then double each time up to the second (360); new jobs set it back.
 A scrape never starts sooner than `SCRAPE_MIN_GAP_MINUTES` (30) after the previous one. The wait is saved per profile in
 `data\loop_state.json` (shown by `tools.control status`), so a restart does not scrape again at once. A job whose filling
@@ -214,7 +214,7 @@ Your LinkedIn account is real, so every page the program opens in your logged-in
 - **Login wall or bot check** (`--full-auto`). The program waits `LINKEDIN_COOLDOWN_MINUTES = (20, 60)` (random; pause and stop
   work while it waits), then tries the **same** posting again. After `LINKEDIN_CHECKS_BEFORE_PARK = 3` walls on that posting it
   is parked as "bot or human check" and LinkedIn is left alone until the next cycle. A wall that needs a person (a
-  verification) will not clear by waiting: sign in by hand with `python apply_jobs.py --login`, then run again. Attended
+  verification) will not clear by waiting: sign in by hand with `python apply.py --login`, then run again. Attended
   runs keep the old behavior: the first wall ends the lookups.
 - **Caps (optional).** `DAILY_APPLY_CAP` (default `None`) and `SITE_DAILY_CAPS` (e.g. `{"workday": 20}`) limit how many jobs are
   filled or applied to per day, per profile. A job held back by a cap stays a candidate for tomorrow. `--url` ignores the caps.
@@ -254,7 +254,7 @@ To choose the sites yourself, set `AUTO_SUBMIT_SITES` (for example `["greenhouse
 
 - A job that needed you for any reason (no answer, an unticked box, a draft you must read) is parked before this step, as before.
 - Score below `AUTO_SUBMIT_MIN_SCORE` (or the run's `--min-score`): not submitted, recorded as `held` with the reason as its note.
-  Open it with `python apply_jobs.py --url <job link> --submit` when you want to send it.
+  Open it with `python apply.py --url <job link> --submit` when you want to send it.
 - Otherwise the same engine as `--submit` clicks the single Submit button and reads the page. `applied` only when the page confirms;
   `submitted-unverified` when nothing confirms (check it); a bot check, security code or error parks the job.
 - A stop or pause (`python -m tools.control stop|pause`) is checked right before the click, never after it.
@@ -263,7 +263,7 @@ To choose the sites yourself, set `AUTO_SUBMIT_SITES` (for example `["greenhouse
 
 ### Submitting one job (`--submit`)
 
-`python apply_jobs.py --url <job link> --submit` fills the form as usual, then asks `Submit this application?` (`y` clicks Submit, `n` leaves it open, `s` skips the job for good). It works on Greenhouse, Lever and Ashby, and on Workday and generic sites once the form reaches its last page (the Review page or the final page). If the run stopped earlier, it is left open for you as before. You answer `y` for every job, so `AUTO_SUBMIT_SITES` does not apply here. It can't be combined with `--parked`, `--list` or `--full-auto`.
+`python apply.py --url <job link> --submit` fills the form as usual, then asks `Submit this application?` (`y` clicks Submit, `n` leaves it open, `s` skips the job for good). It works on Greenhouse, Lever and Ashby, and on Workday and generic sites once the form reaches its last page (the Review page or the final page). If the run stopped earlier, it is left open for you as before. You answer `y` for every job, so `AUTO_SUBMIT_SITES` does not apply here. It can't be combined with `--parked`, `--list` or `--full-auto`.
 
 - It finds the button by its words (`Submit`, `Submit application`) and clicks nothing else. A last page whose button says `Finish`, `Send` or `Review` is not clicked: the job is parked as `Submit button not found`. No button, several buttons or a disabled button: nothing is clicked and the job is parked as `Submit button not found`.
 - The job is recorded as `submitting` before the click, so a crash can't leave it looking untouched.
@@ -292,7 +292,7 @@ It never tries to get past a bot check.
 
 Code: `applying/blocked.py` (the `Blocked` signal and the park-or-ask decision) and `applying/notify.py`
 (the notifier; add your own handler with `register()`). 
-`apply_jobs.py --parked` opens each parked job fresh, best score first (`--top` caps how many; `--url <job>` picks one).
+`apply.py --parked` opens each parked job fresh, best score first (`--top` caps how many; `--url <job>` picks one).
 It checks the posting is still open (closed ones leave the list) and uses the saved link. Blockers ask you in the terminal
 instead of parking again. At the review prompt: `a` = I submitted it, `s` = skip for good (both leave the list),
 Enter = not yet (it stays parked). Ctrl+C stops and leaves the rest parked.
@@ -325,7 +325,7 @@ Most jobs come from LinkedIn, which hides the employer's link from logged-out vi
    button's address, which wraps the employer's URL. It only works for jobs whose Apply button is an external link;
    "Easy Apply" jobs are recognized and skipped. It runs when `LINKEDIN_CLICK_APPLY = True`, is capped at
    `LINKEDIN_CLICK_MAX` jobs per run (and by the daily ceiling, see "Safety rails"), pauses `LINKEDIN_CLICK_DELAY` seconds between jobs, and stops at the first login
-   wall. `python apply_jobs.py --top 0` runs just this step. LinkedIn forbids automation, so keep it low volume.
+   wall. `python apply.py --top 0` runs just this step. LinkedIn forbids automation, so keep it low volume.
 3. **The company's public job board** (`applying\ats_lookup.py`), when `AUTO_FIND_LINKS = True`. It looks for the same
    job on the company's public Greenhouse, Lever or Ashby board and returns nothing when it isn't sure.
 4. **By hand** with `--set-url`.
@@ -380,10 +380,10 @@ The review is a second opinion from a small model: it can miss a wrong answer or
 
 ### Parked jobs
 Jobs that need you (a sign-in, a bot check, a question with no answer) are set aside instead of stopping the run.
-    python apply_jobs.py --parked               # open them, best score first
-    python apply_jobs.py --parked --top 2       # open at most 2
-    python apply_jobs.py --parked --list        # see what is waiting and why
-    python apply_jobs.py --parked --url <job>   # just one parked job
+    python apply.py --parked               # open them, best score first
+    python apply.py --parked --top 2       # open at most 2
+    python apply.py --parked --list        # see what is waiting and why
+    python apply.py --parked --url <job>   # just one parked job
 
 ### Diagnostics
 

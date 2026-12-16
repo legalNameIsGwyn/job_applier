@@ -1,4 +1,4 @@
-"""Steps that main.py (scrape) and tools.addjob (one link) both run for a job, so the two can't drift apart.
+"""Steps that find.py (scrape) and tools.addjob (one link) both run for a job, so the two can't drift apart.
 
     score_and_blend(job, cal)         the model score blended with the keyword score, plus the detailed compatibility
     applicant_limit_reason(url, n)    a LinkedIn job with too many applicants (MAX_APPLICANTS), or None

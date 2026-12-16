@@ -2,7 +2,7 @@
 
     --full-auto run   needs the machine to itself: it won't start while ANY other run is going,
                       and while it runs nothing else starts
-    any other run     (apply_jobs.py, main.py) only refuses to start while a --full-auto run is going,
+    any other run     (apply.py, find.py) only refuses to start while a --full-auto run is going,
                       so using the tools yourself works exactly as before
 
 Each running program writes a small file in LOCK_DIR (data/locks/): full-auto.lock or attended-<pid>.lock, with its
@@ -45,7 +45,7 @@ def lock_dir() -> Path:
 
 
 def describe(holder: dict) -> str:
-    """full-auto run (process 1234, started 2026-12-01 14:50:03): apply_jobs.py --full-auto"""
+    """full-auto run (process 1234, started 2026-12-01 14:50:03): apply.py --full-auto"""
     return f"{holder.get('mode', '?')} run (process {holder.get('pid', '?')}, started {holder.get('started', '?')})" \
            + (f": {holder['command']}" if holder.get("command") else "")
 

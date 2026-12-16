@@ -22,7 +22,7 @@ After a change:
 
 1. `python -m tools.profile check NAME` catches bad regexes and misspelled setting names.
 2. Try a title: `python -c "from core.filters import filter_reason; print(filter_reason('Call Center Representative', 'Acme'))"` (`None` means the job would be kept).
-3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.check --filters` lists what the rules would now skip and asks before marking them; `apply_jobs.py` also skips them on every run.
+3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.check --filters` lists what the rules would now skip and asks before marking them; `apply.py` also skips them on every run.
 4. To loosen a rule, `python -m tools.rescore --include-filtered` re-checks jobs already marked `filtered` and scores the ones that now pass (uses the model).
 
 Cheap rules that skip jobs before they cost model time. Skipped jobs are saved with status `filtered` and the
@@ -42,7 +42,7 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   `MAX_APPLICANTS = None` turns it off.
 - **Duplicates** (`core\dedupe.py`): the same posting listed twice (same title, and the same company and place, or
   nearly identical text) is saved with status `duplicate`, score 0, and left out of ratings, rankings and
-  applications. `main.py` checks each new job; `python -m core.dedupe` cleans up what is already in the database
+  applications. `find.py` checks each new job; `python -m core.dedupe` cleans up what is already in the database
   (`--dry-run` to look first).
 - **Hard blockers:** a security clearance or U.S. citizenship requirement is checked on the title in the pre-filter (for example
   "(w/ active Secret)"), so no description is downloaded for it, and again on the description right after it is downloaded, before any model call. The job is saved with status `blocked`, the reason and **no description**,
@@ -115,7 +115,7 @@ this feature have no percentage until `python -m tools.rescore --yes`.
 
 ## Documents (`documents\application_maker.py`)
 
-`main.py` makes documents for every recent job at or above `MIN_SCORE` that has none yet (`STALE_AFTER_DAYS`, and
+`find.py` makes documents for every recent job at or above `MIN_SCORE` that has none yet (`STALE_AFTER_DAYS`, and
 `MAX_DOCS_PER_RUN`, where `None` means no limit). The model only chooses **emphasis**: it rewrites the summary, picks
 the most relevant projects, and writes the cover letter body. Employers, titles, dates, education and bullet text
 are copied verbatim from `resume.json`, so the resume can't contain invented experience. Skills and projects the model
@@ -131,7 +131,7 @@ no tables or images, standard headings.
 | `bridge` | Also ties real experience to requirements you lack, one honest sentence each (up to `MAX_BRIDGE_LINES`) | 30% to 70% |
 | `boilerplate` | Your resume exactly as written plus a short 2-paragraph letter from the job title, company and resume facts (the posting is deliberately not shown to the model) | under 30% |
 
-**Reviewing bridge lines.** Set `REVIEW_BRIDGES = True` in `config/settings.py` and `main.py` shows each proposed bridge
+**Reviewing bridge lines.** Set `REVIEW_BRIDGES = True` in `config/settings.py` and `find.py` shows each proposed bridge
 line for you to accept, edit or skip before the documents are built. It only happens in bridge mode and only when you are
 at the keyboard; scheduled or piped runs never ask. Press Ctrl-C at a question to abandon that job and stop the batch; it
 is made on the next run.

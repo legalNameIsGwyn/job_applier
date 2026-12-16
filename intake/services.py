@@ -1,5 +1,5 @@
 """The real services behind the add-a-job steps (intake/pipeline.py): the web, the database, the model, the terminal and
-apply_jobs.py. Heavy modules are imported inside the methods, so `--check` and `--read-only` stay light."""
+apply.py. Heavy modules are imported inside the methods, so `--check` and `--read-only` stay light."""
 
 import subprocess
 import sys
@@ -58,7 +58,7 @@ class Services:
 
     # ---- scoring, filters, duplicates
     def score(self, job):
-        """The same steps main.py runs for each job (core/job_steps.py): model score, blended with keywords, then the detailed check."""
+        """The same steps find.py runs for each job (core/job_steps.py): model score, blended with keywords, then the detailed check."""
         from core.job_steps import score_and_blend
         from db.calibrations import load_calibration
         return score_and_blend(job, load_calibration())
@@ -108,7 +108,7 @@ class Services:
         made, _rows = make_documents(row, review=review)
         return job_folder(row).name, made
 
-    # ---- the terminal and apply_jobs.py
+    # ---- the terminal and apply.py
     def confirm(self, prompt):
         from applying.notify import ping
         ping()   # a question is waiting for you
@@ -118,9 +118,9 @@ class Services:
             return False
 
     def handoff(self, url, mode, profile):
-        """Run apply_jobs.py for this one job. semi = --url --submit (you answer, then confirm Submit);
+        """Run apply.py for this one job. semi = --url --submit (you answer, then confirm Submit);
         auto = --url --full-auto (nothing asked; SUBMIT_MODE decides)."""
-        cmd = [sys.executable, str(settings.PROJECT_DIR / "apply_jobs.py"), "--url", url,
+        cmd = [sys.executable, str(settings.PROJECT_DIR / "apply.py"), "--url", url,
                "--submit" if mode == "semi" else "--full-auto"]
         if profile:
             cmd += ["--profile", profile]

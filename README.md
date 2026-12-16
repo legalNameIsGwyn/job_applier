@@ -7,7 +7,7 @@ applications in visible browser windows for you to review and submit. Everything
 is sent to a cloud model.
 
 ```
-python main.py                       (semi-auto: this is all you need)
+python find.py                       (semi-auto: this is all you need)
    scrape (LinkedIn, Indeed)
    -> filter by title / company rules
    -> fetch LinkedIn descriptions (and applicant counts)
@@ -21,7 +21,7 @@ python main.py                       (semi-auto: this is all you need)
    -> add each job to profiles/<name>/applications.xlsx
    -> print a summary of what's new and what needs you
 
-python apply_jobs.py                 (a separate command you run on purpose)
+python apply.py                      (a separate command you run on purpose)
    -> find the employer's application link, check the posting is still open
    -> fill the form with your documents attached, then STOP (it clicks Submit only when you ask: --submit, or SUBMIT_MODE = "safe-sites" / "all-sites" in --full-auto)
    -> add --full-auto to run it as an unattended loop that parks what needs you
@@ -41,7 +41,7 @@ LinkedIn Easy Apply and Indeed's own forms are **not** supported (see [Not built
 
 ```powershell
 pip install -r requirements.txt
-python -m playwright install chromium      # one time, only for apply_jobs.py (BROWSER in config/apply_settings.py)
+python -m playwright install chromium      # one time, only for apply.py (BROWSER in config/apply_settings.py)
 ollama pull qwen2.5:7b                     # or any model you prefer
 ```
 
@@ -62,7 +62,7 @@ python -m tools.profile check NAME       # validate it without running anything
 **Run `python -m tools.check_setup`** to check the files, imports, settings, Ollama, the browser, the database and
 git. Add `--quick` to skip Ollama, the browser and the database. It changes nothing.
 
-**Log in once for applying:** `python apply_jobs.py --login` opens the browser on LinkedIn's sign-in page. Log in by
+**Log in once for applying:** `python apply.py --login` opens the browser on LinkedIn's sign-in page. Log in by
 hand, then press Enter in the terminal. The login is kept in the browser profile folder; the code never sees a
 password. (`--login indeed` does the same for Indeed.)
 
@@ -75,9 +75,9 @@ Every command uses DEFAULT_PROFILE (config/settings.py) unless you add `--profil
 **Semi-auto (default): the program scrapes, scores, works out compatibility and makes documents; you apply by hand.**
 
 ```powershell
-python main.py                    # scrape -> filter -> score -> compat -> documents -> spreadsheet -> summary
+python find.py                    # scrape -> filter -> score -> compat -> documents -> spreadsheet -> summary
 python -m tools.summary           # what's new and what needs you
-python -m tools.show_jobs         # browse scored jobs in the same layout as main.py, with each job's db id (the number tools.track accepts), scrape date and full link
+python -m tools.show_jobs         # browse scored jobs in the same layout as find.py, with each job's db id (the number tools.track accepts), scrape date and full link
 ```
 
 Open `profiles\<name>\applications.xlsx`, click through the jobs, apply, and write anything in the `status` column
@@ -86,10 +86,10 @@ Open `profiles\<name>\applications.xlsx`, click through the jobs, apply, and wri
 **By default the bot fills the forms and stops before Submit.** To have it click Submit, see [Submitting applications](#submitting-applications).
 
 ```powershell
-python main.py
-python apply_jobs.py --list       # which jobs can be filled, and which can't and why
-python apply_jobs.py --top 0      # find employer links without opening any forms
-python apply_jobs.py --top 3      # fill 3 forms; review each, submit by hand, answer "a"
+python find.py
+python apply.py --list       # which jobs can be filled, and which can't and why
+python apply.py --top 0      # find employer links without opening any forms
+python apply.py --top 3      # fill 3 forms; review each, submit by hand, answer "a"
 python -m tools.csv_sync          # sync the sheet's status and notes with the database (also runs by itself)
 python -m tools.summary
 ```
@@ -126,13 +126,13 @@ documents are made on the next run.
 
 ## Full-auto (unattended)
 
-`python apply_jobs.py --full-auto` runs without you: it applies to every eligible job, scrapes for more, and repeats
+`python apply.py --full-auto` runs without you: it applies to every eligible job, scrapes for more, and repeats
 until you stop it. It never asks a question. What it can't do, it **parks** for you. **By default nothing is submitted** (`SUBMIT_MODE = "dry-run"`); see [Submitting applications](#submitting-applications).
 
 ```powershell
-python apply_jobs.py --full-auto                # the loop (Ctrl-C, or the control file, stops it)
-python apply_jobs.py --full-auto --cycles 0     # apply to what is there, never scrape
-python apply_jobs.py --parked --list            # jobs waiting for you, and why
+python apply.py --full-auto                # the loop (Ctrl-C, or the control file, stops it)
+python apply.py --full-auto --cycles 0     # apply to what is there, never scrape
+python apply.py --parked --list            # jobs waiting for you, and why
 python -m tools.control status                  # state of the loop, today's counts, the submit policy
 ```
 
@@ -150,7 +150,7 @@ python -m tools.control status                  # state of the loop, today's cou
 The program clicks Submit only when you ask it to, and it records `applied` only after the site's confirmation page is detected.
 
 ```powershell
-python apply_jobs.py --url <job link> --submit   # fill one job, review it, then answer y to click Submit
+python apply.py --url <job link> --submit   # fill one job, review it, then answer y to click Submit
 ```
 
 - **`--submit`** asks `Submit this application?` (`y` = click Submit, `n` = not yet, `s` = skip for good). It works on Greenhouse,
@@ -172,7 +172,7 @@ python apply_jobs.py --url <job link> --submit   # fill one job, review it, then
 `applications.xlsx` and the database keep the same status for every job, in both directions. Type a status in the
 sheet's dropdown and it is saved in the database; what the program does (applying, the availability check,
 `tools.track`) is written into the sheet. The `changed_by` column says who made the latest change: `sheet` (you)
-or `program`. It runs by itself during `main.py` and `apply_jobs.py` (`STATUS_SYNC_AUTO` in `config/settings.py`).
+or `program`. It runs by itself during `find.py` and `apply.py` (`STATUS_SYNC_AUTO` in `config/settings.py`).
 
 ```powershell
 python -m tools.csv_sync               # sync now
@@ -236,7 +236,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
   scoring and calibration, the compatibility percentage (including how licenses and certifications are flagged), and the
   tailored documents with their standard, bridge and boilerplate modes.
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and
-  `tools.stats`, and `apply_jobs.py`: which sites it fills, how it finds the employer's link, the checks before a job is
+  `tools.stats`, and `apply.py`: which sites it fills, how it finds the employer's link, the checks before a job is
   offered, and how questions get answered.
 - **[Settings](docs/settings.md)**: what is in each `config/` file, how profile overrides work, and how to change the
   console colors.
@@ -257,7 +257,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **The model is slow / running on the CPU:** run `ollama ps`. If it says CPU, quit Ollama completely (tray icon) and
   start it again; it only detects the GPU at startup.
 - **No descriptions / many jobs skipped / HTTP 429:** LinkedIn is rate limiting. The scraper backs off and stops after
-  repeated 429s. Wait a while, lower `LINKEDIN_RESULTS_WANTED`, search fewer terms, or run `main.py` less often.
+  repeated 429s. Wait a while, lower `LINKEDIN_RESULTS_WANTED`, search fewer terms, or run `find.py` less often.
 - **Indeed returns odd results or errors:** remove `"indeed"` from `SITES`.
 - **Fewer jobs than expected:** the applicant filter may be skipping them (look for `[FILTER] ... applicants` lines), or
   they are already in the applications list. Raise `MAX_APPLICANTS` or set it to `None`.
@@ -265,7 +265,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
   below `MIN_SCORE`. Delete its row (and folder) to redo it.
 - **`[CSV] Could not write ...`:** the file is open in Excel. Close it; the rows are added on the next run.
 - **No `applications.xlsx` yet:** it is created the first time any command reads the list (for example
-  `python main.py`). If an `applications.csv` is beside it, its rows are imported once.
+  `python find.py`). If an `applications.csv` is beside it, its rows are imported once.
 - **`ModuleNotFoundError: openpyxl`:** `pip install openpyxl`.
 - **No compatibility percentage on a job:** it was scored before the feature, or scored below `MIN_SCORE` (only the
   rough one is computed). Run `python -m tools.rescore --yes`.
@@ -278,8 +278,8 @@ data\                  shared: the database, backups, reports, learned_answers.j
   you can use.
 - **Scores don't look right:** run `python -m tools.rating --report`; weak agreement with you means the prompt or model
   needs work, not just the blend.
-- **"employer link not looked up yet" or "none" for a LinkedIn job:** run `python apply_jobs.py --login` once, then
-  `python apply_jobs.py --recheck-links`. If a job still isn't found, run
+- **"employer link not looked up yet" or "none" for a LinkedIn job:** run `python apply.py --login` once, then
+  `python apply.py --recheck-links`. If a job still isn't found, run
   `python -m applying.check_linkedin_page <job url>` and read its `Decision:` line. `easy` means Easy Apply, which
   can't be filled.
 - **Apply opened but fields are empty:** the site may use a custom form. Check "NEEDS YOUR ATTENTION" and add a rule to

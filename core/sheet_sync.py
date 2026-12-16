@@ -1,6 +1,6 @@
 """Syncs the active profile's sheet (core/csv_log.py) with the database (core/status_sync.py).
 
-    auto_sync()      called during main.py and apply_jobs.py runs; never raises, prints one line, off with STATUS_SYNC_AUTO = False
+    auto_sync()      called during find.py and apply.py runs; never raises, prints one line, off with STATUS_SYNC_AUTO = False
     sync_sheet()     the same without the safety net (used by  python -m tools.csv_sync)
     resolve()        asks, job by job, who wins where you and the program both changed a status
     count_conflicts  how many jobs are waiting for that (shown in the summary)
@@ -42,7 +42,7 @@ def sync_sheet(dry_run: bool = False, quiet: bool = False):
 
 
 def auto_sync():
-    """The sync that runs inside main.py and apply_jobs.py. A problem here is reported and never stops a run."""
+    """The sync that runs inside find.py and apply.py. A problem here is reported and never stops a run."""
     if not auto_enabled():
         return None
     try:
@@ -130,7 +130,7 @@ def ask_conflicts(plan, rows: list[dict], ask=input, show=print) -> dict[str, st
     conflicts = plan.conflicts
     choices: dict[str, str] = {}
     show(f"{len(conflicts)} job(s) where the sheet and the database disagree.")
-    show("'program' = apply_jobs, the availability check or tools.track. 'sheet' = typed by you in a sheet.")
+    show("'program' = apply.py, the availability check or tools.track. 'sheet' = typed by you in a sheet.")
     show("The sheet's change time is when a sync first saw it (Excel doesn't record when you typed).")
     show("Don't edit the sheet while you choose.")
     for n, d in enumerate(conflicts, start=1):

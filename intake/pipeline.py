@@ -4,11 +4,11 @@
 
 Each step is a small function  step(run, svc)  that reads and fills in the Run, and raises Stop to end the command (with a
 message and an exit code). `svc` does everything that touches the outside world (the web, the database, the model,
-the terminal, apply_jobs.py); intake/services.py is the real one, tests pass a fake. To add a feature, write one more step
+the terminal, apply.py); intake/services.py is the real one, tests pass a fake. To add a feature, write one more step
 and put it in STAGES: nothing else has to change.
 
 Exit codes: 0 done, 2 the link or posting couldn't be used, 3 stopped on purpose (you said no, already applied...),
-4 set aside on the parked list (--mode auto), or whatever apply_jobs.py exited with.
+4 set aside on the parked list (--mode auto), or whatever apply.py exited with.
 """
 
 from dataclasses import dataclass, field
@@ -124,7 +124,7 @@ def gate(run: Run, svc) -> None:
     if run.mode == "auto":
         svc.park(run.url, "held by a filter", "; ".join(reasons))
         raise Stop("Set aside on the parked list because of the filter hit(s) above. To go on with it yourself: "
-                   f"python apply_jobs.py --parked --url {run.url}", 4)
+                   f"python apply.py --parked --url {run.url}", 4)
     if not svc.confirm("Continue anyway? (y/n): "):
         svc.skip(run.url, "; ".join(reasons))
         raise Stop("Okay, skipped. It stays in your database marked 'skipped'.", 3)
@@ -134,7 +134,7 @@ def docs(run: Run, svc) -> None:
     try:
         name, made = svc.docs(run.state or run.job)
     except Exception as e:   # applying makes them on demand, so this isn't the end
-        decision("warn", f"documents not made ({e}); apply_jobs.py will try again")
+        decision("warn", f"documents not made ({e}); apply.py will try again")
         return
     decision("ok", f"{'created' if made else 'already there'}: {name}")
 
@@ -142,13 +142,13 @@ def docs(run: Run, svc) -> None:
 def handoff(run: Run, svc) -> None:
     flag = "--submit" if run.mode == "semi" else "--full-auto"
     if run.no_apply:
-        tag("ADDJOB", f"Stopped before applying (--no-apply). To apply later: python apply_jobs.py --url {run.url} {flag}"
+        tag("ADDJOB", f"Stopped before applying (--no-apply). To apply later: python apply.py --url {run.url} {flag}"
             + (f" --profile {run.profile}" if run.profile else ""), "ok")
         return
-    tag("ADDJOB", f"Handing over to apply_jobs.py ({run.mode}).")
+    tag("ADDJOB", f"Handing over to apply.py ({run.mode}).")
     code = svc.handoff(run.url, run.mode, run.profile)
     if code:
-        raise Stop(f"apply_jobs.py ended with code {code}.", code, "bad")
+        raise Stop(f"apply.py ended with code {code}.", code, "bad")
 
 
 STAGES = [validate, existing, fetch, score, save, gate, docs, handoff]

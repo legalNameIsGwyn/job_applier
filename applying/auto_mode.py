@@ -1,4 +1,4 @@
-"""Unattended mode (apply_jobs.py --full-auto) and the exit codes.
+"""Unattended mode (apply.py --full-auto) and the exit codes.
 
 set_full_auto(True) is called once at the start of a run. After that nothing in the run may ask you
 anything: blockers park the job (applying/blocked.py), and the "park these now?" question is skipped.

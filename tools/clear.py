@@ -23,7 +23,7 @@ What each one does
                       deleted the whole database file is copied to BACKUP_DIR, so this can be undone by copying
                       it back.
   docs                Moves the folders in APPLICATIONS_DIR into a new, dated folder in ARCHIVE_DIR. Nothing is
-                      deleted. Jobs left without documents get new ones the next time main.py runs.
+                      deleted. Jobs left without documents get new ones the next time find.py runs.
 
 Other files (resume.json, learned_answers.json, browser_profile, config) are never touched.
 Locations come from config/settings.py (DB_PATH, APPLICATIONS_DIR); BACKUP_DIR and ARCHIVE_DIR are
