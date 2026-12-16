@@ -1,4 +1,6 @@
-# Job Scraper
+# Hanapply
+
+*Hanap* (Filipino for "search") + apply.
 
 Finds jobs, scores how well each one fits your resume using a **local** LLM (Ollama), works out how compatible
 you are with each posting, writes a tailored resume and cover letter for the ones worth applying to (including jobs

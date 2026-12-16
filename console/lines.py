@@ -17,7 +17,7 @@ def banner(profile: str, mode: str, model: str, name: str, min_score, when: str,
     ]
     dot = paint("  ·  ", "gray")
     print()
-    print(INDENT + paint("JOB SCRAPER", role("heading"), True))
+    print(INDENT + paint("HANAPPLY", role("heading"), True))
     for row in rows:
         print(INDENT + dot.join(paint(k, role("label")) + " " + paint(str(v), role("value")) for k, v in row))
 

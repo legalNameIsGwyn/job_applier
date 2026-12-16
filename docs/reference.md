@@ -5,7 +5,7 @@
 ## Project layout
 
 ```
-job_applier\
+hanapply\
   find.py  apply.py   the two main commands
   README.md  CMDLIST.md  requirements.txt  .gitignore
   docs\               how-it-works, applying, settings, reference

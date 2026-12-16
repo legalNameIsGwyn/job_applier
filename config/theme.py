@@ -17,7 +17,7 @@ CONSOLE_LINKS = None   # None = automatic, True = clickable "open posting" links
 # See your changes without running the pipeline:   python -m console.demo
 
 CONSOLE_COLORS = {
-    "heading": "white",       # JOB SCRAPER, stage titles, section titles
+    "heading": "white",       # HANAPPLY, stage titles, section titles
     "label": "gray",          # profile, mode, suitability, compat ...
     "value": "white",         # the values next to those labels
     "rule": "blue",           # the line after a stage title

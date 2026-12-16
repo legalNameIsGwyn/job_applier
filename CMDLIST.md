@@ -1,6 +1,6 @@
-# Job Scraper: Command Reference
+# Hanapply: Command Reference
 
-Run everything from the project root (`job_applier\`). Settings live in `config\`; each profile overrides them in
+Run everything from the project root (the folder that holds `find.py`). Settings live in `config\`; each profile overrides them in
 `profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`find.py` only takes `--profile`**, so
 change what it searches, scores and generates in `config\settings.py` (or the profile).
 
