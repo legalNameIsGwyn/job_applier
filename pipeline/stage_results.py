@@ -5,7 +5,7 @@ from console.job_card import job_block
 from console.layout import section
 from console.lines import say, step
 from db.queries import get_jobs
-from documents.application_maker import choose_mode
+from documents.modes import choose_mode
 
 TOP_THIS_RUN = 10   # jobs shown in full under "Top matches this run"
 

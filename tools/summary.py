@@ -195,7 +195,7 @@ def _mode(job: dict, min_score: float) -> str | None:
     if (job.get("match_score") or 0) < min_score:
         return None
     try:
-        from documents.application_maker import choose_mode
+        from documents.modes import choose_mode
         return choose_mode(job)[0]
     except Exception:
         return None

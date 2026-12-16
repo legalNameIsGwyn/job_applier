@@ -299,7 +299,9 @@ class Answerer:
     def _draft_with_model(self, question: str) -> str | None:
         """Draft a short first-person answer from the resume and the posting. You review it."""
         run_log.log("MODEL", "draft answer", question=" ".join(question.split())[:120])
-        from documents.application_maker import _ask, _resume_facts, clean_style  # heavy import, only needed here
+        from documents.style_checks import clean_style
+        from scoring.resume_loader import resume_facts
+        from llm.ollama_client import ask_json
         from config.writing_style import STYLE_RULES, TRUTH_RULES
 
         prompt = (
@@ -307,7 +309,7 @@ class Answerer:
             f"QUESTION: {question}\n\n"
             f"JOB: {self.job.get('title', '')} at {self.job.get('company', '')}\n"
             f"{(self.job.get('description') or '')[:DESCRIPTION_CHARS_WRITING]}\n\n"
-            f"RESUME FACTS (the only facts you may use):\n{_resume_facts(self.resume)}\n\n"
+            f"RESUME FACTS (the only facts you may use):\n{resume_facts(self.resume)}\n\n"
             f"{TRUTH_RULES}\n\n{STYLE_RULES}\n\n"
             f"Write {FREE_TEXT_MAX_WORDS} words or fewer, in first person, as plain prose. "
             "No greeting, no sign-off. If the resume gives no honest answer, say so in one short sentence "
@@ -315,13 +317,13 @@ class Answerer:
         )
         schema = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
         try:
-            text = clean_style(str(_ask(prompt, schema).get("answer", "")).strip())
+            text = clean_style(str(ask_json(prompt, schema).get("answer", "")).strip())
         except Exception as e:
             run_log.log("ERROR", "draft failed", message=str(e))
             print(f"  (the model could not draft an answer: {e})")
             return None
         if DRAFT_SELF_CHECK and text:
-            text = self.verify_draft(question, text, _resume_facts(self.resume), _ask)
+            text = self.verify_draft(question, text, resume_facts(self.resume), ask_json)
         words = (text or "").split()
         return " ".join(words[:FREE_TEXT_MAX_WORDS]) if words else None
 

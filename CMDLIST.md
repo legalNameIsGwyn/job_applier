@@ -94,19 +94,19 @@ whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed 
 | `--report`      | Show the current calibration and exit                |
 | `--reset`       | Delete this profile's ratings and fits (asks you to type RESET) |
 
-## Documents: `documents\application_maker.py`
+## Documents: `documents\create.py`
 Run it as a module, because it lives in a package folder:
 
 | Command | Meaning |
 |---|---|
-| `python -m documents.application_maker --top N` | Resume + cover letter for the top N scored jobs |
-| `python -m documents.application_maker --url URL` | One job already in the database |
-| `python -m documents.application_maker --top N --min-score X` | Score cutoff (default 6) |
-| `python -m documents.application_maker --top N --days D` | Only jobs scored in the last D days |
-| `python -m documents.application_maker --top N --force` | Regenerate even if the folder exists |
-| `python -m documents.application_maker --url URL --mode auto\|standard\|bridge\|boilerplate` | Choose the tailoring mode for one job |
-| `python -m documents.application_maker --url URL --mode bridge --suggest-bridges` | Accept, edit or skip each bridge line first |
-| `python -m documents.application_maker --url URL --bridges-only` | Only show the proposed bridge lines |
+| `python -m documents --top N` | Resume + cover letter for the top N scored jobs |
+| `python -m documents --url URL` | One job already in the database |
+| `python -m documents --top N --min-score X` | Score cutoff (default 6) |
+| `python -m documents --top N --days D` | Only jobs scored in the last D days |
+| `python -m documents --top N --force` | Regenerate even if the folder exists |
+| `python -m documents --url URL --mode auto\|standard\|bridge\|boilerplate` | Choose the tailoring mode for one job |
+| `python -m documents --url URL --mode bridge --suggest-bridges` | Accept, edit or skip each bridge line first |
+| `python -m documents --url URL --bridges-only` | Only show the proposed bridge lines |
 
 Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume, cover letter, `notes.txt`).
 

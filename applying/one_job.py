@@ -21,7 +21,8 @@ from console.lines import decision, note, tag
 from still_open.check_url import check_open as _check_open
 from still_open.closed_text import closed_in_text
 from scoring.resume_loader import load_resume
-from documents.application_maker import create_application, job_folder, name_fields, render_name
+from documents.create import create_application
+from documents.naming import job_folder, name_fields, render_name
 
 
 def check_open(url: str) -> str:

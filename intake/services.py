@@ -103,7 +103,7 @@ class Services:
     def docs(self, row):
         """(folder name, whether it was just made). The same step main.generate_documents runs for each job."""
         from documents.documents_for_job import make_documents
-        from documents.application_maker import job_folder
+        from documents.naming import job_folder
         review = bool(getattr(settings, "REVIEW_BRIDGES", False))
         made, _rows = make_documents(row, review=review)
         return job_folder(row).name, made

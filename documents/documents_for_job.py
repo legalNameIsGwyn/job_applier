@@ -1,6 +1,8 @@
 """Documents for one job plus its row in the applications sheet, the same for find.py and tools.addjob."""
 
-from documents.application_maker import choose_mode, create_application, job_folder
+from documents.create import create_application
+from documents.modes import choose_mode
+from documents.naming import job_folder
 from sheet.job_rows import add_job_row
 
 

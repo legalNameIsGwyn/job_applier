@@ -14,7 +14,12 @@ from pathlib import Path
 
 
 def _run(args, out: Path, result: dict) -> None:
-    import documents.application_maker as am
+    from documents import create
+    from documents.bridges import BRIDGE_SCHEMA
+    from documents.cover_letter import LETTER_SCHEMA
+    from documents.modes import choose_mode
+    from documents.tailor_resume import TAILOR_SCHEMA
+    from llm import ollama_client
     from config.settings import ACTIVE_PROFILE
     from scoring.resume_loader import load_resume
     from llm.ollama_client import MODEL
@@ -29,19 +34,19 @@ def _run(args, out: Path, result: dict) -> None:
         from tools.model_test import prep   # this model works out its own gaps and compatibility first
         result["prep"] = prep.compute(job)
         job.update({k: result["prep"][k] for k in prep.KEYS})
-    mode, why = am.choose_mode(job, args.mode)
+    mode, why = choose_mode(job, args.mode)
     result.update(mode=mode, mode_why=why)
 
     calls = result["ask_calls"] = []
-    kinds = {id(am.TAILOR_SCHEMA): "tailor", id(am.LETTER_SCHEMA): "letter", id(am.BRIDGE_SCHEMA): "bridge"}
-    real_ask = am._ask
+    kinds = {id(TAILOR_SCHEMA): "tailor", id(LETTER_SCHEMA): "letter", id(BRIDGE_SCHEMA): "bridge"}
+    real_ask = ollama_client.ask_json
 
-    def watched_ask(prompt, schema):
+    def watched_ask(prompt, schema, *more):
         record = {"kind": kinds.get(id(schema), "other"), "prompt_chars": len(prompt)}
         calls.append(record)
         started = time.time()
         try:
-            record["response"] = real_ask(prompt, schema)
+            record["response"] = real_ask(prompt, schema, *more)
             return record["response"]
         except Exception as e:
             record["error"] = f"{type(e).__name__}: {e}"
@@ -52,18 +57,18 @@ def _run(args, out: Path, result: dict) -> None:
     captured = {}
 
     def watch(name):
-        real = getattr(am, name)
+        real = getattr(create, name)
 
         def wrapper(*a, **k):
             captured[name] = real(*a, **k)
             return captured[name]
-        setattr(am, name, wrapper)
+        setattr(create, name, wrapper)
 
-    am._ask = watched_ask
+    ollama_client.ask_json = watched_ask
     for name in ("suggest_bridges", "tailor_resume", "write_cover_letter"):
         watch(name)
 
-    folder = am.create_application(job, out_root=out / "docs", force=True, mode=args.mode, review=False)
+    folder = create.create_application(job, out_root=out / "docs", force=True, mode=args.mode, review=False)
 
     tailored = captured.get("tailor_resume") or {}
     paragraphs, warnings = captured.get("write_cover_letter") or ([], [])

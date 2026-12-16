@@ -42,7 +42,7 @@ def _line(i: int, label: str, kind: str, options: list, value: str | None = None
 
 
 def build_prompt(job: dict, resume: dict, values: dict, items: list[dict]) -> str:
-    from documents.application_maker import _resume_facts
+    from scoring.resume_loader import resume_facts
     from config.settings import DESCRIPTION_CHARS_WRITING
     lines = [_line(n, it["label"], it["kind"], it["options"], it.get("value"), it.get("source", "")) for n, it in enumerate(items)]
     basics = "\n".join(f"{k}: {v}" for k, v in values.items() if v and isinstance(v, str))[:1500]
@@ -51,7 +51,7 @@ def build_prompt(job: dict, resume: dict, values: dict, items: list[dict]) -> st
         f"{resume.get('name', 'the applicant')}. Find the answers that are clearly wrong.\n\n"
         f"JOB: {job.get('title', '')} at {job.get('company', '')}\n"
         f"{(job.get('description') or '')[:DESCRIPTION_CHARS_WRITING]}\n\n"
-        f"APPLICANT'S BASIC DETAILS:\n{basics}\n\nRESUME FACTS (the only true facts about the applicant):\n{_resume_facts(resume)}\n\n"
+        f"APPLICANT'S BASIC DETAILS:\n{basics}\n\nRESUME FACTS (the only true facts about the applicant):\n{resume_facts(resume)}\n\n"
         "FORM ANSWERS:\n" + "\n".join(lines) + "\n\n"
         "An answer is wrong when it (a) does not answer the question that was asked, (b) contradicts the details or the "
         "resume, (c) is an option that does not mean what the applicant's facts say (for example 'No' where the facts say yes), "
@@ -151,7 +151,7 @@ def review_page(frame, answerer, report, ask_model=None) -> None:
         return
     try:
         if ask_model is None:
-            from documents.application_maker import _ask as ask_model
+            from llm.ollama_client import ask_json as ask_model
         problems = find_problems(answerer.job, answerer.resume, answerer.values, items, ask_model)
         run_log.log("REVIEW", "checked", fields=len(items), problems=len(problems))
     except Exception as e:

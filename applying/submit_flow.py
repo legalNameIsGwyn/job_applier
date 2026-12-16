@@ -8,7 +8,7 @@ from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from runtime import control_file
 from console.lines import decision, note
 from db.repo import record_application
-from documents.application_maker import job_folder
+from documents.naming import job_folder
 
 
 def click_submit(page, job: dict, url: str, ats: str):

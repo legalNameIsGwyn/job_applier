@@ -12,7 +12,7 @@ from runtime.ask import ask as ask_in_run
 from runtime.soft_ctrl_c import enable_soft_stop
 from runtime.stop_flag import Abandon, reset as reset_stop, stop_requested
 from db.queries import applied_urls, get_jobs
-from documents.application_maker import job_folder
+from documents.naming import job_folder
 
 
 def generate_documents(min_score: float = MIN_SCORE, max_docs: int = MAX_DOCS_PER_RUN,

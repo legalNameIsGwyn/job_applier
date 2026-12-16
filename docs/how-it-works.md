@@ -113,7 +113,7 @@ The missing requirements are listed in `tools.show_jobs`, in each application's 
 in `tools.summary`. Add synonyms to `SKILL_ALIASES` in `config/keywords.py` to improve matching. Jobs scored before
 this feature have no percentage until `python -m tools.rescore --yes`.
 
-## Documents (`documents\application_maker.py`)
+## Documents (`documents\create.py`)
 
 `find.py` makes documents for every recent job at or above `MIN_SCORE` that has none yet (`STALE_AFTER_DAYS`, and
 `MAX_DOCS_PER_RUN`, where `None` means no limit). The model only chooses **emphasis**: it rewrites the summary, picks
@@ -144,12 +144,12 @@ The terminal shows `[APPLY] Mode: ...` and each `[BRIDGE]` line as it is added; 
 bridge lines.
 
 ```powershell
-python -m documents.application_maker --top 5                       # best 5 jobs scoring 6+
-python -m documents.application_maker --url <job url>               # one job already in the database
-python -m documents.application_maker --url <job url> --mode boilerplate --force
-python -m documents.application_maker --url <job url> --mode bridge --suggest-bridges   # accept, edit or skip each bridge line first
-python -m documents.application_maker --url <job url> --bridges-only                    # only show the proposed bridge lines
-python -m documents.application_maker --top 5 --force               # regenerate existing ones
+python -m documents --top 5                       # best 5 jobs scoring 6+
+python -m documents --url <job url>               # one job already in the database
+python -m documents --url <job url> --mode boilerplate --force
+python -m documents --url <job url> --mode bridge --suggest-bridges   # accept, edit or skip each bridge line first
+python -m documents --url <job url> --bridges-only                    # only show the proposed bridge lines
+python -m documents --top 5 --force               # regenerate existing ones
 ```
 
 Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\`: a resume and a cover letter (named from your

@@ -15,7 +15,7 @@ from runtime.soft_ctrl_c import enable_soft_stop
 from runtime.stop_flag import reset as reset_stop, stop_requested
 from db.calibrations import load_calibration
 from db.repo import FAILED_SCORE, save_job
-from documents.application_maker import choose_mode
+from documents.modes import choose_mode
 from pipeline.rows import compat_text, job_from_row, save_blocked, save_filtered, short_reason
 
 

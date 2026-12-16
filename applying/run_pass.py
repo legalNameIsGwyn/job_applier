@@ -25,7 +25,7 @@ from runtime.stop_flag import request_stop, stop_requested
 from db.queries import get_candidates
 from db.repo import init_db, record_application
 from db.session import active_profile_name
-from documents.application_maker import job_folder
+from documents.naming import job_folder
 
 PARALLEL_JOBS = getattr(_cfg, "PARALLEL_JOBS", 3)
 

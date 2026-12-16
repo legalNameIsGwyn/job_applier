@@ -236,7 +236,7 @@ def worker_main(spec_path: str) -> int:
         if result == "applied":
             try:
                 import db.tracking as tracking
-                from documents.application_maker import job_folder
+                from documents.naming import job_folder
                 tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
             except Exception as e:                   # tracking must never break applying
                 note(f"(couldn't start tracking: {e})")
