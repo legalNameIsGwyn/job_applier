@@ -14,7 +14,7 @@ Answers you typed yourself are not reviewed. A review that fails (model down, ba
 """
 
 import config.apply_settings as _cfg
-from applying.answers.matching import pick_option
+from applying.answers.matching import CHOICE_KINDS, pick_option
 from runtime.run_mode import full_auto
 from applying.run.notify import ping
 from applying.sites.dropdowns import set_field
@@ -88,7 +88,7 @@ def find_problems(job: dict, resume: dict, values: dict, items: list[dict], ask_
             continue
         seen.add(index)
         item, suggestion = items[index], str(p.get("suggestion") or "").strip()
-        if item["kind"] in ("select", "radio", "combobox"):
+        if item["kind"] in CHOICE_KINDS:
             suggestion = pick_option(suggestion, item["options"]) if suggestion and item["options"] else None
         suggestion = suggestion or None
         if suggestion is not None and item.get("value") is not None and " ".join(suggestion.split()) == " ".join(item["value"].split()):

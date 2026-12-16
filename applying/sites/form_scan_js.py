@@ -19,10 +19,18 @@ SCAN_JS = r"""
     const w = c.closest('label'); if (w) return txt(w);
     return '';
   };
+  // The label a site marks as required with styling only: a * drawn by CSS, or a "required" class on the label.
+  const styledRequired = label => {
+    if (!label) return false;
+    if (/(^|[\s_-])(is-?)?required(?![a-z])/i.test(label.className) && !/(not|non|un)[-_]?required|required[-_]?(false|no)\b/i.test(label.className)) return true;
+    return [label, ...label.querySelectorAll('*')].some(e => ['::before', '::after'].some(side => /[*✱]/.test(getComputedStyle(e, side).content)));
+  };
+  let labelElement = null;   // the element groupLabel took its text from
   const groupLabel = members => {
+    labelElement = null;
     const first = members[0];
     const fs = first.closest('fieldset');
-    if (fs) { const lg = fs.querySelector('legend'); if (lg && txt(lg)) return txt(lg); }
+    if (fs) { const lg = fs.querySelector('legend'); if (lg && txt(lg)) { labelElement = lg; return txt(lg); } }
     let p = first.parentElement;
     for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
       const inner = [...p.querySelectorAll('input, select, textarea')].filter(x => x.type !== 'hidden');
@@ -30,9 +38,16 @@ SCAN_JS = r"""
       const cands = [...p.querySelectorAll('legend, label, [class*="label" i], [class*="question" i]')]
         .filter(l => !members.some(m => l.contains(m) || (m.id && l.getAttribute('for') === m.id)));
       const hit = cands.find(l => txt(l));
-      if (hit) return txt(hit);
+      if (hit) { labelElement = hit; return txt(hit); }
     }
     return '';
+  };
+
+  const labelOf = c => (c.id && document.querySelector('label[for="' + CSS.escape(c.id) + '"]')) || c.closest('label');
+  // Yes / No drawn as two buttons around a hidden checkbox (Ashby). Returns the buttons, or null.
+  const choiceButtons = c => {
+    const found = c.parentElement ? [...c.parentElement.querySelectorAll('button[aria-pressed]')] : [];
+    return found.length === 2 && found.every(b => /^(yes|no)$/i.test(txt(b))) ? found : null;
   };
 
   document.querySelectorAll('[data-aj]').forEach(e => e.removeAttribute('data-aj'));  // ids from an earlier scan
@@ -51,8 +66,11 @@ SCAN_JS = r"""
     if (t !== 'file' && !boxy && (!vis(c) || c.tabIndex === -1)) continue;   // skips honeypot fields
     c.setAttribute('data-aj', String(n));
     const id = String(n++);
-    const raw = ownLabel(c) || groupLabel([c]) || c.getAttribute('placeholder') || c.name || '';
-    const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw);
+    labelElement = null;
+    const own = ownLabel(c);
+    const raw = own || groupLabel([c]) || c.getAttribute('placeholder') || c.name || '';
+    const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw)
+      || styledRequired(own ? labelOf(c) : labelElement);
     const label = raw.replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim();
 
     if (isList) {
@@ -63,6 +81,13 @@ SCAN_JS = r"""
     if (t === 'radio') {
       const key = c.name || ('r' + id);
       (radios[key] = radios[key] || []).push(c);
+      continue;
+    }
+    const buttons = t === 'checkbox' ? choiceButtons(c) : null;
+    if (buttons) {
+      const pressed = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
+      const ids = buttons.map(b => { b.setAttribute('data-aj', String(n)); return String(n++); });
+      out.push({ id, kind: 'buttons', label, required, options: buttons.map(txt), option_ids: ids, value: pressed ? txt(pressed) : '' });
       continue;
     }
     if (t === 'checkbox') { out.push({ id, kind: 'checkbox', label, required, options: [], value: c.checked ? 'on' : '' }); continue; }
@@ -82,7 +107,7 @@ SCAN_JS = r"""
     const raw = groupLabel(members) || members[0].getAttribute('aria-label') || key;
     out.push({ id: members[0].getAttribute('data-aj'), kind: 'radio',
       label: raw.replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim(),
-      required: members.some(m => m.required) || /[*✱]/.test(raw),
+      required: members.some(m => m.required) || /[*✱]/.test(raw) || styledRequired(labelElement),
       options: members.map(m => optionLabel(m)), option_ids: members.map(m => m.getAttribute('data-aj')),
       value: members.some(m => m.checked) ? 'on' : '' });
   }

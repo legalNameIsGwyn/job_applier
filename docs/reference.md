@@ -27,7 +27,7 @@ hanapply\
   applying\           run_pass (one pass over the jobs), one_job, parked, park_reasons, browser, report, terminal
     sites\            standard_form (Greenhouse, Lever, Ashby), workday, generic_site, find_form, form_scan_js, dropdowns,
                       phone_box, redrawn_form, steps
-    answers\          engine, matching, school, learned, draft, review, ask_you
+    answers\          engine, matching, place, school, learned, draft, review, ask_you
     links\            ats_detect, employer_links, company_boards, linkedin_lookup, linkedin_page, linkedin_batch, link_markers
     submit\           policy, checkbox_rules, warn_once, submit_flow, find_button, click, page_evidence, classify_outcome
     run\              scheduler (the --full-auto loop), loop_state, parallel_launch, parallel_worker, worker_status, notify

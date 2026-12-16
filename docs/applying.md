@@ -344,6 +344,10 @@ remembered. **Optional** fields are never asked and never drafted: with `ANSWER_
 filled only when a rule or a learned answer exists, and with `False` every optional field is left blank.
 The one exception is a phone box that already holds only a country code (`+1`): your number is always added.
 
+**Required marks, Yes / No buttons and city lookups.** A question counts as required when its `*` is text or is drawn by
+the page's styling (Ashby). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
+when no rule covers them. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
+
 **School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
 it picks "Other"; with no "Other" either, the question is yours.

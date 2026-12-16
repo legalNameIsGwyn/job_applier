@@ -17,6 +17,7 @@ from applying.answers.ask_you import ask_user, wait_for_answer
 from applying.answers.draft import draft_answer
 from applying.answers.learned import load_learned, remember
 from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline
+from applying.answers.place import choose_place
 from applying.answers.school import choose_school
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.run.notify import ping
@@ -105,6 +106,9 @@ class Answerer:
                 choice = pick_decline(options)
                 return (choice, "rule") if choice else None
             return "", "blank"
+        if answer in ("{city}", "{location}") and kind == "combobox" and search:   # a lookup: take the right town or none
+            place = choose_place(self.values["city"], self.values["state"], options, search)
+            return (place, "rule") if place else None
         candidates = answer if isinstance(answer, list) else [answer]
         for candidate in candidates:
             if candidate == "@DECLINE":   # allowed as the last candidate: "my value, else decline"

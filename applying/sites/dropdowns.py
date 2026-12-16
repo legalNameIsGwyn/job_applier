@@ -25,6 +25,12 @@ def set_field(frame, f: dict, value: str) -> None:
             target.check(force=True, timeout=2000)
         except Exception:
             target.locator("xpath=ancestor::label[1]").click(timeout=2000)
+    elif kind == "buttons":
+        button = loc(f["option_ids"][f["options"].index(value)])
+        button.click(timeout=FIELD_TIMEOUT_MS)
+        frame.wait_for_timeout(150)
+        if button.get_attribute("aria-pressed", timeout=2000) != "true":
+            raise ValueError("the button did not stay chosen")
     elif kind == "combobox":
         _choose_combobox(frame, loc(f["id"]), value)
 
@@ -84,15 +90,12 @@ def _choose_combobox(frame, box, value: str) -> None:
     if texts and pick_option(value, texts) is None:   # a long list that shows the rest as you type
         texts = search_combobox(frame, box, value)
     if not texts:
-        try:
-            run_log.log("FORM", "type into dropdown", value=value)
-            box.fill(value)  # a type-to-search box (not available on button dropdowns)
-        except Exception as e:
-            run_log.log("FORM", "dropdown can't be typed into", error=type(e).__name__)
-        frame.wait_for_timeout(500)
-        texts = _visible_texts(frame)
-    chosen = pick_option(value, texts) or (texts[0] if texts else None)
-    if not chosen:
+        texts = search_combobox(frame, box, value)
+    if not texts:
         raise ValueError("no options appeared")
+    chosen = pick_option(value, texts)
+    if not chosen:   # never guess: the first option could be the wrong city or school
+        raise ValueError(f"none of the options is {value!r}")
     run_log.log("FORM", "choose option", option=chosen)
+    texts = _visible_texts(frame)
     frame.locator(OPTIONS).filter(visible=True).nth(texts.index(chosen)).click(timeout=2000)   # that exact one, not one containing it

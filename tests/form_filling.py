@@ -56,6 +56,25 @@ SCHOOL_FORM = """
 </script>"""
 
 
+# Like Ashby: the * is drawn by CSS, Yes / No are two buttons, and the city lookup answers after 900 ms.
+ASHBY_FORM = """
+<style>._required_1::after { content: "*" }</style>
+<div><label class="_heading_1 _required_1" for=x1>Are you 18 years of age or older?</label><div class=q>BUTTONS<input type=checkbox tabindex=-1 name=x1></div></div>
+<div><label class="_heading_1 _required_1" for=x2>Will you now or in the future require sponsorship for employment visa status?</label><div class=q>BUTTONS<input type=checkbox tabindex=-1 name=x2></div></div>
+<div><label class="_heading_1 _required_1" for=x3>Have you previously been employed by Acme?</label><div class=q>BUTTONS<input type=checkbox tabindex=-1 name=x3></div></div>
+<div><label class="_heading_1 _required_1" for=x4>Location</label><div><input id=city role=combobox aria-haspopup=listbox></div></div>
+<div><label class="_heading_1" for=x5>Nickname</label><div><input id=nick></div></div>
+<ul role=listbox id=list></ul>
+<script>
+  document.querySelectorAll('.q button').forEach(b => b.onclick = () => {
+    b.parentElement.querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', String(o === b))); });
+  const box = document.getElementById('city'), list = document.getElementById('list');
+  box.oninput = () => setTimeout(() => { list.innerHTML = ''; CITIES.forEach(n => { const o = document.createElement('li');
+    o.setAttribute('role', 'option'); o.textContent = n; o.onclick = () => { box.value = n; list.innerHTML = ''; }; list.append(o); }); }, 900);
+  box.onkeydown = e => { if (e.key === 'Escape') { list.innerHTML = ''; box.value = ''; } };
+</script>""".replace("BUTTONS", "<button aria-pressed=false>Yes</button><button aria-pressed=false>No</button>")
+
+
 def _fill(page, html: str, resume_file: Path | None = None, letter_file: Path | None = None):
     page.goto("about:blank")   # a fresh page, so the scripts of the last one are gone
     page.set_content(html)
@@ -130,6 +149,17 @@ def test_school(page) -> None:
     _check("an ordinary list works too", page.input_value("#s"), "Saint Louis University")
 
 
+def test_ashby(page) -> None:
+    report = _fill(page, ASHBY_FORM.replace("CITIES", "['Norfolk, England, United Kingdom', 'Norfolk, Nebraska, United States', 'Norfolk, Virginia, United States']"))
+    chosen = [page.locator(".q").nth(i).locator("button[aria-pressed=true]").all_inner_texts() for i in range(3)]
+    _check("18 or older: Yes, sponsorship: No, unknown question: not guessed", chosen, [["Yes"], ["No"], []])
+    _check("the unanswered one is listed for you", [label for label, _why in report.attention], ["Have you previously been employed by Acme?"])
+    _check("the city in the right state is picked", page.input_value("#city"), "Norfolk, Virginia, United States")
+    _check("an optional box stays blank", page.input_value("#nick"), "")
+    report = _fill(page, ASHBY_FORM.replace("CITIES", "['Norfolk, Nebraska, United States']"))
+    _check("a city in another state is never picked", (page.input_value("#city"), "Location" in dict(report.attention)), ("", True))
+
+
 def test_never_settles(page) -> None:
     with tempfile.TemporaryDirectory() as folder:
         report = _fill(page, REDRAW_FORM.replace("WHEN", "setInterval(draw, 15)").replace("START", ""), *_documents(folder))
@@ -141,7 +171,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_redraw, test_never_settles, test_school):
+        for test in (test_phone, test_ashby, test_school, test_redraw, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")
