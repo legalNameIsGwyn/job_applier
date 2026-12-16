@@ -1,0 +1,218 @@
+"""One apply pass over the best jobs, and the unattended loop that repeats it (apply.py --full-auto)."""
+
+import config.apply_settings as _cfg
+import db.tracking as tracking
+from applying import policy
+from applying.ats import GENERIC_SITES
+from applying.auto_mode import full_auto
+from applying.blocked import Blocked, FILL_ERROR, set_parking
+from applying.browser import open_profile
+from applying.employer_links import find_employer_links, target_for
+from applying.linkedin_lookup import resolve_via_linkedin
+from applying.loop import PassResult, run_loop
+from applying.one_job import apply_to_job, check_open, document_files
+from applying.parked import offer_parked, park_job, show_parked_summary
+from applying.terminal import show_result, warn
+from config.apply_settings import AUTO_FIND_LINKS, CHECK_STILL_OPEN, LINKEDIN_CLICK_APPLY
+from config.settings import MAX_CONSECUTIVE_FAILURES
+from core import budget, control, pacing, runlog
+from core.console import decision, fmt_score, job_head, note, step, tag
+from core.filters import filter_reason
+from core.sheet_sync import auto_sync
+from core.stop import request_stop, stop_requested
+from db.queries import get_candidates
+from db.repo import init_db, record_application
+from db.session import active_profile_name
+from documents.application_maker import job_folder
+
+PARALLEL_JOBS = getattr(_cfg, "PARALLEL_JOBS", 3)
+
+
+def drop_filtered(jobs: list[dict]) -> list[dict]:
+    """Leave out jobs the current filter rules would skip (title, company, years of experience).
+    Nothing is saved: they stay in the database as they are. `python -m tools.check --filters` marks them filtered for good."""
+    keep = []
+    for job in jobs:
+        reason = filter_reason(job["title"], job["company"], job.get("description"))
+        if reason:
+            decision("skip", f"skip: {job['title']} - {job['company']}: {reason.removeprefix('Filtered: ')}")
+        else:
+            keep.append(job)
+    if len(keep) < len(jobs):
+        note(f"{len(jobs) - len(keep)} job(s) skipped by your current filters. "
+             "Run  python -m tools.check --filters  to mark them filtered for good.")
+    return keep
+
+
+def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS, submit=False) -> PassResult:
+    """One apply pass. Returns a PassResult for the --full-auto loop: how many jobs got a status, whether too many
+    failed in a row, and whether a stop ended the pass. Attended runs ignore it."""
+    init_db()
+    policy.reset_tally()
+    policy.set_floor(min_score)   # AUTO_SUBMIT_MIN_SCORE = None follows this run's minimum score
+    if url and not full_auto():   # you named this job yourself, so you are here: ask instead of parking (this is also how you sign in to an employer's Workday)
+        set_parking(False)
+    if not list_only:
+        auto_sync()   # a status you typed in the sheet is saved before jobs are chosen
+    jobs = get_candidates(min_score, days, include_opened, url)
+    if not jobs:
+        tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
+        return PassResult()
+    
+    if not url:   # --url names a job on purpose, so it is never skipped
+        jobs = drop_filtered(jobs)
+        if not jobs:
+            tag("APPLY", "No jobs left to apply to after your current filters.")
+            return PassResult()
+
+    parked = []   # jobs set aside this run
+    if AUTO_FIND_LINKS:
+        find_employer_links(jobs)
+    if LINKEDIN_CLICK_APPLY and not list_only:
+        resolve_via_linkedin(jobs, parked)
+
+    ready = []
+    handled = len(parked)   # jobs that got a status this pass (a posting parked by the LinkedIn step has one)
+    for job in jobs:
+        link, ats, reason = target_for(job)
+        print()
+        job_head(f"{fmt_score(job['match_score'])}  {job['title']}", job["company"], link or job["job_url"])
+        status = check_open(link) if (CHECK_STILL_OPEN and not reason) else "open"
+        if reason:
+            decision("skip", f"skip: {reason}")
+        elif status == "closed":
+            decision("bad", "closed: the posting is no longer open")
+            record_application(job["job_url"], "closed", apply_url=link, ats=ats)
+            handled += 1
+        else:
+            decision("ok", f"ready: {ats}{' (generic filler, best effort)' if ats in GENERIC_SITES else ''}")
+            if status == "maybe_closed":
+                warn("The page text mentions the job being closed. Not recorded as closed; check it when the form opens.")
+            ready.append((job, link, ats))
+    print()
+    tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
+
+    if list_only or not ready or limit <= 0:
+        show_parked_summary(parked)
+        return PassResult(handled=handled)
+
+    if parallel > 1 and len(ready[:limit]) > 1:
+        from applying.worker import launch_all
+        set_parking(False)   # the separate windows ask you instead of parking
+        launch_all(ready[:limit], parallel, prepare=document_files)
+        auto_sync()   # what the windows applied to goes into the sheet
+        return PassResult(handled=handled)
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        tag("APPLY", "Playwright isn't installed. Run:  pip install playwright   then   playwright install chromium")
+        if full_auto():
+            raise RuntimeError("Playwright isn't installed")   # the loop must not carry on without a browser
+        return PassResult(handled=handled)
+
+    done = 0
+    failures = 0       # jobs in a row whose filling crashed (--full-auto only)
+    trouble = False
+    batch = ready[:limit]
+    with sync_playwright() as p:
+        context = open_profile(p)
+        try:
+            for number, (job, link, ats) in enumerate(batch, 1):
+                if not control.checkpoint(f"before job {number}/{len(batch)}"):
+                    tag("APPLY", "Stopped.")
+                    break
+                if not url:   # --url names a job on purpose, so the caps never hold it back
+                    capped = budget.cap_reason(active_profile_name(), ats)
+                    if capped:
+                        why, whole_day = capped
+                        decision("skip", f"skip: {job['title']} - {job['company']}: {why}")
+                        runlog.log("APPLY", "held back by a cap", job=job["job_url"], ats=ats, why=why)
+                        if whole_day:
+                            tag("APPLY", "Daily cap reached: no more applications today.", "warn")
+                            break
+                        continue
+                if done and not pacing.between_jobs(full_auto()):
+                    tag("APPLY", "Stopped.")
+                    break
+
+                step(None, "APPLYING", right=f"score {fmt_score(job['match_score'])}")
+                print()
+                job_head(job["title"], job["company"], link)
+                try:
+                    status = apply_to_job(context, job, link, ats, submit=submit)
+                except KeyboardInterrupt:
+                    print()
+                    request_stop()
+                    tag("APPLY", "Stopped.")
+                    break
+                except Blocked as b:
+                    park_job(job, link, ats, b, number, len(batch), parked)
+                    handled += 1
+                    failures = 0
+                    continue
+                except Exception as e:
+                    decision("bad", f"failed: {e}")
+                    runlog.log("ERROR", "apply failed", job=job["job_url"], ats=ats, message=str(e))
+                    if full_auto():   # record it, or the loop would pick this job again and again
+                        park_job(job, link, ats, Blocked(FILL_ERROR, " ".join(str(e).split())[:120]), number, len(batch), parked)
+                        handled += 1
+                        failures += 1
+                        if failures >= MAX_CONSECUTIVE_FAILURES:
+                            trouble = True
+                            tag("APPLY", f"{failures} failures in a row: ending this pass.", "bad")
+                            break
+                    continue
+                record_application(job["job_url"], status, apply_url=link, ats=ats)
+                handled += 1
+                failures = 0
+                if status in ("applied", "filled", "submitted-unverified"):
+                    budget.record_apply(active_profile_name(), ats)   # counts toward DAILY_APPLY_CAP and SITE_DAILY_CAPS
+                if status == "applied":
+                    try:
+                        tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
+                    except Exception as e:   # tracking must never break applying
+                        note(f"(couldn't start tracking: {e})")
+                done += 1
+                show_result(status)
+        finally:
+            context.close()
+    print()
+    tag("APPLY", f"Opened {done} application(s).")
+    auto_sync()   # what was just applied to goes into the sheet
+    show_parked_summary(parked)
+    policy.show_summary()   # --full-auto: how many filled jobs would have been submitted
+
+    offer_parked(parked)
+    return PassResult(handled=handled, trouble=trouble, stopped=stop_requested())
+
+
+def scrape_new_jobs() -> int:
+    """One scrape-and-score run, the same as python find.py. Returns how many jobs were handled for the first time."""
+    import asyncio
+    from find import main as scrape_and_score   # imported here: find.py is large and only the loop needs it
+    from config.settings import LOCATION, SEARCH_TERMS, SITES
+    from db.repo import get_scored_urls
+    before = len(get_scored_urls())
+    asyncio.run(scrape_and_score(site_names=SITES, search_term=SEARCH_TERMS, location=LOCATION))
+    return len(get_scored_urls()) - before
+
+
+def run_unattended_loop(args) -> bool:
+    """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/loop.py.
+    Each cycle gets its LinkedIn allowance (budget.start_cycle). False = the circuit breaker ended the run."""
+    return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
+                    scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=budget.start_cycle)
+
+
+def full_auto_conflict(args) -> str | None:
+    """Why --full-auto can't be combined with the other flags, or None."""
+    if args.login:
+        return "--full-auto can't be combined with --login (signing in needs you at the keyboard)."
+    if args.parked:
+        return "--full-auto can't be combined with --parked (that run asks you questions)."
+    if args.parallel > 1:
+        return "--full-auto can't be combined with --parallel above 1 (each window asks you questions)."
+    if args.include_opened and not (args.list or args.url):
+        return "--full-auto can't be combined with --include-opened (the loop would offer the same jobs forever)."
+    return None

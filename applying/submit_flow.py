@@ -1,0 +1,71 @@
+"""Submitting a filled form: the click and its result, the unattended decision, and the question you answer with --submit."""
+
+from applying import confirmation, policy, submitter
+from applying.blocked import Blocked
+from applying.notify import ping
+from applying.terminal import warn
+from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
+from core import control
+from core.console import decision, note
+from db.repo import record_application
+from documents.application_maker import job_folder
+
+
+def click_submit(page, job: dict, url: str, ats: str):
+    """Click Submit and say what the page did. Returns (status, outcome): status is "applied" (confirmed) or
+    "submitted-unverified", or None for a problem (bot check, code, rejected). Raises Blocked when nothing was clicked."""
+    outcome, files = submitter.submit(page, job, url, ats, job_folder(job), SUBMIT_CONFIRM_WAIT_SECONDS)
+    if files:
+        note(f"What the page showed after Submit is saved: {files[0].parent}")
+    if outcome.status == confirmation.CONFIRMED:
+        decision("ok", f"submitted: {outcome.detail}")
+        return "applied", outcome
+    if outcome.status == confirmation.UNVERIFIED:
+        decision("warn", f"clicked Submit, but not confirmed: {outcome.detail}")
+        return "submitted-unverified", outcome
+    decision("bad", f"{outcome.reason}: {outcome.detail}")   # a problem: attended, you may be able to finish it
+    return None, outcome
+
+
+def auto_submit(page, job: dict, url: str, ats: str, verdict, form_found: bool) -> str:
+    """--full-auto with SUBMIT_MODE = "safe-sites" or "all-sites", after a job was filled with nothing left for you. Returns filled | held |
+    applied | submitted-unverified. Raises Blocked when the click did not happen or the site refused the application."""
+    if not verdict.submit:
+        record_application(job["job_url"], "held", apply_url=url, ats=ats, note="; ".join(verdict.reasons)[:200])
+        note("Held, not submitted. Review it with  python apply.py --url <job link> --submit")
+        return "held"
+    if not form_found:
+        warn(f"The {ats} form is not at its last step: it stays filled for you.")
+        return "filled"
+    if not control.checkpoint("before Submit"):   # a stop or pause is honoured before the click, never after it
+        note("Stopped before Submit. The job stays filled.")
+        return "filled"
+    status, outcome = click_submit(page, job, url, ats)
+    if status is None:
+        raise Blocked(outcome.reason, outcome.detail)
+    record_application(job["job_url"], status, apply_url=url, ats=ats, note=outcome.detail[:200])
+    policy.count_submitted(status)
+    return status
+
+
+def ask_submit(page, job: dict, url: str, ats: str, report_pages: list, ask) -> str:
+    """--submit: you reviewed the form; y clicks Submit, n leaves it open, s skips the job for good.
+    Returns applied | submitted-unverified | skipped | opened. Raises Blocked when the click did not happen or the site refused."""
+    open_items = sum(len(r.attention) for r in report_pages)
+    if open_items:
+        warn(f"{open_items} field(s) above still need you. Fix them in the browser before you answer y.")
+    ping()   # a question is waiting for you
+    reply = ask("\n  Review the form and fix anything in the browser.\n"
+                "  Submit this application?  y = click Submit,  n = not yet,  s = skip this job for good: ").strip().lower()
+    if reply.startswith("s"):
+        return "skipped"
+    if not reply.startswith("y"):
+        return "opened"
+    status, outcome = click_submit(page, job, url, ats)
+    if status:
+        return status
+    ping()   # a question is waiting for you
+    reply = ask("  Finish it in the browser if you can.  a = it went through,  Enter = it did not: ").strip().lower()
+    if reply.startswith("a"):
+        return "applied"
+    raise Blocked(outcome.reason, outcome.detail)

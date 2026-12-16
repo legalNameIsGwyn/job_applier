@@ -62,7 +62,7 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
 def _apply_readiness(min_score, days, db_path):
     """Which jobs apply.py could fill right now, and why the others can't be (no network, no browser)."""
     try:
-        from apply import target_for
+        from applying.employer_links import target_for
         from config.settings import STALE_AFTER_DAYS
     except Exception:
         return [], {}

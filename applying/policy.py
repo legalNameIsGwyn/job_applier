@@ -37,7 +37,7 @@ CONSENT_PATTERN = (r"privacy|terms (of|and)|terms\s*&|data (processing|protectio
                    r"|(text|sms|e-?mail|phone|call|message).{0,40}(receive|contact)")
 ATTESTATION_EXTRA = r"declare|true and (correct|complete|accurate)|accurate and complete|truthful|false (statement|information)|misrepresent|perjury|falsif"
 
-_floor: float | None = None            # the apply minimum score of this run (set by apply.run)
+_floor: float | None = None            # the apply minimum score of this run (set by applying.run_pass.run)
 _warned: set[str] = set()
 
 
@@ -101,7 +101,7 @@ def drafted_ok() -> bool:
 
 
 def set_floor(min_score: float | None) -> None:
-    """apply.run tells the policy this run's minimum score; AUTO_SUBMIT_MIN_SCORE = None follows it."""
+    """applying.run_pass.run tells the policy this run's minimum score; AUTO_SUBMIT_MIN_SCORE = None follows it."""
     global _floor
     _floor = min_score
 

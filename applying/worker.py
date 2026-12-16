@@ -31,7 +31,11 @@ from pathlib import Path
 
 from config.settings import PROJECT_DIR
 import config.apply_settings as _cfg
-from core.console import decision, job_head, note, paint, say, step, tag
+from applying.browser import open_profile
+from applying.one_job import apply_to_job
+from applying.terminal import print_report, show_banner, show_result, style_prompt
+from core.console import decision, job_head, note, say, step, tag
+from db.repo import record_application
 
 PROJECT_DIR = Path(PROJECT_DIR)
 RUNS_DIR = PROJECT_DIR / "data" / "apply_runs"
@@ -183,9 +187,8 @@ def worker_main(spec_path: str) -> int:
 
     _set_title(f"[{n}/{total}] {job['company'][:30]}")
     try:   # same header as the main window, so each window shows which profile it loaded
-        import apply as _aj
         from config.settings import MIN_SCORE
-        _aj.show_banner(f"FULL-AUTO {n}/{total}", MIN_SCORE)
+        show_banner(f"FULL-AUTO {n}/{total}", MIN_SCORE)
     except Exception as e:
         note(f"(could not show the header: {e})")
     step(None, f"APPLYING {n}/{total}", right=f"score {job['match_score']:g}")
@@ -196,18 +199,14 @@ def worker_main(spec_path: str) -> int:
     profile = PARALLEL_PROFILE_DIR / f"{spec['run']}_job{n}"
     result, failed = None, False
     try:
-        import apply as aj                      # the same filling code the single-window mode uses
         from playwright.sync_api import sync_playwright
 
         attention = {"n": 0}
-        show_report = aj.print_report
 
         def report(r) -> None:
-            show_report(r)
+            print_report(r)
             attention["n"] = len(r.attention)
             status("working", f"filled a page ({attention['n']} field(s) need you)" if attention["n"] else "filled a page")
-
-        aj.print_report = report                     # apply_to_job looks this name up when it runs
 
         def ask(prompt: str = "") -> str:
             if "submit it yourself" in prompt:       # the final question: the form is waiting for you
@@ -219,21 +218,21 @@ def worker_main(spec_path: str) -> int:
                 _set_title(f"[{n}/{total}] QUESTION - {job['company'][:26]}")
             status("waiting", text)
             try:
-                return input(aj.style_prompt(prompt))
+                return input(style_prompt(prompt))
             finally:
                 status("working", "working")
 
         note("Copying your browser profile...")
-        _copy_profile(aj.BROWSER_PROFILE_DIR, profile)
+        _copy_profile(_cfg.BROWSER_PROFILE_DIR, profile)
         status("working", "filling the form")
         with sync_playwright() as p:
-            context = aj._open_profile(p, profile)
+            context = open_profile(p, profile)
             try:
-                result = aj.apply_to_job(context, job, link, ats, ask=ask)
+                result = apply_to_job(context, job, link, ats, ask=ask, show_report=report)
             finally:
                 context.close()
 
-        aj.record_application(job["job_url"], result, apply_url=link, ats=ats)
+        record_application(job["job_url"], result, apply_url=link, ats=ats)
         if result == "applied":
             try:
                 import db.tracking as tracking
@@ -244,7 +243,7 @@ def worker_main(spec_path: str) -> int:
         status("done", {"applied": "applied (recorded)", "skipped": "skipped for good", "opened": "left open, not finished",
                         "closed": "posting is closed"}.get(result, result))
         print()
-        aj.show_result(result)
+        show_result(result)
     except KeyboardInterrupt:
         status("error", "stopped with Ctrl-C (not recorded)")
         failed = True

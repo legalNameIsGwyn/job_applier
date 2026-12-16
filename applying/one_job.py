@@ -1,0 +1,150 @@
+"""Fill one application from start to finish, then wait for you (or, unattended, decide what it became)."""
+
+from pathlib import Path
+
+import config.apply_settings as _cfg
+from applying import policy
+from applying.answering import Answerer
+from applying.ats import GENERIC_SITES
+from applying.auto_mode import full_auto
+from applying.blocked import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, parking_enabled
+from applying.fill_report import save_fill_report
+from applying.form_filler import fill_form, open_application
+from applying.notify import ping
+from applying.submit_flow import ask_submit, auto_submit
+from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, warn
+from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
+from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
+from core import runlog
+from core.console import decision, note, tag
+from core.job_status import check_open as _check_open, closed_in_text
+from core.scorer import load_resume
+from documents.application_maker import create_application, job_folder, name_fields, render_name
+
+
+def check_open(url: str) -> str:
+    """core.job_status.check_open, with the answer written to the run log."""
+    status = _check_open(url)
+    runlog.log("CHECK", "still open", url=url, status=status)
+    return status
+
+
+# Optional settings (defaults apply if config/apply_settings.py doesn't have them yet)
+GENERIC_AUTO_ADVANCE = getattr(_cfg, "GENERIC_AUTO_ADVANCE", True)
+GENERIC_MAX_STEPS = getattr(_cfg, "GENERIC_MAX_STEPS", 10)
+
+
+def document_files(job: dict) -> tuple[Path, Path]:
+    """This job's resume and cover letter paths, creating them first if they don't exist."""
+    folder = job_folder(job)
+    if not folder.exists():
+        tag("DOCS", "Making this job's resume and cover letter first...")
+        create_application(job)
+    fields = name_fields(load_resume(), job)
+    return (folder / f"{render_name(RESUME_FILENAME, fields)}.docx",
+            folder / f"{render_name(COVER_LETTER_FILENAME, fields)}.docx")
+
+
+def unattended_block(outcome: str, pages: list) -> Blocked | None:
+    """--full-auto: why this form can't be recorded as filled (it needs you), or None when it can."""
+    if outcome == "closed":
+        return Blocked(PAGE_CLOSED)
+    if outcome != "review":
+        return Blocked(FILLER_STOPPED, outcome)
+    needs = [label for report in pages for label, _why in report.attention]
+    if needs:
+        return Blocked(FIELDS_NEED_YOU, "; ".join(" ".join(n.split())[:40] for n in needs)[:120])
+    return None
+
+
+def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None, submit: bool = False,
+                 show_report=None) -> str:
+    """Fill one application and wait for you. Returns applied | skipped | opened | closed | submitted-unverified.
+    show_report(report) prints each filled page; None = print_report (a parallel window passes its own).
+    With submit=True (--submit, Greenhouse / Lever / Ashby only) it can click Submit for you after you say y.
+    Raises Blocked when the job needs you and parking is on (applying/blocked.py); run() parks it."""
+    resume = load_resume()
+    resume_file, letter_file = document_files(job)
+    answerer = answerer or Answerer(resume, job, ask=ask)
+
+    pages_filled = []                    # every page's Report, saved to the job's fill_report.txt at the end
+
+    def capture(report) -> None:
+        pages_filled.append(report)
+        (show_report or print_report)(report)
+
+    runlog.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
+
+    page = context.new_page()
+    result = "error"                     # stays "error" if something raises before you answer
+    verdict = None                       # --full-auto: would this filled job be submitted? (applying/policy.py)
+    outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
+    form_found = False                   # the form is filled and the page is at its last step, so Submit can be clicked
+    try:
+        if ats == "workday":
+            import applying.workday as workday
+            outcome = workday.run_application(page, url, answerer, resume_file, letter_file, ask=ask, show=show_line,
+                                              show_report=capture, auto_advance=WORKDAY_AUTO_ADVANCE,
+                                              max_steps=WORKDAY_MAX_STEPS)
+            if outcome == "closed":
+                warn(CLOSED_TEXT)
+            form_found = outcome == "review"   # the wizard stopped on its Review page
+        elif ats in GENERIC_SITES:
+            import applying.generic as generic
+            outcome = generic.run_application(page, url, answerer, resume_file, letter_file, ask=ask, show=show_line,
+                                              show_report=capture, auto_advance=GENERIC_AUTO_ADVANCE,
+                                              max_steps=GENERIC_MAX_STEPS, timeout_ms=PAGE_TIMEOUT_MS)
+            if outcome == "closed":
+                warn(CLOSED_TEXT)
+            form_found = outcome == "review"   # it reached the last page (the Submit button check comes next)
+        else:
+            frame = open_application(page, url, PAGE_TIMEOUT_MS)
+            try:
+                body = page.inner_text("body", timeout=5000)
+            except Exception:
+                body = ""
+            closed = closed_in_text(body[:20000]) and frame is None
+            if closed:
+                outcome = "closed"
+                warn(CLOSED_TEXT)
+            if frame is None:
+                if parking_enabled() and not closed:
+                    raise Blocked(NO_FORM)
+                warn("Couldn't find the application form on that page. It's open in the browser for you.")
+            else:
+                if closed_in_text(body[:3000]):
+                    warn("The page mentions the job being closed or unavailable. Check before filling in more.")
+                form_found = True
+                capture(fill_form(frame, answerer, resume_file, letter_file))
+        if full_auto():   # nobody is here to answer: park what needs you, record the rest as filled (it is never submitted)
+            problem = unattended_block(outcome, pages_filled)
+            if problem:
+                raise problem
+            result = "filled"
+            verdict = policy.judge(job, pages_filled, ats)
+            if verdict is not None:
+                decision("ok" if verdict.submit else "warn", verdict.line())
+            if verdict is not None and policy.submit_mode() == "on":
+                result = auto_submit(page, job, url, ats, verdict, form_found)
+            else:
+                note("Not submitted. Open it with  python apply.py --url <job link>  to check it and submit it yourself.")
+        elif submit and form_found and outcome == "review":
+            result = ask_submit(page, job, url, ats, pages_filled, ask)
+        else:
+            if submit:
+                warn("No form was found, so there is nothing to submit. It's open in the browser for you.")
+            ping()   # the form is filled and waiting for you
+            reply = ask("\n  Review the form, fix anything, and submit it yourself in the browser.\n"
+                        "  Then type  a = I submitted it,  s = skip this job for good,  Enter = not yet: ")
+            reply = reply.strip().lower()
+            result = "applied" if reply.startswith("a") else "skipped" if reply.startswith("s") else "opened"
+    except Blocked:
+        result = "parked"
+        raise
+    finally:
+        page.close()
+        runlog.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
+        saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result, verdict)
+        if saved:
+            note(f"Fill report saved: {saved}")
+    return result

@@ -1,6 +1,6 @@
 """The unattended loop (apply.py --full-auto): apply, scrape, repeat.
 
-    apply stage   passes of apply.run() until one handles nothing (every job it touches gets a status, so this ends)
+    apply stage   passes of applying.run_pass.run() until one handles nothing (every job it touches gets a status, so this ends)
     scrape        the same as python find.py (scrape, filter, score, make documents). How many jobs it scored for the
                   first time decides what happens next.
     nothing new   the next scrape waits LOOP_BACKOFF_START_MINUTES (60), then double that each time it happens again,
