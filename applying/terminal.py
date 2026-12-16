@@ -13,7 +13,7 @@ from views import ui
 
 # Color of where a filled answer came from; the same words are written to fill_report.txt.
 SOURCE_COLORS = {"rule": "green", "learned": "sky", "draft": "orange", "asked": "gold",
-                 "blank": "gray", "never": "red", "unknown": "red", "ticked": "mint"}
+                 "blank": "gray", "never": "red", "unknown": "red", "ticked": "mint", "other": "yellow"}
 RESULT_KINDS = {"applied": "ok", "filled": "ok", "skipped": "skip", "closed": "bad", "opened": "warn",
                 "held": "warn", "submitting": "warn", "submitted-unverified": "warn"}
 CLOSED_TEXT = "The page text says this posting is closed. Not recording it as closed; check it in the browser."

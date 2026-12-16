@@ -7,11 +7,12 @@ An answer can be:
   "text"            used as is. These placeholders are filled from resume.json:
                     {first} {last} {full} {legal_name} {email} {phone} {phone_national}
                     {city} {state} {address} {zip} {location} {linkedin_url} {github_url} {gitlab_url} {availability} {work_authorization}
-                    {recent_title} {recent_employer}
+                    {recent_title} {recent_employer} {school}
                     {gender} {race_ethnicity} {veteran_status} {disability_status} {nationality}
                     {sexual_orientation} {transgender}
   ["a", "b"]        for dropdowns and radio buttons: the first of these that matches an option
   "@DECLINE"        pick the "decline to answer / prefer not to say" option
+  "@SCHOOL"         your school from resume.json; in a dropdown it is searched for, and "Other" is picked if it isn't there
   ""                leave the field blank (no question asked)
 
 Questions that match no rule are looked up in learned_answers.json (answers you typed before),
@@ -20,6 +21,10 @@ Long free-text questions ("Why do you want to work here?") are drafted by the lo
 """
 
 ANSWER_RULES = [
+    # ---- education (the first school in resume.json); before the name rules, for "name of your school"
+    (r"^\W*(name of )?(your |the )?(most recent |last )?(school|university|college)"
+     r"(\s*(/|or)\s*(school|university|college))*( name| attended)?\W*$", "@SCHOOL"),
+
     # ---- identity and contact
     (r"legal (first )?name", "{legal_name}"),
     (r"preferred (first )?name|nickname", "{first}"),

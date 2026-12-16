@@ -3,6 +3,7 @@
 from applying.answers.matching import pick_option
 from runtime import run_log
 
+SEARCH_MAX_MS = 4000      # how long a dropdown gets to find what was typed
 FIELD_TIMEOUT_MS = 8000   # a box that can't be filled by then won't be
 OPTIONS = '[role="option"], [role="listbox"] li'
 
@@ -41,6 +42,31 @@ def open_combobox_options(frame, box) -> list[str]:
         return []
 
 
+def _visible_texts(frame) -> list[str]:
+    return [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts()]
+
+
+def search_combobox(frame, box, text: str) -> list[str]:
+    """Type into a dropdown and read what it offers (empty if it can't be typed into or finds nothing)."""
+    try:
+        before = _visible_texts(frame)
+        box.fill(text, timeout=2000)
+        last, waited = None, 0
+        while waited < SEARCH_MAX_MS:
+            frame.wait_for_timeout(250)
+            waited += 250
+            now = _visible_texts(frame)
+            if now and now == last and (now != before or waited >= 1500):   # results are in, and no longer changing
+                break
+            last = now
+        found = [t for t in _visible_texts(frame) if t]
+        run_log.log("FORM", "dropdown searched", text=text, options=len(found))
+        return found
+    except Exception as e:
+        run_log.log("FORM", "dropdown can't be searched", error=type(e).__name__)
+        return []
+
+
 def close_dropdown(frame) -> None:
     try:
         (frame.page if hasattr(frame, "page") else frame).keyboard.press("Escape")
@@ -54,7 +80,9 @@ def _choose_combobox(frame, box, value: str) -> None:
     if not frame.locator(OPTIONS).filter(visible=True).count():  # not already open from reading its options
         run_log.log("FORM", "click", target="dropdown")
         box.click(timeout=2000)
-    texts = [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts()]
+    texts = _visible_texts(frame)
+    if texts and pick_option(value, texts) is None:   # a long list that shows the rest as you type
+        texts = search_combobox(frame, box, value)
     if not texts:
         try:
             run_log.log("FORM", "type into dropdown", value=value)
@@ -62,9 +90,9 @@ def _choose_combobox(frame, box, value: str) -> None:
         except Exception as e:
             run_log.log("FORM", "dropdown can't be typed into", error=type(e).__name__)
         frame.wait_for_timeout(500)
-        texts = [t.strip() for t in frame.locator(OPTIONS).filter(visible=True).all_inner_texts()]
+        texts = _visible_texts(frame)
     chosen = pick_option(value, texts) or (texts[0] if texts else None)
     if not chosen:
         raise ValueError("no options appeared")
     run_log.log("FORM", "choose option", option=chosen)
-    frame.locator(OPTIONS).filter(has_text=chosen).filter(visible=True).first.click(timeout=2000)
+    frame.locator(OPTIONS).filter(visible=True).nth(texts.index(chosen)).click(timeout=2000)   # that exact one, not one containing it

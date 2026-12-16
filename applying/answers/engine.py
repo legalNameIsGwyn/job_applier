@@ -17,6 +17,7 @@ from applying.answers.ask_you import ask_user, wait_for_answer
 from applying.answers.draft import draft_answer
 from applying.answers.learned import load_learned, remember
 from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline
+from applying.answers.school import choose_school
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.run.notify import ping
 from config.answers import ANSWER_RULES, NEVER_ANSWER
@@ -47,7 +48,8 @@ class Answerer:
         """(value, source) for one field. value None = left for you; "" = deliberately blank.
 
         field: {"label", "kind", "options", "required"}   (no "required" key = treated as required)
-        source: rule | learned | draft | asked | blank | never | skipped | unknown
+               "search" (dropdowns you can type in): search(text) -> the options that brings up
+        source: rule | other (your school isn't listed) | learned | draft | asked | blank | never | skipped | unknown
         Raises Blocked when a required question has no answer and parking is on (applying/park_reasons.py).
         """
         label, kind, options = field["label"], field["kind"], field.get("options") or []
@@ -59,7 +61,7 @@ class Answerer:
 
         for pattern, answer in ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
-                result = self._from_rule(answer, kind, options)
+                result = self._from_rule(answer, kind, options, field.get("search"))
                 if result is not None:
                     return result
                 break  # the rule matched but its answer isn't one of this question's options
@@ -92,7 +94,12 @@ class Answerer:
                 return value, "asked"
         return None, "unknown"
 
-    def _from_rule(self, answer, kind: str, options: list[str]):
+    def _from_rule(self, answer, kind: str, options: list[str], search=None):
+        if answer == "@SCHOOL":
+            school = self.values["school"]
+            if not school:
+                return None
+            return choose_school(school, options, search) if kind in CHOICE_KINDS else (school, "rule")
         if answer == "@DECLINE":
             if kind in CHOICE_KINDS:
                 choice = pick_decline(options)

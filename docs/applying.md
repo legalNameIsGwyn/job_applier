@@ -344,6 +344,10 @@ remembered. **Optional** fields are never asked and never drafted: with `ANSWER_
 filled only when a rule or a learned answer exists, and with `False` every optional field is left blank.
 The one exception is a phone box that already holds only a country code (`+1`): your number is always added.
 
+**School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
+the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
+it picks "Other"; with no "Other" either, the question is yours.
+
 **Forms that change while being filled.** Some sites read your resume and then rebuild the form, which wipes it. The
 program notices, lists the boxes again, puts the answers back and goes on. If the form never settles, the boxes that are
 left are listed under "NEEDS YOUR ATTENTION". Self-test: `python -m tests.form_filling`

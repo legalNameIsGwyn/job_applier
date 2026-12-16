@@ -11,7 +11,8 @@ from playwright.sync_api import sync_playwright
 import applying.sites.standard_form as standard_form
 from applying.answers.engine import Answerer
 
-RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA", "zip": "23510"}}
+RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA", "zip": "23510"},
+          "education": [{"degree": "B.S. in Computer Science", "school": "Saint Louis University"}]}
 
 PHONE_FORM = """
 <label for=a>Email</label><input id=a>
@@ -38,6 +39,20 @@ REDRAW_FORM = """
     <label for=z>Zip code *</label><input id=z>`; };
   draw();
   document.getElementById('auto').addEventListener('change', () => WHEN);
+</script>"""
+
+
+# Like Greenhouse: the list holds the first 100 schools, and typing looks up the rest a moment later.
+SCHOOL_FORM = """
+<label for=s>School *</label><input id=s role=combobox autocomplete=off><div id=picked></div><ul role=listbox id=list></ul>
+<script>
+  const all = [...Array(150).keys()].map(i => 'Academy ' + String(i).padStart(3, '0')).concat(SCHOOLS);
+  const box = document.getElementById('s'), list = document.getElementById('list');
+  const show = names => { list.innerHTML = ''; names.forEach(n => { const o = document.createElement('li');
+    o.setAttribute('role', 'option'); o.textContent = n; o.onclick = () => { picked.textContent = n; show([]); box.value = ''; }; list.append(o); }); };
+  box.onclick = () => show(all.slice(0, 100));
+  box.onkeydown = e => { if (e.key === 'Escape') { show([]); box.value = ''; } };
+  box.oninput = () => setTimeout(() => show(all.filter(n => n.toLowerCase().includes(box.value.toLowerCase())).slice(0, 100)), 400);
 </script>"""
 
 
@@ -97,6 +112,24 @@ def test_redraw(page) -> None:
     _check_redraw(page, "boxes emptied, not rebuilt", "setTimeout(() => ['n', 'e', 'p'].forEach(i => document.getElementById(i).value = ''), 600)")
 
 
+def test_school(page) -> None:
+    cases = [
+        ("the school is searched for", "['East Saint Louis University', 'Saint Louis University - Madrid', 'Saint Louis University', 'Other']", "Saint Louis University"),
+        ("St. counts as Saint", "['St. Louis University', 'St. Louis College', 'Other']", "St. Louis University"),
+        ("a school that isn't listed becomes Other", "['Another College', 'Other', 'St. Louis College']", "Other"),
+        ("two campuses and no plain name: Other", "['Saint Louis University - Madrid', 'Saint Louis University - Main', 'Other']", "Other"),
+    ]
+    for label, schools, wanted in cases:
+        report = _fill(page, SCHOOL_FORM.replace("SCHOOLS", schools))
+        _check(label, page.inner_text("#picked"), wanted)
+        _check("   nothing is left for you", report.attention, [])
+    report = _fill(page, SCHOOL_FORM.replace("SCHOOLS", "['Another College']"))
+    _check("no school and no Other: left for you", (page.inner_text("#picked"), len(report.attention)), ("", 1))
+    page_form = "<label for=s>School *</label><select id=s><option value=''>Select<option>Other<option>Saint Louis University</select>"
+    _fill(page, page_form)
+    _check("an ordinary list works too", page.input_value("#s"), "Saint Louis University")
+
+
 def test_never_settles(page) -> None:
     with tempfile.TemporaryDirectory() as folder:
         report = _fill(page, REDRAW_FORM.replace("WHEN", "setInterval(draw, 15)").replace("START", ""), *_documents(folder))
@@ -108,7 +141,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_redraw, test_never_settles):
+        for test in (test_phone, test_redraw, test_never_settles, test_school):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

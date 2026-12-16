@@ -60,6 +60,8 @@ def resume_values(resume: dict) -> dict:
     experience = resume.get("experience") or [{}]
     recent = experience[0] if isinstance(experience[0], dict) else {}   # newest job first
     sid = resume.get("self_identification") or {}
+    education = resume.get("education") or [{}]
+    studied = education[0] if isinstance(education[0], dict) else {}   # the first one listed
     words = resume.get("name", "").split()
     digits = re.sub(r"\D", "", contact.get("phone", ""))
     if len(digits) == 11 and digits.startswith("1"):
@@ -88,6 +90,7 @@ def resume_values(resume: dict) -> dict:
         "zip": contact.get("zip", ""),
         "recent_title": recent.get("role", ""),
         "recent_employer": recent.get("company", ""),
+        "school": studied.get("school", ""),
         "linkedin_url": url(contact.get("linkedin", ""), "https://www.linkedin.com/in/"),
         "github_url": url(contact.get("github", ""), "https://github.com/"),
         "gitlab_url": url(contact.get("gitlab", ""), "https://gitlab.com/"),

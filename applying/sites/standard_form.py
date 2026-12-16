@@ -12,7 +12,7 @@ from applying.answers.engine import Answerer
 from applying.answers.review import review_page
 from applying.park_reasons import Blocked
 from applying.report import Report
-from applying.sites.dropdowns import close_dropdown, open_combobox_options, set_field
+from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
 from applying.sites.redrawn_form import Redrawn, fill_all, is_gone
@@ -103,10 +103,11 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 run_log.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
                 return
 
-            options = f["options"]
+            options, search = f["options"], None
             if kind == "combobox":
                 options = open_combobox_options(frame, loc(f["id"]))
-            value, source = answerer.answer({"label": label, "kind": kind, "options": options,
+                search = lambda text: search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
+            value, source = answerer.answer({"label": label, "kind": kind, "options": options, "search": search,
                                              "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):
