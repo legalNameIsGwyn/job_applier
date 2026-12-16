@@ -1,4 +1,7 @@
-"""Open job applications in a browser and fill them in for you. It NEVER clicks Submit.
+"""Open job applications in a browser and fill them in for you.
+
+It clicks Submit only when you ask for it: --url <job> --submit (after you answer y), or --full-auto with SUBMIT_MODE set
+to "safe-sites" or "all-sites" in config/apply_settings.py. Otherwise you press Submit yourself.
 
     python apply.py --list                 # which jobs qualify and where they would be filled
     python apply.py                        # fill the best jobs (APPLY_* settings)

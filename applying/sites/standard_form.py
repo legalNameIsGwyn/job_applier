@@ -1,4 +1,4 @@
-"""Fills a job application form in a Playwright page. It never clicks Submit.
+"""Fills a job application form in a Playwright page. It never clicks Submit itself (applying/submit/ does, when allowed).
 
 Works on ordinary HTML forms (Greenhouse, Lever and Ashby all use them): it scans every field,
 works out each field's question from its label, asks answers/engine.py for an answer, and

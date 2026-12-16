@@ -1,6 +1,6 @@
 """What happened after Submit was clicked: confirmed, unverified or a problem. It never clicks anything.
 
-The submit engine (a later phase) takes a snapshot of the page BEFORE it clicks Submit, clicks, and then calls
+applying/submit/submit_flow.py takes a snapshot of the page BEFORE it clicks Submit, clicks, and then calls
 await_outcome(). This module only looks at the page and decides:
 
     confirmed    the application form is gone AND the page says the application was received (or its address is a

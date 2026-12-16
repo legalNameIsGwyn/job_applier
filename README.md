@@ -33,6 +33,26 @@ application tracking and form filling (Greenhouse, Lever, Ashby, Workday, and a 
 sites) are built. The form fillers were tested on mock pages; check each kind on a real job before trusting it.
 LinkedIn Easy Apply and Indeed's own forms are **not** supported (see [Not built yet](docs/reference.md#not-built-yet)).
 
+## Where is everything
+
+| Folder | What is in it |
+|---|---|
+| `find.py`, `apply.py` | the two commands you run most; they only start the code below |
+| `config\` | every setting you can edit |
+| `profiles\` | one folder per kind of job search: its settings, resume, documents and spreadsheet |
+| `pipeline\` | the steps of `find.py`, in order |
+| `scraping\`, `filtering\`, `scoring\`, `jobinfo\` | getting jobs, skipping bad ones, scoring the rest, and facts about one job |
+| `documents\` | writing the resume and cover letter |
+| `applying\` | filling in applications: `sites\` (each kind of form), `answers\`, `links\` (finding the employer's page), `submit\`, `run\` (the unattended loop) |
+| `add_job\` | adding one job from its link |
+| `still_open\`, `sheet\` | checking a posting is still open, and the spreadsheet |
+| `tools\` | the other commands (`python -m tools.NAME`); `profile_tools\`, `settings_tools\` and `rating\` hold the code of the three big ones |
+| `db\`, `llm\`, `runtime\`, `console\`, `views\` | shared parts: the database, the local model, locks and logs, what the terminal shows |
+| `devtools\`, `tests\` | comparing models, and self-tests |
+| `data\` | your database, logs, reports and backups (private) |
+
+A more detailed map is in the [Reference](docs/reference.md#project-layout).
+
 ---
 
 ## Setup
@@ -104,8 +124,7 @@ python -m tools.rating            # hand-rate 20 jobs to tune the scores (do thi
 python -m tools.rescore --yes     # score stored jobs again after changing a prompt, the model or the resume
 python -m tools.recheck_jobs --filters   # no model: filter saved jobs that your current title, company and years rules would skip
 
-python -m tools.recheck_jobs --blockers  # no model: block saved 
-a clearance or citizenship, and clear their descriptions
+python -m tools.recheck_jobs --blockers  # no model: block saved jobs that need a clearance or citizenship, and clear their descriptions
 python -m tools.recheck_jobs --availability  # are the saved jobs that have documents still open? marks the closed ones
 python -m tools.recheck_jobs --mark URL  # you checked a posting yourself: mark it closed (--as open undoes it)
 python -m tools.stats             # what's working: funnel, score vs outcome, breakdowns, trends
@@ -162,7 +181,7 @@ python apply.py --url <job link> --submit   # fill one job, review it, then answ
 - **Results:** `applied` = the page confirmed it. `submitted-unverified` = Submit was clicked but nothing confirmed it: check it by
   hand. A bot check, security code or error page parks the job. `submitting` after a crash = check the employer's site or your email.
   What the page showed is saved next to the job's documents as `submit_<date>_<time>.txt` and `.png`.
-- Details: [Submit policy](docs/applying.md#submit-policy), [Submitting unattended](docs/applying.md#submitting-unattended-auto_submit--on),
+- Details: [Submit policy](docs/applying.md#submit-policy), [Submitting unattended](docs/applying.md#submitting-unattended-submit_mode--safe-sites-or-all-sites),
   [Submitting one job](docs/applying.md#submitting-one-job---submit).
 
 ---
@@ -210,8 +229,8 @@ profiles\
 data\                  shared: the database, backups, reports, learned_answers.json
 ```
 
-- **Choosing one:** `--profile NAME` on the command line, the `JOB_PROFILE` or `DEFAULT_PROFILE`
-  in `config/settings.py`. Every command takes `--profile`.
+- **Choosing one:** `--profile NAME` on the command line, or `DEFAULT_PROFILE` in
+  `config/settings.py`. Every command takes `--profile`.
 - **Managing them:**
   ```powershell
   python -m tools.profile list           # every profile, with its resume and data status

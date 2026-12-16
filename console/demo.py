@@ -72,7 +72,7 @@ def demo() -> None:
     job_block(SAMPLE_JOB, "bridge")
 
     print()
-    print(section("COLORS IN USE", paint("change them in CONSOLE_COLORS, config/settings.py", "gray")))
+    print(section("COLORS IN USE", paint("change them in CONSOLE_COLORS, config/theme.py", "gray")))
     for name in DEFAULT_COLORS:
         shown = role(name, "gray")
         text = f"{name.ljust(12)} {COLORS.get(name, DEFAULT_COLORS[name])}"
@@ -84,7 +84,7 @@ def demo() -> None:
 def colors(everything: bool = False) -> None:
     """python -m console.demo --colors   Lists the color names (add 'all' for the numbers 0-255 too)."""
     print()
-    print(section("COLOR NAMES", paint("use them in CONSOLE_COLORS and CONSOLE_TAG_COLORS (config/settings.py)", "gray")))
+    print(section("COLOR NAMES", paint("use them in CONSOLE_COLORS and CONSOLE_TAG_COLORS (config/theme.py)", "gray")))
     for name in COLOR_CODES:
         print(INDENT + paint("████", name) + "  " + name)
     print()

@@ -5,7 +5,7 @@
                   first time decides what happens next.
     nothing new   the next scrape waits LOOP_BACKOFF_START_MINUTES (60), then double that each time it happens again,
                   up to LOOP_BACKOFF_MAX_MINUTES (360). New jobs, or a pass that handled a job, set it back to the start.
-    minimum gap   a scrape never starts sooner than SCRAPE_MIN_GAP_MINUTES (30) after the previous one started.
+    minimum gap   a scrape never starts sooner than SCRAPE_MIN_GAP_MINUTES (15) after the previous one started.
     trouble       a pass reports too many failures in a row (a browser or internet problem): the apply stage ends,
                   the loop waits like it does for "nothing new" and tries the apply stage again. No scrape that time.
 
@@ -85,7 +85,7 @@ def run_loop(apply_pass: Callable[[], PassResult], scrape: Callable[[], int], pr
     every cycle (apply.py uses it to give the cycle its LinkedIn allowance)."""
     start = loop_setting("LOOP_BACKOFF_START_MINUTES", 60)
     cap = loop_setting("LOOP_BACKOFF_MAX_MINUTES", 360)
-    gap = loop_setting("SCRAPE_MIN_GAP_MINUTES", 30)
+    gap = loop_setting("SCRAPE_MIN_GAP_MINUTES", 15)
     breaker = getattr(_cfg, "LOOP_BREAKER_FAILURES", 5)   # None = the breaker is off
     state = load_state(profile)
     run_log.log("LOOP", "start", profile=profile, cycles=cycles, backoff_minutes=state["backoff_minutes"],

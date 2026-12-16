@@ -22,7 +22,7 @@
 - The compat column is the detailed percentage, or the rough one if there is no detailed one. `score` and
   `compat_pct` are stored as numbers.
 - Close the file in Excel before a run, or the new rows are added on the next run. `CSV_LOG = False` turns the list
-  off; `CSV_LOG_PATH` moves it.
+  off. To move it, add a `CSV_LOG_PATH = "..."` line to `config/settings.py` (it isn't there by default).
 - **File type:** `CSV_FORMAT = "xlsx"` (default) or `"csv"` in `config/settings.py`. With `"csv"` you get
   `applications.csv` instead (same sorting, no links). The first time the `.xlsx` is read, an existing
   `applications.csv` beside it is imported once and left untouched.
@@ -104,8 +104,9 @@ what needs you. `find.py` prints it at the end of every run (`SUMMARY_AFTER_RUN`
 ## Applying (`apply.py`)
 
 Opens each application in a visible browser window, attaches this job's resume and cover letter (making them first
-if needed), fills every field it has an answer for, and **stops before Submit**. You review and send each one. It never
-asks for, reads or stores a password.
+if needed), fills every field it has an answer for, and **stops before Submit**, so you review and send each one. It clicks Submit only
+when you ask for it: `--submit` for one job, or `SUBMIT_MODE` for `--full-auto` (both below). It never asks for, reads or
+stores a password.
 
 ```powershell
 python apply.py --parked                       # open the jobs set aside because they needed you, best score first
@@ -151,7 +152,7 @@ or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/e
 |---|---|
 | 0 | finished, or nothing to do |
 | 1 | error (crash, or refused to start) |
-| 2 | another run holds the lock (added later) |
+| 2 | another run holds the lock |
 | 3 | stopped by you (Ctrl-C or the control file) |
 
 **Questions.** When a required question has no answer rule, `--full-auto` asks in the terminal and waits
@@ -159,8 +160,9 @@ or `--parallel` above 1. Every run ends with an exit code, also logged as `RUN/e
 question saved, so you can answer it later with `python apply.py --parked`. With no terminal (a scheduled task) it
 parks at once. Other blockers (sign-in, no Apply button, a bot check) always park at once.
 
-**Filled, not submitted.** A form that is filled with nothing left for you is recorded as `filled` and its page is closed.
-Nothing is ever submitted yet. A page that says the posting is closed, a filler that stopped early, or fields that need
+**Filled, not submitted.** With the default `SUBMIT_MODE = "dry-run"`, a form that is filled with nothing left for you is
+recorded as `filled` and its page is closed; nothing is submitted. (`"safe-sites"` and `"all-sites"` do submit: see
+[Submitting unattended](#submitting-unattended-submit_mode--safe-sites-or-all-sites).) A page that says the posting is closed, a filler that stopped early, or fields that need
 you (required checkboxes, legal attestations) park the job instead. `--include-opened` offers `filled` jobs again.
 
 **One run at a time.** A `--full-auto` run takes a lock (a small file in `data\locks\`) and refuses to start while any other
@@ -176,29 +178,22 @@ edit it by hand. Ctrl-C still works.
 **The loop.** `--full-auto` keeps going: it applies to every ready job (pass after pass, until one handles nothing),
 then runs a scrape (the same as `python find.py`), then applies again. A scrape that finds nothing new makes the next one
 wait the first number of `SCRAPE_EVERY` (60 minutes), then double each time up to the second (360); new jobs set it back.
-A scrape never starts sooner than `SCRAPE_MIN_GAP_MINUTES` (30) after the previous one. The wait is saved per profile in
+A scrape never starts sooner than `SCRAPE_MIN_GAP_MINUTES` (15) after the previous one. The wait is saved per profile in
 `data\loop_state.json` (shown by `tools.control status`), so a restart does not scrape again at once. A job whose filling
 crashes is parked as `error while filling`; 3 crashes in a row (browser or internet trouble) end that pass, and the loop
 waits like it does for "nothing new" before trying again. `--cycles N` ends the run after the Nth scrape (and the apply
 stage after it); `--cycles 0` never scrapes. `--full-auto` can't be combined with `--include-opened`. Pause, resume and stop
-work while it waits. Nothing is ever submitted yet.
+work while it waits.
 
 **Minimized browser.** In a `--full-auto` run the browser window starts minimized (`BROWSER_MINIMIZED = True` in
 `config/apply_settings.py`; Chromium only, attended runs always open normally). Chromium is also told not to slow down
 a minimized window. The run log's `BROWSER/open` line says `minimized=True` or `False`. If a filler misbehaves while
-minimized, set it to `False` and tell me which site.
+minimized, set it to `False`.
 
-**The run log.** Every filler action is logged under its own header:`WORKDAY`, `LINKEDIN` (link finding), `ATS` (company 
+**The run log.** Every filler action is logged under its own header: `WORKDAY`, `LINKEDIN` (link finding), `ATS` (company 
 job-board lookups), `BROWSER`, `BUDGET` and `PACING` (daily counts and pauses),`POLICY` (checkbox decisions), `SUBMIT` 
 (the dry-run verdict) and `LOOP`. Each field is logged with its label, the answer and where the answer came from, so 
 `data\logs\<date>.log` shows exactly what was filled.
-
-### Submit policy
-In `--full-auto`, the program ticks only required checkboxes it clearly identifies as consent (privacy policy, terms,
-data processing, permission to be contacted). Any other required box, including "I am at least 18" and legal
-statements, is left for you and the job parks. Change this with `AUTO_TICK_BOXES` in `config/apply_settings.py`.
-After each job is filled, a dry-run says whether it *would* be submitted (`SUBMIT_MODE = "dry-run"`, the default). With
-`SUBMIT_MODE = "safe-sites"` or `"all-sites"` it really submits (see below). The score floor is `AUTO_SUBMIT_MIN_SCORE`. Details are in `docs/applying.md`.
 
 ### Safety rails (LinkedIn account, caps, pauses, the circuit breaker)
 Your LinkedIn account is real, so every page the program opens in your logged-in browser is counted. The counts are in
@@ -211,8 +206,8 @@ Your LinkedIn account is real, so every page the program opens in your logged-in
 - **Pauses.** Between LinkedIn postings: `LINKEDIN_CLICK_DELAY`, and now and then (`LINKEDIN_LONG_PAUSE_CHANCE`, 20%) a long
   one (`LINKEDIN_LONG_PAUSE_SECONDS`). In `--full-auto` also `JOB_PAUSE_SECONDS = (15, 60)` after each application and
   `FIELD_PAUSE_MS = (150, 700)` after each field. `(0, 0)` turns a pause off. There are no random clicks or mouse moves.
-- **Login wall or bot check** (`--full-auto`). The program waits `LINKEDIN_COOLDOWN_MINUTES = (20, 60)` (random; pause and stop
-  work while it waits), then tries the **same** posting again. After `LINKEDIN_CHECKS_BEFORE_PARK = 3` walls on that posting it
+- **Login wall or bot check** (`--full-auto`). The program waits `LINKEDIN_COOLDOWN_MINUTES` (random; `PACING` sets it, 20 to
+  60 minutes on `"normal"`; pause and stop work while it waits), then tries the **same** posting again. After `LINKEDIN_CHECKS_BEFORE_PARK = 3` walls on that posting it
   is parked as "bot or human check" and LinkedIn is left alone until the next cycle. A wall that needs a person (a
   verification) will not clear by waiting: sign in by hand with `python apply.py --login`, then run again. Attended
   runs keep the old behavior: the first wall ends the lookups.
@@ -224,8 +219,8 @@ Your LinkedIn account is real, so every page the program opens in your logged-in
 - `AUTO_FIND_LINKS` is now on: the company's own job board is searched first, so LinkedIn is opened less.
 
 ### Submit policy
-The submit engine itself is a later step. These settings (`config/apply_settings.py`) already work in `--full-auto`, so you can
-see what the program would do before it is allowed to do it. Attended runs are never changed by any of them.
+These settings (`config/apply_settings.py`) decide what `--full-auto` may tick and submit. Start with `"dry-run"`, which shows what
+the program would do before you allow it. Attended runs are never changed by any of them.
 
 - **`AUTO_TICK_BOXES = ["consent"]`** says which *required* checkboxes `--full-auto` ticks. `"consent"` = **only** boxes clearly
   about the privacy policy, terms of use, data processing or permission to be contacted. A box the program can't identify
@@ -309,7 +304,7 @@ Enter = not yet (it stays parked). Ctrl+C stops and leaves the rest parked.
 | Greenhouse, Lever, Ashby | Fills the form on the page |
 | Workday | Walks the wizard: "Autofill with Resume", each page, Save and Continue where nothing needs you, stops at Review. Needs an account per employer: the first time, the tool pauses so you sign in or create it.
 - **Apply button:** waits for Workday's Apply control, accepts links, buttons or other tags acting as buttons (ignoring cookie/privacy/"Apply Manually" items), falls back to the posting's `/apply` address, and finally pauses so you can click it yourself. |
-| Generic (`generic.py`) | iCIMS, Taleo, SuccessFactors, SmartRecruiters, Workable, BambooHR, Jobvite, Breezy, Recruitee, Oracle, UKG, Paylocity, ADP, JazzHR, Rippling, Teamtailor, and **any other employer career page**. Best effort: presses Apply if the form isn't on the page, pauses when the site asks you to sign in, clicks only Next / Continue (`GENERIC_AUTO_ADVANCE`, at most `GENERIC_MAX_STEPS` pages), and stops when only Submit / Finish / Review is left |
+| Generic (`applying/sites/generic_site.py`) | iCIMS, Taleo, SuccessFactors, SmartRecruiters, Workable, BambooHR, Jobvite, Breezy, Recruitee, Oracle, UKG, Paylocity, ADP, JazzHR, Rippling, Teamtailor, and **any other employer career page**. Best effort: presses Apply if the form isn't on the page, pauses when the site asks you to sign in, clicks only Next / Continue (`GENERIC_AUTO_ADVANCE`, at most `GENERIC_MAX_STEPS` pages), and stops when only Submit / Finish / Review is left |
 | Job boards (ZipRecruiter, Glassdoor...) | Skipped: not application pages. Use `--set-url` with the employer's link |
 | LinkedIn Easy Apply, Indeed's own forms | Not supported |
 
@@ -377,13 +372,6 @@ form carries on without it. `ANSWER_REVIEW` in `config\apply_settings.py` says w
 
 For choice questions the suggestion must be one of the form's own options. `ANSWER_REVIEW_MAX_FIELDS` (40) caps how many answers go in one call.
 The review is a second opinion from a small model: it can miss a wrong answer or object to a right one, so read the form before you submit.
-
-### Parked jobs
-Jobs that need you (a sign-in, a bot check, a question with no answer) are set aside instead of stopping the run.
-    python apply.py --parked               # open them, best score first
-    python apply.py --parked --top 2       # open at most 2
-    python apply.py --parked --list        # see what is waiting and why
-    python apply.py --parked --url <job>   # just one parked job
 
 ### Diagnostics
 

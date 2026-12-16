@@ -9,10 +9,10 @@ window with the full details. In that window the tool fills the form, and then w
 
 When you have submitted (or decided not to), answer the last question in that window:
 a = I submitted it,  s = skip this job for good,  Enter = not yet. The window then closes by itself.
-It NEVER clicks Submit.
+These windows never click Submit: you do.
 
 How it works: the main program writes the documents (one at a time, because the local model does the
-writing), then starts at most PARALLEL_JOBS windows. Each runs  python -m applying.run.parallel_launch <job file>  with
+writing), then starts at most PARALLEL_JOBS windows. Each runs  python -m applying.run.parallel_worker <job file>  with
 its own copy of your saved browser profile, because one profile can't be open in two browsers at once.
 When a window finishes, the next job starts. Copies are deleted afterwards, so a site account you create
 inside one of these windows (a Workday account, for example) is not kept: create it once with

@@ -1,5 +1,5 @@
 """Generic application filler for sites that have no dedicated filler (iCIMS, Taleo, SmartRecruiters,
-Workable, SuccessFactors, an employer's own career page, and so on). It NEVER clicks Submit.
+Workable, SuccessFactors, an employer's own career page, and so on). It never clicks Submit itself (applying/submit/ does, when allowed).
 
 It uses the same form scanner as the Greenhouse / Lever / Ashby filler, and adds what multi-page
 employer sites need:

@@ -1,4 +1,4 @@
-"""Workday application wizard: fills each page and stops at the Review page. It never submits.
+"""Workday application wizard: fills each page and stops at the Review page. It never submits itself.
 
 Workday applications are a sequence of pages (My Information, My Experience, Application Questions,
 Voluntary Disclosures, Self Identify, Review) and need an account for each employer. The first time you
@@ -7,7 +7,8 @@ login is kept in the saved browser profile, so later applications to that employ
 The tool never sees or stores a password.
 
 Per page it fills what it can, then either clicks "Save and Continue" (WORKDAY_AUTO_ADVANCE, only when
-nothing on the page needs you) or waits while you fix the page. The final "Submit" is never clicked.
+nothing on the page needs you) or waits while you fix the page. The final "Submit" is left to you
+or to applying/submit/.
 """
 
 import re

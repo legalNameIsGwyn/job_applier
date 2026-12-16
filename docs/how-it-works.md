@@ -127,8 +127,8 @@ no tables or images, standard headings.
 
 | Mode | What you get | Used by `auto` when compatibility is |
 |---|---|---|
-| `standard` | The posting's wording applied to your real skills and projects | 70% or more |
-| `bridge` | Also ties real experience to requirements you lack, one honest sentence each (up to `MAX_BRIDGE_LINES`) | 30% to 70% |
+| `standard` | The posting's wording applied to your real skills and projects | 60% or more |
+| `bridge` | Also ties real experience to requirements you lack, one honest sentence each (up to `MAX_BRIDGE_LINES`) | 30% to 60% |
 | `boilerplate` | Your resume exactly as written plus a short 2-paragraph letter from the job title, company and resume facts (the posting is deliberately not shown to the model) | under 30% |
 
 **Reviewing bridge lines.** Set `REVIEW_BRIDGES = True` in `config/settings.py` and `find.py` shows each proposed bridge
@@ -137,7 +137,7 @@ at the keyboard; scheduled or piped runs never ask. Press Ctrl-C at a question t
 is made on the next run.
 
 `auto` (the default) uses the detailed percentage, falling back to the rough one, with the thresholds
-`TAILOR_AUTO_BRIDGE_BELOW` and `TAILOR_AUTO_BOILERPLATE_BELOW`. Bridge lines must name a real source on the resume, may
+`TAILOR_AUTO_BRIDGE_BELOW` (60) and `TAILOR_AUTO_BOILERPLATE_BELOW` (30). Bridge lines must name a real source on the resume, may
 not contain invented numbers or AI phrasing, and are never written for hard requirements (clearance, work authorization,
 licenses). Anything you write under `transferable_experience` and `interests` in `resume.json` is treated as true.
 The terminal shows `[APPLY] Mode: ...` and each `[BRIDGE]` line as it is added; `notes.txt` records the mode and the

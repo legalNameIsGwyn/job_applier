@@ -1,11 +1,11 @@
 # Job Scraper: Command Reference
 
-Run everything from the project root (`job_scraper\`). Settings live in `config\`; each profile overrides them in
+Run everything from the project root (`job_applier\`). Settings live in `config\`; each profile overrides them in
 `profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`find.py` only takes `--profile`**, so
 change what it searches, scores and generates in `config\settings.py` (or the profile).
 
-Only `find.py` and `apply.py` run as scripts. Everything in `tools\`, `core\`, `documents\`, `applying\` and `db\`
-runs as a module: `python -m tools.summary`.
+Only `find.py` and `apply.py` run as scripts. Everything else runs as a
+module from the project root: `python -m tools.summary`, `python -m documents`.
 
 ## Choosing a profile
 Every command takes `--profile NAME`.
@@ -26,7 +26,7 @@ Every command takes `--profile NAME`.
 | `python -m tools.summary` | What's new, what's ready to apply to, and what needs you (including jobs parked because they needed you). Counts are for the active profile |
 | `python -m tools.show_jobs` | Top scored jobs |
 | `python apply.py --list` | Which top jobs can be filled, and which can't and why |
-| `python apply.py --top 3` | Fill the 3 best applications in the browser (never submits) |
+| `python apply.py --top 3` | Fill the 3 best applications in the browser (you press Submit; add `--submit` with `--url` to have it clicked for you) |
 | `python apply.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
@@ -94,8 +94,7 @@ whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed 
 | `--report`      | Show the current calibration and exit                |
 | `--reset`       | Delete this profile's ratings and fits (asks you to type RESET) |
 
-## Documents: `documents\create.py`
-Run it as a module, because it lives in a package folder:
+## Documents: `python -m documents`
 
 | Command | Meaning |
 |---|---|
@@ -212,23 +211,20 @@ A job already in your database with a score is reused, not read and scored again
 
 ### Model tester
 Compare how different Ollama models write resumes and cover letters (more tests coming).
-`python -m tools.model_test docs --profiles NAME [NAME...] --models MODEL [MODEL...] --url JOB_URL`
-Use `--posting-file FILE.json` for postings you provide (see `tools/model_test/example_postings.json`), `--repeat N` to see how much one model varies, `--run NAME` to resume.
+`python -m devtools.model_test docs --profiles NAME [NAME...] --models MODEL [MODEL...] --url JOB_URL`
+Use `--posting-file FILE.json` for postings you provide (see `devtools/model_test/example_postings.json`), `--repeat N` to see how much one model varies, `--run NAME` to resume.
 Results: `data/model_tests/<run>/`. Your jobs database and ratings are never touched.
 
-Compare how models score postings: `python -m tools.model_test score --profiles NAME --models M1 M2 --url JOB_URL`
+Compare how models score postings: `python -m devtools.model_test score --profiles NAME --models M1 M2 --url JOB_URL`
 (job score, gaps, compatibility and each requirement's verdict per model). Look at any run with `compare --run NAME` (add `--html` for a web page, `--blind` to hide model names).
 
 Postings: `--url` (scraped, from your database), `--linkedin-url LINK` (live LinkedIn posting), `--posting-file FILE.json` (your own).
 `--mode auto|bridge` needs each posting's gaps and compatibility. By default they are worked out once by `--ref-model` and shared by every model (`--compat frozen`); `--compat own` lets each model work out its own.
-
-Rate resumes and letters blind: `python -m tools.model_test rate --run NAME` (0-10 and an optional note each).
-Ratings are saved as you go; models are revealed with average scores when you stop. `--report` shows results without rating.
 
 ## Notes
 - **Ollama:** scoring and writing use a local model, set by `OLLAMA_MODEL` in `config\settings.py`. The environment variable of the same name overrides it for one PowerShell window only.
 - **Database:** `data\jobs_db.sqlite`. All state persists between runs. Jobs are stored once; each profile scores them separately.
 - **Statuses:** `scored`, `scoring_failed`, `filtered` (title, company, years or applicants), `blocked` (clearance or citizenship; no description kept), `closed` (posting closed; no description kept) and `duplicate`. A saved job found closed later gets an `applications` row with status `closed` instead; its score and documents stay.
 - **Licenses and certifications:** list them in `resume.json` (`licenses`, `certifications`). A job that requires one you don't list is flagged with `⚠ license`, never dropped.
-- **Submits only when you ask:** `apply.py` fills forms and stops. Only `--url <job> --submit` can click Submit, one job at a time, after you review it and answer `y`.
+- **Submits only when you ask:** by default `apply.py` fills forms and stops. Two things can click Submit: `--url <job> --submit` (one job, after you review it and answer `y`), and `--full-auto` with `SUBMIT_MODE` set to `"safe-sites"` or `"all-sites"` (no question asked). The default is `"dry-run"`, which never submits.
 - **More detail:** see the [README](README.md) and the pages in `docs\`.

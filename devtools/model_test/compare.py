@@ -2,13 +2,13 @@
 Works on runs made by `docs` (resumes and letters) and by `score` (job score, gaps, compatibility).
 
 From the project folder:
-    python -m tools.model_test compare --run friday                    # terminal, every posting and profile in the run
-    python -m tools.model_test compare --run friday --blind            # models shown as A, B, C in a random order
-    python -m tools.model_test compare --run friday --blind --reveal   # print which letter was which model
-    python -m tools.model_test compare --run friday --html             # one page you open in a browser (compare.html)
-    python -m tools.model_test compare --run friday --posting ID --profile software --models qwen2.5:7b llama3.1:8b
-    python -m tools.model_test compare --run friday --r 2              # the 2nd repeat instead of the 1st
-    python -m tools.model_test compare --run friday --full             # also print each full resume
+    python -m devtools.model_test compare --run friday                    # terminal, every posting and profile in the run
+    python -m devtools.model_test compare --run friday --blind            # models shown as A, B, C in a random order
+    python -m devtools.model_test compare --run friday --blind --reveal   # print which letter was which model
+    python -m devtools.model_test compare --run friday --html             # one page you open in a browser (compare.html)
+    python -m devtools.model_test compare --run friday --posting ID --profile software --models qwen2.5:7b llama3.1:8b
+    python -m devtools.model_test compare --run friday --r 2              # the 2nd repeat instead of the 1st
+    python -m devtools.model_test compare --run friday --full             # also print each full resume
 
 Without --run the most recent run is used. Blind letters are drawn once per posting and profile and saved in the run
 folder (blind_key.json), so they stay the same every time you look.
@@ -39,7 +39,7 @@ def find_run(run: str | None, out: str | None) -> Path:
     else:
         runs = list(base.glob("*/run.json"))
         if not runs:
-            raise SystemExit(f"[COMPARE] No runs in {base}. Make one with: python -m tools.model_test docs ...")
+            raise SystemExit(f"[COMPARE] No runs in {base}. Make one with: python -m devtools.model_test docs ...")
         run_dir = max(runs, key=lambda p: p.stat().st_mtime).parent
         print(f"[COMPARE] Using the most recent run: {run_dir.name}")
     if not (run_dir / "run.json").is_file():

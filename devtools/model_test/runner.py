@@ -1,15 +1,15 @@
 """Generate resumes and cover letters with several models and profiles, so you can compare them.
 
 From the project folder:
-    python -m tools.model_test docs --profiles software it_support --models qwen2.5:7b llama3.1:8b --url <job url>
-    python -m tools.model_test docs --profiles software --models qwen2.5:7b llama3.1:8b --linkedin-url <linkedin job link>
-    python -m tools.model_test docs --profiles software --models qwen2.5:7b llama3.1:8b --posting-file my_postings.json
-    python -m tools.model_test docs ... --mode auto                # the compatibility score picks standard/bridge/boilerplate
-    python -m tools.model_test docs ... --mode bridge --compat own # each model works out its own gaps (default: frozen)
-    python -m tools.model_test docs ... --repeat 3          # same model, same input, 3 times: how much does it vary?
-    python -m tools.model_test score --profiles software --models qwen2.5:7b llama3.1:8b --url <job url>   # job score + compatibility
-    python -m tools.model_test compare --run NAME                   # look at any run side by side
-    python -m tools.model_test docs ... --run friday        # name the run; run it again and finished cells are skipped
+    python -m devtools.model_test docs --profiles software it_support --models qwen2.5:7b llama3.1:8b --url <job url>
+    python -m devtools.model_test docs --profiles software --models qwen2.5:7b llama3.1:8b --linkedin-url <linkedin job link>
+    python -m devtools.model_test docs --profiles software --models qwen2.5:7b llama3.1:8b --posting-file my_postings.json
+    python -m devtools.model_test docs ... --mode auto                # the compatibility score picks standard/bridge/boilerplate
+    python -m devtools.model_test docs ... --mode bridge --compat own # each model works out its own gaps (default: frozen)
+    python -m devtools.model_test docs ... --repeat 3          # same model, same input, 3 times: how much does it vary?
+    python -m devtools.model_test score --profiles software --models qwen2.5:7b llama3.1:8b --url <job url>   # job score + compatibility
+    python -m devtools.model_test compare --run NAME                   # look at any run side by side
+    python -m devtools.model_test docs ... --run friday        # name the run; run it again and finished cells are skipped
 
 Every combination of posting x profile x repeat is run by every model, one after another, through the program's own
 create_application(). Results: data/model_tests/<run>/<profile>/<model>/<posting>/r<N>/ holds the two .docx files,
@@ -272,7 +272,7 @@ def finish(run_dir: Path, rows: list[dict], cells: list[dict], kind: str) -> Non
         print()
         print_summary(table, kind)
     print(f"\n[MODEL TEST] Results: {run_dir}")
-    print(f"[MODEL TEST] To look at them: python -m tools.model_test compare --run {run_dir.name}"
+    print(f"[MODEL TEST] To look at them: python -m devtools.model_test compare --run {run_dir.name}"
           + ("" if len(rows) == len(cells) else "   (the run is not finished; repeat the command to continue)"))
 
 
@@ -390,7 +390,7 @@ def _common_arguments(p) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="python -m tools.model_test", allow_abbrev=False,
+    parser = argparse.ArgumentParser(prog="python -m devtools.model_test", allow_abbrev=False,
                                      description="Compare how different models handle the program's steps.")
     sub = parser.add_subparsers(dest="command", required=True)
 

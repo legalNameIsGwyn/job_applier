@@ -5,23 +5,58 @@
 ## Project layout
 
 ```
-job_scraper\
-  find.py  apply.py
+job_applier\
+  find.py  apply.py   the two main commands
   README.md  CMDLIST.md  requirements.txt  .gitignore
-  docs\        how-it-works, applying, settings, reference
-  config\       every editable setting, and the profile loader
-  profiles\     one folder per profile (profile.py, resume.json, applications\, applications.xlsx); _generic is the template
-  db\           models, session, repo, queries, ratings, calibrations, tracking, migrate
-  core\         scraper, filters, scorer, calibration, compat, dedupe, job_info, job_status, availability, csv_log
-  documents\    application_maker
-  applying\     ats, ats_lookup, form_filler, answering, workday, generic, linkedin_resolver, worker, check_linkedin_page
-  tools\        profile, show_jobs, summary, rescore, check, rating, stats, track, clear, check_setup, csv_sync
-  data\         jobs_db.sqlite, backups\, reports\, archived_applications\, apply_runs\, learned_answers.json
-  browser_profile\   the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
+  docs\               how-it-works, applying, settings, reference
+
+  config\             settings, apply_settings, answers, filter_rules, keywords, job_notes, prompts, writing_style,
+                      theme, presets, profile_loader (picks and applies the active profile)
+  profiles\           one folder per profile (profile.py, resume.json, applications\, applications.xlsx); _generic is the template
+
+  pipeline\           find.py's steps: run, stage_scrape, stage_prefilter, stage_descriptions, stage_scoring, stage_results,
+                      stage_documents, stage_recheck; also rescore, summary, rows
+  scraping\           search (LinkedIn, Indeed), linkedin_page, descriptions
+  filtering\          title_company, years_of_experience, applicant_limit, hard_blockers
+  scoring\            score_one_job, model_score, keyword_score, calibration, compat_model, compat_math, compat_labels, resume_loader
+  jobinfo\            duplicates, eligibility, salary, notes, summary, job_label
+  still_open\         check_url, recheck_new, recheck_saved, indeed_browser, indeed_policy, closed_text, manual_prompts
+  documents\          create, documents_for_job, tailor_resume, cover_letter, bridges, modes, docx_builders, naming, notes_file, style_checks
+  sheet\              file_io, job_rows, db_sync, auto_sync, status_rules, status_lookup, conflict_prompts, sync_report
+
+  applying\           run_pass (one pass over the jobs), one_job, parked, park_reasons, browser, report, terminal
+    sites\            standard_form (Greenhouse, Lever, Ashby), workday, generic_site, find_form, form_scan_js, dropdowns, steps
+    answers\          engine, matching, learned, draft, review, ask_you
+    links\            ats_detect, employer_links, company_boards, linkedin_lookup, linkedin_page, linkedin_batch, link_markers
+    submit\           policy, checkbox_rules, warn_once, submit_flow, find_button, click, page_evidence, classify_outcome
+    run\              scheduler (the --full-auto loop), loop_state, parallel_launch, parallel_worker, worker_status, notify
+  add_job\            identify_link, steps, adapters, report, types; sites\ (linkedin, indeed)
+
+  tools\              one file per command: profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,
+                      addjob, control, sheet_sync, reset_data, doctor
+    diagnostics\      check_linkedin_page
+    legacy\           migrate_old_db
+  profile_tools\      the code behind tools.profile
+  settings_tools\     the code behind tools.settings
+  rating\             the code behind tools.rating
+
+  db\                 models, engine, schema_patch, writes, the *_queries files, ratings, calibrations, tracking, open_checks,
+                      active_profile, profile_cli
+  llm\                ollama_client, prompt_template
+  runtime\            run_lock, control_file, run_log, run_mode, daily_limits, pacing, stop_flag, soft_ctrl_c, ask, dates,
+                      exit_codes, process_info
+  console\            colors, layout, lines, job_card, prompts, library_logs, demo
+  views\              ui (the one place that will decide how things are shown and asked)
+
+  devtools\model_test\   compares how different models score and write
+  tests\              sheet_sync, submit_outcome (run one with python -m tests.sheet_sync)
+
+  data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
+  browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
 ```
 
-Files in `core\`, `db\`, `applying\`, `documents\` and `tools\` are libraries or run as modules from the project root,
-for example `python -m tools.show_jobs`. Only `find.py` and `apply.py` run as scripts.
+Only `find.py` and `apply.py` run as scripts. Everything else runs as a module from the project root, for example
+`python -m tools.show_jobs`.
 
 ### `resume.json`
 
@@ -45,6 +80,7 @@ true; documents and form answers are built only from this file.
 `contact.linkedin` and `self_identification` are optional. `self_identification` is private: it only answers
 voluntary self-identification questions on forms and is never put in a resume or cover letter. Write each value close
 to the form's wording (for example "Asian" or "I am not a protected veteran"); empty means "decline to answer".
+
 ### Database (`data\jobs_db.sqlite`, SQLAlchemy over SQLite)
 
 | Table | Holds |

@@ -120,7 +120,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                     warn("The page mentions the job being closed or unavailable. Check before filling in more.")
                 form_found = True
                 capture(fill_form(frame, answerer, resume_file, letter_file))
-        if full_auto():   # nobody is here to answer: park what needs you, record the rest as filled (it is never submitted)
+        if full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
             problem = unattended_block(outcome, pages_filled)
             if problem:
                 raise problem
