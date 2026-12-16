@@ -16,7 +16,7 @@ from pathlib import Path
 from applying import confirmation
 from applying.blocked import Blocked, SUBMIT_NO_BUTTON
 from runtime import run_log
-from db.repo import record_application
+from db.writes import record_application
 
 # The words of a final Submit button. Anchored on both sides, so "Submit a referral" or "Resubmit" never match.
 SUBMIT_WORDS = re.compile(r"^\s*submit(\s+(my|your|the))?(\s+application)?\s*$", re.IGNORECASE)

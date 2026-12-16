@@ -56,8 +56,8 @@ def from_file(path: str) -> list[dict]:
 
 def from_database(urls: list[str]) -> list[dict]:
     """Scraped postings, looked up by URL in your jobs database (read only; uses DEFAULT_PROFILE to find them)."""
-    from db.queries import get_job_by_url
-    from db.session import select_profile
+    from db.job_queries import get_job_by_url
+    from db.active_profile import select_profile
     select_profile()
     found = []
     for url in urls:

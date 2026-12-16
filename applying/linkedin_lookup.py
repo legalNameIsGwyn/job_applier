@@ -10,7 +10,7 @@ from config.apply_settings import LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY,
 from runtime import daily_limits, pacing, run_log
 from console.lines import tag
 from runtime.stop_flag import stop_requested
-from db.repo import record_application, set_apply_url
+from db.writes import record_application, set_apply_url
 
 
 def resolve_via_linkedin(jobs: list[dict], parked: list | None = None) -> int:

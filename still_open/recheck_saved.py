@@ -84,7 +84,7 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
     last_checked; a job that gives no answer is left unstamped and is tried again next run. No cap.
     Returns counts: checked, closed, open, no_answer, and unanswered (the CSV rows that gave no answer, for ask_about).
     """
-    from db.repo import record_application
+    from db.writes import record_application
     counts = {"checked": 0, "closed": 0, "open": 0, "no_answer": 0, "unanswered": []}
     if not file_io.sheet_enabled():
         tag("AVAILABILITY", "CSV_LOG is off, so there is no list of jobs with documents to check.")
@@ -141,7 +141,7 @@ def mark_jobs(urls, as_status: str = "closed", db_path=DB_PATH) -> dict:
     open:   removes a 'closed' mark (an applications row that says closed, and a CSV cell that says closed).
     A job you applied to is never changed. Both stamp last_checked. Returns counts: done, skipped.
     """
-    from db.repo import record_application
+    from db.writes import record_application
     counts, updates = {"done": 0, "skipped": 0}, {}
     today = date.today().isoformat()
     for url in dict.fromkeys(u.strip() for u in urls if u.strip()):

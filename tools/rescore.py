@@ -29,9 +29,10 @@ from filtering.title_company import filter_reason
 from scoring.model_score import score_job
 from llm.ollama_client import MODEL
 from db.calibrations import load_calibration
-from db.queries import jobs_for_rescore
-from db.repo import FAILED_SCORE, init_db, save_job
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.rescore_queries import jobs_for_rescore
+from db.writes import FAILED_SCORE, init_db, save_job
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from console.lines import tag
  
  
@@ -116,6 +117,6 @@ if __name__ == "__main__":
     parser.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
     add_profile_arguments(parser)
     args = parser.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     rescore(args.failed_only, args.include_filtered, args.url, args.limit, args.yes, args.include_unscored)
  

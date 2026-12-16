@@ -39,7 +39,7 @@ class Run:
     url: str = ""                          # the clean job link
     posting: Posting | None = None         # what was read from the page (None when the job was already saved)
     job: dict | None = None                # the job as the pipeline uses it
-    state: dict | None = None              # the saved job, if there is one (db.queries.job_state)
+    state: dict | None = None              # the saved job, if there is one (db.job_queries.job_state)
     reused: bool = False                   # True when the saved score is used instead of scoring again
     score: dict | None = None
     model: float | None = None

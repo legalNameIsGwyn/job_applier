@@ -11,8 +11,8 @@ from console.lines import banner, decision, note, say
 from scoring.resume_loader import load_resume
 from llm.ollama_client import MODEL
 from sheet.auto_sync import auto_sync
-from db.repo import init_db
-from db.session import active_profile_name
+from db.writes import init_db
+from db.active_profile import active_profile_name
 from pipeline.stage_descriptions import fetch_descriptions
 from pipeline.stage_documents import generate_documents
 from pipeline.stage_prefilter import prefilter

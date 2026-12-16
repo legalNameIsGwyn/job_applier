@@ -29,13 +29,15 @@ Put --profile NAME before the command if the application belongs to a profile ot
 import argparse
 import sys
 
-import db.tracking as T
-from db.session import add_profile_arguments, apply_profile_arguments
+from db import tracking
+from runtime import dates
+from sheet import status_lookup
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from console.lines import tag
 
 
 def _pick(ref: str) -> str:
-    url, matches = T.resolve(ref)
+    url, matches = tracking.resolve(ref)
     if url:
         return url
     if not matches:
@@ -47,14 +49,14 @@ def _pick(ref: str) -> str:
 
 
 def _title(url: str) -> str:
-    r = T.job_label(url)
+    r = tracking.job_label(url)
     return f"#{r['id']} {r['company']} - {r['title']}" if r else url
 
 
 def _row(r) -> str:
     when = r["updated_on"] or r["applied_on"] or ""
     flag = ""
-    if r["follow_up_on"] and r["follow_up_on"] <= T.today() and r["stage"] not in T.ENDINGS + ("offer",):
+    if r["follow_up_on"] and r["follow_up_on"] <= dates.today() and r["stage"] not in tracking.ENDINGS + ("offer",):
         flag = "  << follow up"
     elif r["follow_up_on"]:
         flag = f"  (follow up {r['follow_up_on']})"
@@ -65,31 +67,31 @@ def _row(r) -> str:
 
 
 def cmd_list(args):
-    T.sync_applied()
-    rows = T.get_tracked(stage=args.stage, stale_days=args.stale, active_only=not (args.all or args.stage))
+    tracking.sync_applied()
+    rows = tracking.get_tracked(stage=args.stage, stale_days=args.stale, active_only=not (args.all or args.stage))
     if not rows:
         tag("TRACK", "Nothing tracked yet." if not (args.stage or args.stale) else "Nothing matches.")
         return
     print(f"{'#':<6}{'stage':<10}{'updated':<11}{'company':<25}title")
     for r in rows:
         print(_row(r))
-    due = T.due_follow_ups()
+    due = tracking.due_follow_ups()
     if due and not args.stale:
         print(f"\n{len(due)} follow-up(s) due.")
 
 
 def cmd_show(args):
     url = _pick(args.job)
-    t = T.get_tracking(url)
+    t = tracking.get_tracking(url)
     print(_title(url))
     print(f"  {url}")
-    js = T.sheet_status(url)
+    js = status_lookup.sheet_status(url)
     if js and js["status"]:
         when = f", {js['changed_at']:%Y-%m-%d}" if js["changed_at"] else ""
         print(f"  Sheet status: {js['status']}   (changed by {js['changed_by'] or '?'}{when})")
         if js["notes"]:
             print(f"  Sheet notes: {js['notes']}")
-    changes = T.status_history(url)
+    changes = status_lookup.status_history(url)
     if changes:
         print("  Status changes (sheet and program):")
         for h in changes:
@@ -109,7 +111,7 @@ def cmd_show(args):
     if t["follow_up_on"]:
         print(f"  Follow up: {t['follow_up_on']}")
     print("  History:")
-    for e in T.get_events(url):
+    for e in tracking.get_events(url):
         print(f"    {e['on_date']}  {e['stage']}" + (f"  - {e['note']}" if e["note"] else ""))
     if t["notes"]:
         print("  Notes:\n    " + t["notes"].replace("\n", "\n    "))
@@ -117,7 +119,7 @@ def cmd_show(args):
 
 def cmd_add(args):
     url = _pick(args.job)
-    if T.log_applied(url, on_date=T.parse_date(args.date), note=args.note, ats=args.ats):
+    if tracking.log_applied(url, on_date=dates.parse_date(args.date), note=args.note, ats=args.ats):
         tag("TRACK", f"Tracking: {_title(url)}")
     else:
         tag("TRACK", f"Already tracked: {_title(url)}")
@@ -125,10 +127,10 @@ def cmd_add(args):
 
 def _set(url, stage, date_text, note):
     try:
-        T.set_stage(url, stage, T.parse_date(date_text), note)
+        tracking.set_stage(url, stage, dates.parse_date(date_text), note)
     except KeyError:   # not tracked yet: start it so one command is enough
-        T.log_applied(url)
-        T.set_stage(url, stage, T.parse_date(date_text), note)
+        tracking.log_applied(url)
+        tracking.set_stage(url, stage, dates.parse_date(date_text), note)
     tag("TRACK", f"{_title(url)} -> {stage}")
 
 
@@ -139,37 +141,37 @@ def cmd_stage(args):
 def cmd_note(args):
     url = _pick(args.job)
     _ensure(url)
-    T.append_note(url, args.text)
+    tracking.append_note(url, args.text)
     tag("TRACK", f"Note saved for {_title(url)}")
 
 
 def _ensure(url):
-    T.log_applied(url)   # no-op if already tracked
+    tracking.log_applied(url)   # no-op if already tracked
 
 
 def cmd_contact(args):
     url = _pick(args.job)
     _ensure(url)
-    T.update_fields(url, contact_name=args.name, contact_email=args.email)
+    tracking.update_fields(url, contact_name=args.name, contact_email=args.email)
     tag("TRACK", f"Contact saved for {_title(url)}")
 
 
 def cmd_schedule(args):
     url = _pick(args.job)
     _ensure(url)
-    T.update_fields(url, interview_on=T.parse_date(args.date))
+    tracking.update_fields(url, interview_on=dates.parse_date(args.date))
     tag("TRACK", f"Interview date set for {_title(url)}")
 
 
 def cmd_followup(args):
     url = _pick(args.job)
     _ensure(url)
-    T.update_fields(url, follow_up_on=T.parse_date(args.date))
+    tracking.update_fields(url, follow_up_on=dates.parse_date(args.date))
     tag("TRACK", f"Follow-up date set for {_title(url)}")
 
 
 def cmd_sync(args):
-    n = T.sync_applied()
+    n = tracking.sync_applied()
     tag("TRACK", f"Started tracking {n} application(s) already marked applied." if n else
           "Nothing to sync.")
 
@@ -182,7 +184,7 @@ def main():
 
     s = sub.add_parser("list", help="show tracked applications")
     s.add_argument("--all", action="store_true", help="include rejected / ghosted / withdrawn")
-    s.add_argument("--stage", choices=T.STAGES)
+    s.add_argument("--stage", choices=tracking.STAGES)
     s.add_argument("--stale", type=int, metavar="DAYS", help="applied DAYS+ ago, no answer yet")
     s.set_defaults(fn=cmd_list)
 
@@ -199,12 +201,12 @@ def main():
 
     s = sub.add_parser("stage", help="set the stage")
     s.add_argument("job")
-    s.add_argument("stage", choices=T.STAGES)
+    s.add_argument("stage", choices=tracking.STAGES)
     s.add_argument("--date", help="when it happened (default today)")
     s.add_argument("--note")
     s.set_defaults(fn=cmd_stage)
 
-    for stage in T.STAGES[1:]:   # shortcuts: python -m tools.track interview acme
+    for stage in tracking.STAGES[1:]:   # shortcuts: python -m tools.track interview acme
         s = sub.add_parser(stage, help=f"set the stage to {stage}")
         s.add_argument("job")
         s.add_argument("--date", help="when it happened (default today)")
@@ -238,7 +240,7 @@ def main():
     args = p.parse_args()
     if not args.cmd:
         args = p.parse_args(sys.argv[1:] + ["list"])   # no command given: same as `list`, keeping any --profile
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     try:
         args.fn(args)
     except ValueError as e:

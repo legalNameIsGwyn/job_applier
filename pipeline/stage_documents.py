@@ -11,7 +11,8 @@ from documents.documents_for_job import make_documents
 from runtime.ask import ask as ask_in_run
 from runtime.soft_ctrl_c import enable_soft_stop
 from runtime.stop_flag import Abandon, reset as reset_stop, stop_requested
-from db.queries import applied_urls, get_jobs
+from db.apply_queries import applied_urls
+from db.job_queries import get_jobs
 from documents.naming import job_folder
 
 

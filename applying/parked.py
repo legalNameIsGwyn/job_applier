@@ -20,8 +20,8 @@ from console.layout import section
 from console.lines import decision, job_head, note, step, tag
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop
-from db.queries import parked_jobs
-from db.repo import init_db, record_application, record_parked
+from db.apply_queries import parked_jobs
+from db.writes import init_db, record_application, record_parked
 from documents.naming import job_folder
 
 PARKED_AFTER_RUN = getattr(_cfg, "PARKED_AFTER_RUN", "ask")
@@ -79,7 +79,7 @@ def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
     Returns the jobs that stay, best score first."""
     from datetime import timedelta
     from db.models import utcnow
-    from db.queries import jobs_for_rescore
+    from db.rescore_queries import jobs_for_rescore
     from tools.rescore import rescore
 
     cutoff = utcnow() - timedelta(days=STALE_AFTER_DAYS)

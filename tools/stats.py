@@ -23,8 +23,9 @@ from config.settings import DB_PATH
 from console.colors import paint
 from console.layout import INDENT, section, wrap
 from console.lines import step
-from db.queries import stats_jobs
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.summary_queries import stats_jobs
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 GOOD_SCORE = getattr(_s, "MIN_SCORE", 6)
 MIN_SAMPLE = 5   # below this many applications, say so
@@ -246,7 +247,7 @@ if __name__ == "__main__":
     ap.add_argument("--section", help="comma separated: " + ", ".join(SECTIONS))
     add_profile_arguments(ap)
     a = ap.parse_args()
-    apply_profile_arguments(a)
+    select_profile_from_args(a)
     chosen = [s.strip() for s in a.section.split(",")] if a.section else None
     if chosen and any(s not in SECTIONS for s in chosen):
         ap.error("section must be among: " + ", ".join(SECTIONS))

@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from config.settings import DB_PATH
 from db.models import Application, Job, Tracking, utcnow
-from db.session import session_scope
+from db.engine import session_scope
 
 
 def load_check_state(db_path: str = DB_PATH) -> tuple[dict, dict, set]:

@@ -41,7 +41,7 @@ from sqlalchemy import delete, exists, func, or_, select
 import config.settings as _settings
 from console.prompts import confirm_word
 from db.models import Application, Calibration, Job, JobScore, Profile, Rating
-from db.session import create_tables, get_engine, session_scope
+from db.engine import create_tables, get_engine, session_scope
 
 DB_PATH = _settings.DB_PATH
 APPLICATIONS_DIR = Path(_settings.APPLICATIONS_DIR)

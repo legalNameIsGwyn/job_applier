@@ -35,8 +35,9 @@ from scoring.calibration import apply_calibration_to_db, fit_calibration
 from scoring.keyword_score import keyword_score
 from db.calibrations import DEFAULT_CALIBRATION, calibration_history, load_calibration, save_calibration
 from db import ratings as R
-from db.repo import init_db
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.writes import init_db
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from config.settings import (
     FIT_ON_ALL_RATINGS, RATING_BATCH_SIZE, RATING_DESC_CHARS, RATING_DESCRIPTION, RATING_SHOW_MODEL_NOTES,
     FULL_TRUST_RATINGS, RATING_CARD_WIDTH, RATING_CARD_MAX_WIDTH,
@@ -561,7 +562,7 @@ if __name__ == "__main__":
     p.add_argument("--reset", action="store_true", help="delete this profile's ratings and fits (asks first)")
     add_profile_arguments(p)
     args = p.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
 
     if args.reset:
         reset_ratings()

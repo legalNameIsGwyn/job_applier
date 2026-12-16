@@ -31,8 +31,8 @@ see the file-name templates in config/settings.py. Always read the cover letter 
 import argparse
 
 from console.lines import decision, job_head, say, step
-from db.queries import get_job_by_url, get_jobs
-from db.session import add_profile_arguments, apply_profile_arguments
+from db.job_queries import get_job_by_url, get_jobs
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from documents.bridges import bridge_line, review_bridges, suggest_bridges
 from documents.create import create_application
 from documents.modes import MODES
@@ -53,7 +53,7 @@ if __name__ == "__main__":
     p.add_argument("--bridges-only", action="store_true", help="only show the proposed bridge lines; make no documents")
     add_profile_arguments(p)
     args = p.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
 
     if args.url:
         job = get_job_by_url(args.url)

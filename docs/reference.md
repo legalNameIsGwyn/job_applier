@@ -56,7 +56,7 @@ to the form's wording (for example "Asian" or "I am not a protected veteran"); e
 | `applications` | one row per job you opened to apply: `applied`, `skipped`, `opened`, `filled`, or `closed` |
 | `tracking`, `tracking_events` | application stage, contact, dates and notes, and the history behind `tools.stats` |
 
-Older databases are upgraded automatically (new columns are added on start). `python -m db.migrate` copies a database
+Older databases are upgraded automatically (new columns are added on start). `python -m tools.legacy.migrate_old_db` copies a database
 from the old single-table layout into this one without changing the old file.
 
 ## Not built yet

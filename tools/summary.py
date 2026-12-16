@@ -21,8 +21,12 @@ import config.settings as _settings
 import db.tracking as tracking
 from config.settings import DB_PATH
 from db import ratings as R
-from db.queries import application_counts, get_candidates, get_jobs, parked_jobs, status_counts, unfinished_applications
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.apply_queries import application_counts, get_candidates, parked_jobs, unfinished_applications
+from db.job_queries import get_jobs
+from db.summary_queries import status_counts
+from sheet.job_rows import handled_urls
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from console.colors import cmd, paint
 from console.job_card import fmt_score, job_block, score_color
 from console.layout import INDENT, section, wrap
@@ -41,7 +45,7 @@ def gather(days: float = SUMMARY_DAYS, top: int = SUMMARY_TOP, min_score: float 
     data["new_by_status"] = status_counts(days, db_path)
     data["total_by_status"] = status_counts(None, db_path)
     data["top_new"] = get_jobs(top, "top", min_score=min_score, days=days, include_zero=False,
-                             exclude_handled=True, db_path=db_path)
+                             exclude_handled=True, sheet_handled=handled_urls, db_path=db_path)
     data["failed"] = data["total_by_status"].get("scoring_failed", 0)
     data["applications"] = application_counts(db_path)
     data["unfinished"] = unfinished_applications(10, db_path)
@@ -71,7 +75,7 @@ def _apply_readiness(min_score, days, db_path):
         return [], {}
     ready, blocked = [], {}
     try:
-        for job in get_candidates(_settings.MIN_SCORE, max(days, STALE_AFTER_DAYS), db_path=db_path):
+        for job in get_candidates(_settings.MIN_SCORE, max(days, STALE_AFTER_DAYS), handled_urls, db_path=db_path):
             link, ats, reason = target_for(job)
             if reason:
                 blocked.setdefault(reason, []).append(job)
@@ -296,5 +300,5 @@ if __name__ == "__main__":
     parser.add_argument("--html", action="store_true", help="also save an HTML report and open it")
     add_profile_arguments(parser)
     args = parser.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     print_summary(args.days, args.top, args.min_score, html_report=args.html, open_it=args.html)

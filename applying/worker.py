@@ -35,7 +35,7 @@ from applying.browser import open_profile
 from applying.one_job import apply_to_job
 from applying.terminal import print_report, show_banner, show_result, style_prompt
 from console.lines import decision, job_head, note, say, step, tag
-from db.repo import record_application
+from db.writes import record_application
 
 PROJECT_DIR = Path(PROJECT_DIR)
 RUNS_DIR = PROJECT_DIR / "data" / "apply_runs"
@@ -75,7 +75,7 @@ def _read_status(path: Path) -> dict:
 
 def _spawn(spec: Path):
     """Start one worker in a NEW console window (Windows)."""
-    from db.session import active_profile_name   # the new window must load the same profile as this one
+    from db.active_profile import active_profile_name   # the new window must load the same profile as this one
     return subprocess.Popen([sys.executable, "-m", "applying.worker", str(spec), "--profile", active_profile_name()],
                             cwd=str(PROJECT_DIR), creationflags=subprocess.CREATE_NEW_CONSOLE)
 

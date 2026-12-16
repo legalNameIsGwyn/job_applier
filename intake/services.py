@@ -17,7 +17,7 @@ def _short(reason: str) -> str:
 
 class Services:
     def __init__(self):
-        from db.repo import init_db
+        from db.writes import init_db
         init_db()
 
     # ---- the link and the page
@@ -35,25 +35,25 @@ class Services:
 
     # ---- the database
     def state(self, url):
-        from db.queries import job_state
+        from db.job_queries import job_state
         return job_state(url)
 
     def save(self, job, score, model, keyword, compat):
-        from db.repo import save_job
+        from db.writes import save_job
         save_job(job, score, model_score=model, keyword_score=keyword, compat=compat)
 
     def save_closed(self, job):
-        from db.repo import save_job
+        from db.writes import save_job
         save_job({**job, "description": ""},
                  {"match_score": 0.0, "matched_skills": [], "gaps": ["Posting is closed (auto-rejected)"]},
                  status="closed", model_score=0.0)
 
     def skip(self, url, note):
-        from db.repo import record_application
+        from db.writes import record_application
         record_application(url, "skipped", note=note[:500])
 
     def park(self, url, reason, detail):
-        from db.repo import record_parked
+        from db.writes import record_parked
         record_parked(url, reason, detail)
 
     # ---- scoring, filters, duplicates

@@ -1,16 +1,14 @@
-"""Saving jobs, scores and applications. Same function names as the module it replaced, but every
-score is stored for the active profile (db.session.select_profile)."""
+"""Saving jobs, scores and applications. Every score is stored for the active profile (db/active_profile.py)."""
 
 import json
 
 from sqlalchemy import select
 
 from config.settings import DB_PATH
-from db.models import Application, Job, JobScore, utcnow
-from db.session import (
-    active_profile_name, create_tables, current_profile_id, get_engine, get_or_create_profile, session_scope,
-)
 from console.lines import tag
+from db.active_profile import active_profile_name, current_profile_id, get_or_create_profile
+from db.engine import create_tables, get_engine, session_scope
+from db.models import Application, Job, JobScore, utcnow
 from runtime.run_log import log as run_log
 
 # match_score stored when scoring failed, so failures differ from a real 0 (auto-reject).
@@ -166,3 +164,20 @@ def record_parked(job_url: str, reason: str, detail: str = "", apply_url: str | 
             app.updated_at = now
         run_log("DB", "parked", job=job_url, reason=reason, detail=detail, ats=ats, apply_url=apply_url)
         return True
+
+
+def clear_missing_link_markers(markers, db_path: str = DB_PATH) -> int:
+    """Forget "no link found" results so those jobs are searched for again."""
+    with session_scope(db_path) as s:
+        rows = s.scalars(select(Job).where(Job.apply_url.in_(list(markers)))).all()
+        for j in rows:
+            j.apply_url = None
+        return len(rows)
+
+
+def mark_duplicates(pairs: list[tuple[int, int]], db_path: str = DB_PATH) -> None:
+    """pairs: (duplicate job id, original job id). Scores are left as they were."""
+    with session_scope(db_path) as s:
+        for dup_id, original_id in pairs:
+            job = s.get(Job, dup_id)
+            job.is_duplicate, job.duplicate_of_id = True, original_id

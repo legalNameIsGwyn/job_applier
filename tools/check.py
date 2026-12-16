@@ -33,10 +33,10 @@ from console.lines import tag
 from filtering.title_company import filter_reason
 from filtering.hard_blockers import blocked_reason
 from db.models import Application, Job, JobScore
-from db.repo import init_db
-from db.session import (
-    active_profile_name, add_profile_arguments, apply_profile_arguments, current_profile_id, session_scope,
-)
+from db.writes import init_db
+from db.active_profile import active_profile_name, current_profile_id
+from db.engine import session_scope
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 
 # ------------------------------------------------------------------------------------ --blockers
@@ -244,7 +244,7 @@ if __name__ == "__main__":
     parser.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
     add_profile_arguments(parser)
     args = parser.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     if args.mark:
         from still_open.recheck_saved import mark_jobs
         mark_jobs(args.mark, args.mark_as)

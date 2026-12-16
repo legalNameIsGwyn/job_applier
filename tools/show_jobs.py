@@ -12,7 +12,7 @@ Or from code:
     from tools.show_jobs import show_jobs
     show_jobs(10, "top")
 
-The query itself (get_jobs) lives in db/queries.py; the job blocks are drawn by console/lines.py, the same
+The query itself (get_jobs) lives in db/job_queries.py; the job blocks are drawn by console/lines.py, the same
 code find.py uses for "Top matches this run". Under each block: the database id (what tools.track accepts)
 and when the job was scraped.
 """
@@ -24,12 +24,13 @@ from console.colors import paint
 from console.job_card import job_block
 from console.layout import INDENT, wrap
 from console.lines import say, step
-from db.queries import get_jobs
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.job_queries import get_jobs
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 
 def show_jobs(n: int = 10, order: str = "top", full: bool = False, **filters) -> list[dict]:
-    """Print the top or bottom N jobs, and return them. See db.queries.get_jobs for the filters."""
+    """Print the top or bottom N jobs, and return them. See db.job_queries.get_jobs for the filters."""
     jobs = get_jobs(n, order, **filters)
     label = "TOP" if order == "top" else "BOTTOM"
 
@@ -60,7 +61,7 @@ if __name__ == "__main__":
     p.add_argument("--full", action="store_true", help="include the job description")
     add_profile_arguments(p)
     args = p.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
 
     show_jobs(
         args.n,

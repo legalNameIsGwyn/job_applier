@@ -7,7 +7,7 @@ from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from runtime import control_file
 from console.lines import decision, note
-from db.repo import record_application
+from db.writes import record_application
 from documents.naming import job_folder
 
 

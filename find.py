@@ -9,14 +9,15 @@ import asyncio
 
 from config.settings import LOCATION, SEARCH_TERMS, SITES
 from runtime import run_lock, run_log
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 from pipeline.run import run_pipeline
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Scrape, filter, score and save jobs, then make documents.")
     add_profile_arguments(parser)
     args = parser.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     run_log.start("scrape", profile=active_profile_name())
     # Search terms, location and the other settings still come from config/settings.py (profiles: phase 2).
     run_lock.acquire_or_exit(run_lock.ATTENDED)   # refuses only while a --full-auto run is going

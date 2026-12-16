@@ -202,7 +202,7 @@ A job already in your database with a score is reused, not read and scored again
 | `python -m tools.clear db --ratings` | Also delete hand ratings and calibration |
 | `python -m tools.clear db --no-backup` | Skip the database backup |
 | `python -m tools.check_setup` | Check files, imports, settings, Ollama, the browser, the database and git (`--quick`, `--no-ollama`, `--no-browser`) |
-| `python -m db.migrate` | Copy a database from the old single-table layout into the current one |
+| `python -m tools.legacy.migrate_old_db` | Copy a database from the old single-table layout into the current one |
 
 ## Diagnostics
 | Command | Meaning |

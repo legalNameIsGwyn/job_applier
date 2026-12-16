@@ -3,7 +3,7 @@
 import pandas as pd
 
 from jobinfo.salary import format_salary
-from db.repo import save_job
+from db.writes import save_job
 
 
 def clean(value) -> str:

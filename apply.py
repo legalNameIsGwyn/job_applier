@@ -40,8 +40,9 @@ from config.settings import MIN_SCORE, STALE_AFTER_DAYS
 from runtime import control_file, run_lock, run_log
 from console.lines import tag
 from runtime.stop_flag import request_stop, stop_requested
-from db.repo import init_db, set_apply_url
-from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
+from db.writes import init_db, set_apply_url
+from db.active_profile import active_profile_name
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fill job applications in a browser. Submits only with --url and --submit, after you say y.")
@@ -69,7 +70,7 @@ if __name__ == "__main__":
         parser.error("--submit needs --url: it submits one job you name, after you review it")
     if args.submit and (args.parked or args.list or args.full_auto):
         parser.error("--submit can't be combined with --parked, --list or --full-auto")
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     run_log.start("apply", profile=active_profile_name())
     if args.full_auto:
         problem = full_auto_conflict(args)

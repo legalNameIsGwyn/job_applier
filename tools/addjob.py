@@ -52,8 +52,8 @@ def main(argv=None) -> int:
         from intake.services import Services
         svc = Services.__new__(Services)   # reading needs no database
         return run_stages(run, svc, READ_ONLY_STAGES)
-    from db.session import apply_profile_arguments
-    apply_profile_arguments(args)
+    from db.profile_cli import select_profile_from_args
+    select_profile_from_args(args)
     from intake.services import Services
     return run_stages(run, Services(), STAGES)
 

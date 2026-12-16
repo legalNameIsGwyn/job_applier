@@ -19,7 +19,8 @@ def auto_enabled() -> bool:
 
 
 def active_profile_id() -> int:
-    from db.session import current_profile_id, session_scope
+    from db.active_profile import current_profile_id
+    from db.engine import session_scope
     with session_scope() as s:
         return current_profile_id(s)
 

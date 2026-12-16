@@ -15,9 +15,10 @@ import argparse
 import re
 
 from config.settings import DB_PATH
-from db.queries import dedupe_candidates, load_known as _load_known, mark_duplicates as _mark_duplicates
-from db.repo import init_db
-from db.session import add_profile_arguments, apply_profile_arguments
+from db.duplicate_queries import dedupe_candidates, load_known as _load_known
+from db.writes import mark_duplicates as _mark_duplicates
+from db.writes import init_db
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 DESCRIPTION_SIMILARITY = 0.9
 SHORTER_OVERLAP = 0.75       # same title + same city: duplicate if 75% of the SHORTER posting's words are in the other
@@ -127,7 +128,7 @@ if __name__ == "__main__":
     parser.add_argument("--dry-run", action="store_true", help="show the duplicates without changing anything")
     add_profile_arguments(parser)
     args = parser.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
     dupes = mark_duplicates(dry_run=args.dry_run)
     for dup, kept in dupes:
         print(f"duplicate: {dup['title'][:45]} - {dup['company'][:25]}  ({dup['location']})\n"

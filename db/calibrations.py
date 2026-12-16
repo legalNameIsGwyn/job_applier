@@ -5,7 +5,8 @@ from sqlalchemy import delete, select, update
 
 from config.settings import CALIBRATION_HISTORY_LIMIT, DB_PATH, DEFAULT_MODEL_WEIGHT
 from db.models import Calibration, Job, JobScore
-from db.session import current_profile_id, session_scope
+from db.active_profile import current_profile_id
+from db.engine import session_scope
 
 DEFAULT_CALIBRATION = {"fitted": False, "w_model": DEFAULT_MODEL_WEIGHT, "a": 1.0, "b": 0.0}
 _FIELDS = ("fitted_at", "n", "latest_batch_only", "w_model", "a", "b", "trust", "w_fit", "a_fit", "b_fit",

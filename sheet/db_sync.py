@@ -23,8 +23,8 @@ from config.settings import DB_PATH
 import sheet.status_rules as R
 from db.models import (Application, Job, JobScore, JobStatus, SheetSync, StatusHistory, Tracking, TrackingEvent,
                        utcnow)
-from db.session import session_scope
-from db.tracking import today
+from db.engine import session_scope
+from runtime.dates import today
 
 CHUNK = 500     # SQLite limits how many values one query may take
 
@@ -238,7 +238,7 @@ def selftest() -> None:
     """Runs the main cases against a throwaway database. Prints OK or raises AssertionError."""
     import os
     import tempfile
-    from db.session import create_tables, get_engine
+    from db.engine import create_tables, get_engine
     from db.models import Profile
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

@@ -18,7 +18,7 @@ import argparse
 
 from sheet import auto_sync, conflict_prompts, file_io, sync_report
 from console.lines import tag
-from db.session import add_profile_arguments, apply_profile_arguments
+from db.profile_cli import add_profile_arguments, select_profile_from_args
 
 
 def main() -> None:
@@ -28,7 +28,7 @@ def main() -> None:
     mode.add_argument("--resolve", action="store_true", help="go through the conflicts and choose the winner for each")
     add_profile_arguments(p)
     args = p.parse_args()
-    apply_profile_arguments(args)
+    select_profile_from_args(args)
 
     if not file_io.sheet_enabled():
         raise SystemExit("CSV_LOG is off in config/settings.py, so there is no list to sync.")

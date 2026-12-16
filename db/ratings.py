@@ -4,7 +4,8 @@ from sqlalchemy import and_, delete, func, select
 
 from config.settings import DB_PATH
 from db.models import Calibration, Job, JobScore, Rating, utcnow
-from db.session import current_profile_id, session_scope
+from db.active_profile import current_profile_id
+from db.engine import session_scope
 
 _MODEL = func.coalesce(JobScore.model_score, JobScore.match_score)
 

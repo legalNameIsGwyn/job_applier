@@ -2,7 +2,7 @@
 
 from console.lines import say, step
 from scraping.search import scrape_multiple_terms
-from db.repo import get_scored_urls
+from db.writes import get_scored_urls
 
 
 async def scrape(site_names: list[str], search_terms: list[str], location: str, results_wanted: int, hours_old: int):

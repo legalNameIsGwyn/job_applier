@@ -22,10 +22,11 @@ from console.lines import decision, job_head, note, step, tag
 from filtering.title_company import filter_reason
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop, stop_requested
-from db.queries import get_candidates
-from db.repo import init_db, record_application
-from db.session import active_profile_name
+from db.apply_queries import get_candidates
+from db.writes import init_db, record_application
+from db.active_profile import active_profile_name
 from documents.naming import job_folder
+from sheet.job_rows import handled_urls
 
 PARALLEL_JOBS = getattr(_cfg, "PARALLEL_JOBS", 3)
 
@@ -56,7 +57,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
         set_parking(False)
     if not list_only:
         auto_sync()   # a status you typed in the sheet is saved before jobs are chosen
-    jobs = get_candidates(min_score, days, include_opened, url)
+    jobs = get_candidates(min_score, days, handled_urls, include_opened, url)
     if not jobs:
         tag("APPLY", "No jobs to apply to (score too low, nothing recent, or all already handled).")
         return PassResult()
@@ -194,7 +195,7 @@ def scrape_new_jobs() -> int:
     import asyncio
     from pipeline.run import run_pipeline   # imported here: only the loop needs it
     from config.settings import LOCATION, SEARCH_TERMS, SITES
-    from db.repo import get_scored_urls
+    from db.writes import get_scored_urls
     before = len(get_scored_urls())
     asyncio.run(run_pipeline(site_names=SITES, search_term=SEARCH_TERMS, location=LOCATION))
     return len(get_scored_urls()) - before

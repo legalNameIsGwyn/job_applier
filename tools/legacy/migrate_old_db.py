@@ -1,7 +1,7 @@
 """One-time copy of the old database into the new schema. The old file is never changed.
 
-    python -m db.migrate            # writes data\\jobs_db_new.sqlite and checks every row count
-    python -m db.migrate --force    # delete an earlier jobs_db_new.sqlite and start over
+    python -m tools.legacy.migrate_old_db            # writes data\\jobs_db_new.sqlite and checks every row count
+    python -m tools.legacy.migrate_old_db --force    # delete an earlier jobs_db_new.sqlite and start over
 """
 
 import argparse
@@ -13,9 +13,9 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from config.settings import CALIBRATION_FILE, DB_PATH
+from config.settings import CALIBRATION_FILE, DB_PATH, DEFAULT_PROFILE
 from db.models import Application, Calibration, Job, JobScore, Profile, Rating, Tracking, TrackingEvent, utcnow
-from db.session import DEFAULT_PROFILE, create_tables, make_engine
+from db.engine import create_tables, get_engine
 
 OLD_DB = Path(DB_PATH)
 NEW_DB = OLD_DB.with_name("jobs_db_new.sqlite")
@@ -64,7 +64,7 @@ def migrate(force: bool = False) -> bool:
     dest.close()
     print(f"[MIGRATE] Backup of the old database: {backup}")
 
-    engine = make_engine(NEW_DB)
+    engine = get_engine(NEW_DB)
     create_tables(engine)
 
     old_jobs = _rows(old, "jobs")

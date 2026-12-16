@@ -9,7 +9,7 @@ from console.layout import INDENT, section, wrap
 from console.lines import banner, decision, say, tag
 from scoring.resume_loader import load_resume
 from llm.ollama_client import MODEL
-from db.session import active_profile_name
+from db.active_profile import active_profile_name
 
 # Color of where a filled answer came from; the same words are written to fill_report.txt.
 SOURCE_COLORS = {"rule": "green", "learned": "sky", "draft": "orange", "asked": "gold",
