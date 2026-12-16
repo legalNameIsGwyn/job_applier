@@ -23,7 +23,10 @@ from config.settings import DB_PATH
 from db import ratings as R
 from db.queries import application_counts, get_candidates, get_jobs, parked_jobs, status_counts, unfinished_applications
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
-from core.console import INDENT, cmd, fmt_score, job_block, paint, say, score_color, section, step, tag, wrap
+from console.colors import cmd, paint
+from console.job_card import fmt_score, job_block, score_color
+from console.layout import INDENT, section, wrap
+from console.lines import say, step, tag
 
 SUMMARY_DAYS = getattr(_settings, "SUMMARY_DAYS", 1)            # how far back "new" reaches
 SUMMARY_TOP = getattr(_settings, "SUMMARY_TOP", 10)             # best matches listed
@@ -203,7 +206,7 @@ def render_text(d: dict) -> str:
     import contextlib
     import io
 
-    import core.console as console
+    import console.colors as console
     buf, was = io.StringIO(), console.COLOR
     console.COLOR = False
     try:

@@ -17,8 +17,9 @@ import config.settings as _settings
 from applying.loop import describe_states
 from applying import policy
 from core import budget
+from console.prompts import confirm
 from core import control, lock, runlog
-from core.console import decision, note, say, tag
+from console.lines import decision, note, say, tag
 
 
 def last_log_lines(count: int = 6) -> list[str]:
@@ -60,7 +61,7 @@ def unlock() -> None:
         alive = bool(info) and lock._still_running(info)
         decision("warn" if alive else "skip", f"{path.name}: {lock.describe(info) if info else 'unreadable'}"
                  + (" - this run is STILL GOING (use  stop  first)" if alive else " - the run is gone"))
-    if input("Delete these lock files? [y/N] ").strip().lower() not in ("y", "yes"):
+    if not confirm("Delete these lock files?"):
         return
     for path in files:
         try:

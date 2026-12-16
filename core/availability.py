@@ -10,9 +10,8 @@ doesn't say ("unknown") counts as open. The result is the same "closed" column t
 
 import random
 import sys
-import time
 import webbrowser
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -21,7 +20,8 @@ from config.settings import (
     DESCRIPTION_FETCH_DELAY, RATE_LIMIT_BACKOFF_SECONDS,
 )
 from core import csv_log
-from core.console import INDENT, link, tag
+from console.layout import INDENT, link
+from console.lines import tag
 from core import indeed_check
 from core.job_status import check_open
 from core.stop import stop_requested, wait as stop_wait

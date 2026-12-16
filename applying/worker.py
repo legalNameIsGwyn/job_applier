@@ -34,7 +34,7 @@ import config.apply_settings as _cfg
 from applying.browser import open_profile
 from applying.one_job import apply_to_job
 from applying.terminal import print_report, show_banner, show_result, style_prompt
-from core.console import decision, job_head, note, say, step, tag
+from console.lines import decision, job_head, note, say, step, tag
 from db.repo import record_application
 
 PROJECT_DIR = Path(PROJECT_DIR)

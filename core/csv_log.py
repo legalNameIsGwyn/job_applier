@@ -23,7 +23,7 @@ from datetime import date
 from pathlib import Path
 
 import config.settings as _settings
-from core.console import tag
+from console.lines import tag
 
 COLUMNS = ["job_url", "score", "compat_pct", "title",  "folder", "status", "changed_by", "notes", "company", "location", "mode", "date", "last_checked"]
 SYNC_COLUMNS = ("status", "changed_by", "notes")   # the cells core/sheet_sync.py may write

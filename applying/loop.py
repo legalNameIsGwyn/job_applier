@@ -27,7 +27,7 @@ from typing import Callable
 
 import config.apply_settings as _cfg
 from core import control, runlog
-from core.console import tag
+from console.lines import tag
 from core.stop import request_stop, stop_requested, stop_requests, wait
 
 MAX_PASSES = 100        # a safety stop for one apply stage (a pass handles up to --top jobs)

@@ -1,6 +1,6 @@
 """Stage 1 of find.py: search the job sites, and leave out what was scored on an earlier run."""
 
-from core.console import say, step
+from console.lines import say, step
 from core.scraper import scrape_multiple_terms
 from db.repo import get_scored_urls
 

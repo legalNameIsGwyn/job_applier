@@ -17,7 +17,7 @@ from applying.blocked import (Blocked, NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS
                               stop_or_ask)
 from applying.form_filler import fill_form
 from core import runlog
-from core.console import tag
+from console.lines import tag
 from core.job_status import closed_in_text
 
 NEXT_BUTTONS = ('[data-automation-id="pageFooterNextButton"], '

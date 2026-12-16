@@ -5,7 +5,6 @@ import html as _html
 import inspect
 import random
 import re
-import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pandas as pd
@@ -17,7 +16,8 @@ from config.settings import (
     RATE_LIMIT_STOP_AFTER_JOBS,
     CHECK_AVAILABILITY, LINKEDIN_JOBSPY_FETCH_DESCRIPTIONS, LINKEDIN_RESULTS_WANTED, USER_AGENT,
 )  # all tunable in config/settings.py
-from core.console import tag
+from console.library_logs import route_library_logs
+from console.lines import tag
 from core.stop import stop_requested, wait as stop_wait
 from core.job_status import closed_in_text
 
@@ -38,6 +38,7 @@ DESCRIPTION_KWARGS = {
     if name in _SCRAPE_PARAMS
 }
 
+route_library_logs()   # jobspy's own messages become [SCRAPER] lines
 
 # "zip_recruiter", "glassdoor", "bayt", "naukri", "bdjobs", "hellowork",
 

@@ -1,7 +1,9 @@
 """Stage 5 of find.py: this run's counts and its best jobs in full."""
 
 from config.settings import DB_PATH
-from core.console import job_block, say, section, step
+from console.job_card import job_block
+from console.layout import section
+from console.lines import say, step
 from db.queries import get_jobs
 from documents.application_maker import choose_mode
 

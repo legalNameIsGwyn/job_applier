@@ -19,7 +19,7 @@ from pathlib import Path
 
 import config.apply_settings as _cfg
 from core import runlog
-from core.console import tag
+from console.lines import tag
 from core.stop import request_stop, stop_requested, wait
 
 RUN, PAUSE, STOP = "run", "pause", "stop"

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from config.settings import MAX_CONSECUTIVE_FAILURES
 from core.compat import drop_reason
-from core.console import decision, job_head, step, tag
+from console.lines import decision, job_head, step, tag
 from core.dedupe import duplicate_gap, load_known
 from core.filters import filter_reason
 from core.job_steps import applicant_limit_reason, score_and_blend

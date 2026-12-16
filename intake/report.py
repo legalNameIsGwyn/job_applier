@@ -1,6 +1,6 @@
 """How a posting is shown in the terminal."""
 
-from core.console import decision, job_head, say
+from console.lines import decision, job_head, say
 
 
 def show_posting(posting) -> None:

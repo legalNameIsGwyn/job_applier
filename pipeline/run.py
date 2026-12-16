@@ -7,7 +7,7 @@ from applying.auto_mode import full_auto
 from config.settings import (
     HOURS_OLD, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, RESULTS_WANTED,
 )
-from core.console import banner, decision, note, say
+from console.lines import banner, decision, note, say
 from core.scorer import load_resume, MODEL
 from core.sheet_sync import auto_sync
 from db.repo import init_db

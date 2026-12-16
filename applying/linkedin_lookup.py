@@ -8,7 +8,7 @@ from applying.browser import open_profile
 from applying.parked import park_job
 from config.apply_settings import LINKEDIN_CLICK_ATTEMPTS, LINKEDIN_CLICK_DELAY, LINKEDIN_CLICK_MAX
 from core import budget, pacing, runlog
-from core.console import tag
+from console.lines import tag
 from core.stop import stop_requested
 from db.repo import record_application, set_apply_url
 

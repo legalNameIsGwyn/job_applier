@@ -37,35 +37,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from config import profile_loader as PL
+from console.colors import bad, good, paint, warn
 
 MAIN_FILES = ["settings", "apply_settings", "filter_rules"]   # the files with an EVERYDAY section
 PRESET_WORDS = {}   # filled from config/presets.py when needed
-
-# ------------------------------------------------------------------------------------ appearance
-if os.name == "nt":
-    os.system("")   # switches ANSI colors on in older Windows consoles
-try:
-    sys.stdout.reconfigure(encoding="utf-8")
-except Exception:
-    pass
-_COLOR = sys.stdout.isatty()
-_CODES = {"magenta": "95", "green": "92", "yellow": "93", "red": "91", "cyan": "96", "gray": "90", "white": "97"}
-
-
-def paint(text, color: str, bold: bool = False) -> str:
-    return f"\033[{'1;' if bold else ''}{_CODES[color]}m{text}\033[0m" if _COLOR else str(text)
-
-
-def good(text: str) -> str:
-    return paint("✔ ", "green", True) + text
-
-
-def bad(text: str) -> str:
-    return paint("✖ ", "red", True) + text
-
-
-def warn(text: str) -> str:
-    return paint("! ", "yellow", True) + text
 
 
 def fail(text: str) -> None:

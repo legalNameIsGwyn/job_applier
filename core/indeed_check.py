@@ -21,7 +21,7 @@ from datetime import date, datetime
 from urllib.parse import urlsplit
 
 import config.settings as _settings
-from core.console import tag
+from console.lines import tag
 
 # The banner in the page's visible text. Scripts and styles are ignored, so a JSON blob can't trigger it.
 EXPIRED = re.compile(r"this job has expired on indeed", re.IGNORECASE)

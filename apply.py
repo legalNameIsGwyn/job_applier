@@ -37,7 +37,7 @@ from applying.terminal import show_banner
 from config.apply_settings import APPLY_MAX_PER_RUN
 from config.settings import MIN_SCORE, STALE_AFTER_DAYS
 from core import control, lock, runlog
-from core.console import tag
+from console.lines import tag
 from core.stop import request_stop, stop_requested
 from db.repo import init_db, set_apply_url
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments

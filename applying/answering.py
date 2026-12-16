@@ -21,7 +21,8 @@ from config.apply_settings import (
     ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRAFT_FREE_TEXT, DRAFT_SELF_CHECK, FREE_TEXT_MAX_WORDS, LEARNED_ANSWERS_FILE,
 )
 from config.settings import DESCRIPTION_CHARS_WRITING
-from core.console import INDENT, paint
+from console.colors import paint
+from console.layout import INDENT
 import config.apply_settings as _cfg
 from applying.auto_mode import full_auto
 from applying.notify import notify, ping

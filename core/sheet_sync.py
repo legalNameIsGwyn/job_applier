@@ -12,7 +12,7 @@ The database is imported inside the functions, so this file can be read and test
 import config.settings as _settings
 from core import csv_log
 from core import status_rules as R
-from core.console import tag
+from console.lines import tag
 
 RESOLVE_COMMAND = "python -m tools.csv_sync --resolve"
 

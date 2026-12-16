@@ -17,7 +17,7 @@ find.py and apply.py run the same sync by themselves (STATUS_SYNC_AUTO in config
 import argparse
 
 from core import csv_log, sheet_sync
-from core.console import tag
+from console.lines import tag
 from db.session import add_profile_arguments, apply_profile_arguments
 
 

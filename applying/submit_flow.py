@@ -6,7 +6,7 @@ from applying.notify import ping
 from applying.terminal import warn
 from config.apply_settings import SUBMIT_CONFIRM_WAIT_SECONDS
 from core import control
-from core.console import decision, note
+from console.lines import decision, note
 from db.repo import record_application
 from documents.application_maker import job_folder
 

@@ -4,7 +4,7 @@ import asyncio
 
 import config.settings as _settings
 from core.availability import mark_closed_elsewhere
-from core.console import decision, step, tag
+from console.lines import decision, step, tag
 from core.scraper import fill_missing_descriptions
 from core.stop import reset as reset_stop, soft_stop, stop_requested
 from pipeline.rows import job_from_row, job_label, save_closed

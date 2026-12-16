@@ -4,7 +4,7 @@ import config.settings as _settings
 from applying.auto_mode import full_auto
 from config.settings import MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, STALE_AFTER_DAYS
 from core.availability import can_ask
-from core.console import decision, job_head, say, step
+from console.lines import decision, job_head, say, step
 from core.csv_log import csv_path, enabled as csv_enabled, known_urls, log_job
 from core.job_steps import make_documents
 from core.stop import Abandon, ask as ask_in_run, enable_soft_stop, reset as reset_stop, stop_requested

@@ -20,7 +20,9 @@ from datetime import date, datetime, timedelta
 import db.tracking as T
 from config import settings as _s
 from config.settings import DB_PATH
-from core.console import INDENT, paint, section, step, wrap
+from console.colors import paint
+from console.layout import INDENT, section, wrap
+from console.lines import step
 from db.queries import stats_jobs
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 

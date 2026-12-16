@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 
 from config.settings import DB_PATH
 from db.models import Application, Job, JobScore, JobStatus, StatusHistory, Tracking, TrackingEvent

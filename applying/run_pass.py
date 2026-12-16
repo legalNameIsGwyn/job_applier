@@ -16,7 +16,8 @@ from applying.terminal import show_result, warn
 from config.apply_settings import AUTO_FIND_LINKS, CHECK_STILL_OPEN, LINKEDIN_CLICK_APPLY
 from config.settings import MAX_CONSECUTIVE_FAILURES
 from core import budget, control, pacing, runlog
-from core.console import decision, fmt_score, job_head, note, step, tag
+from console.job_card import fmt_score
+from console.lines import decision, job_head, note, step, tag
 from core.filters import filter_reason
 from core.sheet_sync import auto_sync
 from core.stop import request_stop, stop_requested

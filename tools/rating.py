@@ -25,32 +25,29 @@ Every call:
 
 import argparse
 import json
-import os
 import re
 import shutil
 import random
 import textwrap
 
 from config.settings import DB_PATH, MIN_RATINGS
-from core.calibration import (
-    DEFAULT_CALIBRATION, apply_calibration_to_db, calibration_history, clear_calibration, fit_calibration,
-    keyword_score, load_calibration, save_calibration,
-)
+from core.calibration import apply_calibration_to_db, fit_calibration, keyword_score
+from db.calibrations import DEFAULT_CALIBRATION, calibration_history, load_calibration, save_calibration
 from db import ratings as R
-from db.queries import get_job_by_url
 from db.repo import init_db
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
 from config.settings import (
     FIT_ON_ALL_RATINGS, RATING_BATCH_SIZE, RATING_DESC_CHARS, RATING_DESCRIPTION, RATING_SHOW_MODEL_NOTES,
-    RATING_SUMMARY_BULLETS, FULL_TRUST_RATINGS, RATING_CARD_WIDTH, RATING_CARD_MAX_WIDTH,
+    FULL_TRUST_RATINGS, RATING_CARD_WIDTH, RATING_CARD_MAX_WIDTH,
 )
 
+from console.colors import paint
 from core.job_info import (
     eligibility_flags, posting_summary, salary_from_text, special_notes, summary_points, years_range,
 )
 
-from core.filters import min_years_required, my_years_experience, years_gap_note
-from core.dedupe import description_words, duplicate_gap, similarity, title_key   # moves to core/dedupe.py later
+from core.filters import my_years_experience, years_gap_note
+from core.dedupe import description_words, similarity, title_key
 
 SIMILAR_HINT = 0.5  # show "possibly the same posting" at this much word overlap (same title only)
 
@@ -67,25 +64,22 @@ Scores are hidden so they don't influence you.
 
 
 # -------------------------------------------------------------------
-# Colors for the rating cards (ANSI codes; Windows Terminal and PowerShell show them)
+# Colors for the rating cards: what each kind of text is painted (names and numbers as in console/colors.py)
 # -------------------------------------------------------------------
-if os.name == "nt":
-    os.system("")   # switches ANSI colors on in older Windows consoles
-
 COLORS = {
-    "primary": "94",   # bright blue: header, labels
-    "accent": "95",    # bright magenta
-    "success": "92",   # bright green
-    "warning": "93",   # bright yellow
-    "danger": "91",    # bright red
-    "cyan": "96",      # bright cyan
-    "gray": "37",      # light gray: body text
+    "primary": "blue",     # header, labels
+    "accent": "magenta",
+    "success": "green",
+    "warning": "yellow",
+    "danger": "red",
+    "cyan": "cyan",
+    "gray": "7",           # light gray: body text
 }
 
 
 def colorize(text: str, color: str, bold: bool = False) -> str:
-    """Wrap text in an ANSI color (and optionally bold)."""
-    return f"\033[{'1;' if bold else ''}{COLORS[color]}m{text}\033[0m"
+    """Color a piece of a rating card; color is a key of COLORS."""
+    return paint(text, COLORS[color], bold)
 
 
 def success_text(text: str) -> str:

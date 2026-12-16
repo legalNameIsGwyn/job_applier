@@ -16,7 +16,7 @@ from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, war
 from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
 from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
 from core import runlog
-from core.console import decision, note, tag
+from console.lines import decision, note, tag
 from core.job_status import check_open as _check_open, closed_in_text
 from core.scorer import load_resume
 from documents.application_maker import create_application, job_folder, name_fields, render_name

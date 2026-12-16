@@ -202,7 +202,7 @@ def acquire_or_exit(mode: str, command: str = "") -> None:
     try:
         acquire(mode, command)
     except Held as held:
-        from core.console import tag
+        from console.lines import tag
         tag("LOCK", f"Not starting: {held}", "bad")
         tag("LOCK", "Another run is going. If it is really gone:  python -m tools.control status  and  unlock")
         runlog.log("RUN", "refused", reason=str(held))

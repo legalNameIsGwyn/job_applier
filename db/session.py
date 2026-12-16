@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from config.settings import ACTIVE_PROFILE, DB_PATH, DEFAULT_PROFILE
 from db.models import Base, Profile
-from core.console import tag
+from console.lines import tag
 
 _engines: dict = {}
 _active_name: str | None = None

@@ -3,7 +3,7 @@
 from applying.auto_mode import full_auto
 from config.settings import AVAILABILITY_ASK, AVAILABILITY_RECHECK, CHECK_AVAILABILITY
 from core.availability import ask_about, can_ask, recheck_stored
-from core.console import decision, step
+from console.lines import decision, step
 from core.stop import reset as reset_stop, soft_stop
 
 

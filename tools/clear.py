@@ -39,6 +39,7 @@ from pathlib import Path
 from sqlalchemy import delete, exists, func, or_, select
 
 import config.settings as _settings
+from console.prompts import confirm_word
 from db.models import Application, Calibration, Job, JobScore, Profile, Rating
 from db.session import create_tables, get_engine, session_scope
 
@@ -171,10 +172,6 @@ def archive_documents(apps_dir=APPLICATIONS_DIR, archive_dir=ARCHIVE_DIR, dry_ru
 # ------------------------------------------------------------------------------------ CLI
 
 
-def _confirm(what: str, word: str) -> bool:
-    return input(f"{what}\nAre you sure? Type {word} to continue: ").strip() == word
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Clear job data and/or archive application documents.")
     parser.add_argument("what", choices=["db", "docs", "all"], help="what to clear")
@@ -198,7 +195,7 @@ if __name__ == "__main__":
         parts.append("move the application documents to an archive folder")
     if not args.dry_run and not args.yes:
         word = "CLEAR ALL" if (do_db and args.profile_all) else "CLEAR"
-        if not _confirm("This will " + " and ".join(parts) + ".", word):
+        if not confirm_word("This will " + " and ".join(parts) + ".", word):
             raise SystemExit("[CLEAR] Cancelled. Nothing was changed.")
 
     if do_db:

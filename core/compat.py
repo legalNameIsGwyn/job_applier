@@ -23,7 +23,7 @@ from config.settings import (
     COMPAT_DETAIL, DESCRIPTION_CHARS_SCORING, DROP_ON_MISSING_KINDS, HARD_REQ_CAP, HARD_REQ_KINDS, MIN_SCORE,
     SCORING_TEMPERATURE,
 )
-from core.console import tag
+from console.lines import tag
 
 KINDS = ("skill", "experience", "education", "clearance", "work_authorization", "license_or_certification", "other")
 MAX_REQUIREMENTS = 20

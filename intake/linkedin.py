@@ -67,7 +67,7 @@ def fetch(url: str) -> Posting:
     import requests
     from config.settings import DESCRIPTION_FETCH_ATTEMPTS, RATE_LIMIT_BACKOFF_SECONDS
     from core import scraper
-    from core.console import tag
+    from console.lines import tag
 
     session = requests.Session()
     session.headers.update(scraper.REQUEST_HEADERS)

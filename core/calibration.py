@@ -11,20 +11,15 @@ A model score of 0 always stays 0 (clearance, citizenship, green card). It is a 
 disqualifier, not a low match, so it is never blended up.
 """
 
-import json
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from documents.application_maker import matched_skills, missing_terms
-from config.settings import CALIBRATION_FILE, DB_PATH, DEFAULT_MODEL_WEIGHT, FULL_TRUST_RATINGS, MIN_RATINGS
+from config.settings import DB_PATH, DEFAULT_MODEL_WEIGHT, FULL_TRUST_RATINGS, MIN_RATINGS
 from core.scorer import load_resume
-from db.calibrations import (   # re-exported: tools/rating.py still imports these from here
-    DEFAULT_CALIBRATION, calibration_history, clear_calibration, load_calibration, recalc_rows,
-    save_calibration, update_final_scores,
-)
+from db.calibrations import load_calibration, recalc_rows, update_final_scores
 
 
 # ------------------------------------------------------------------ keyword score

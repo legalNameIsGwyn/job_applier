@@ -21,32 +21,15 @@ import json
 import re
 import shutil
 import sqlite3
-import sys
 from pathlib import Path
 
 import config.settings as S
 from config import profile_loader as PL
+from console.colors import bad, good, paint, warn
+from console.prompts import ask_text, confirm_with_default, pick_number
 
 DB_PATH = S.DB_PATH
 GENERIC = "_generic"
-
-# ------------------------------------------------------------------------------------ appearance
-
-if os.name == "nt":
-    os.system("")   # switches ANSI colors on in older Windows consoles
-try:
-    sys.stdout.reconfigure(encoding="utf-8")
-except Exception:
-    pass
-
-_COLOR = sys.stdout.isatty()
-_CODES = {"blue": "94", "magenta": "95", "green": "92", "yellow": "93", "red": "91", "cyan": "96",
-          "gray": "90", "white": "97"}
-
-
-def paint(text, color: str, bold: bool = False) -> str:
-    return f"\033[{'1;' if bold else ''}{_CODES[color]}m{text}\033[0m" if _COLOR else str(text)
-
 
 def banner(title: str, subtitle: str = "") -> None:
     inner = max(len(title), len(subtitle)) + 4
@@ -63,56 +46,12 @@ def step(n: int, total: int, title: str) -> None:
     print(paint(title, "white", True))
 
 
-def good(text: str) -> str:
-    return paint("✔ ", "green", True) + text
-
-
-def bad(text: str) -> str:
-    return paint("✖ ", "red", True) + text
-
-
-def warn(text: str) -> str:
-    return paint("! ", "yellow", True) + text
-
-
 def note(text: str) -> None:
     print(paint("  " + text, "gray"))
 
 
 def fail(message: str) -> None:
     raise SystemExit(bad(message))
-
-
-def ask(prompt: str, default=None, required: bool = False, validate=None) -> str:
-    shown = "" if default is None or default == "" else f" [{default}]"
-    while True:
-        try:
-            raw = input(f"{paint('›', 'magenta', True)} {prompt}{paint(shown, 'gray')}: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            raise SystemExit("\nCancelled. Nothing was written.")
-        if not raw and shown:
-            raw = str(default)
-        if not raw and required:
-            print(paint("  Please enter a value.", "red"))
-            continue
-        error = validate(raw) if validate and raw else None
-        if error:
-            print(paint(f"  {error}", "red"))
-            continue
-        return raw
-
-
-def choose(prompt: str, options: list[tuple[str, str]], default: int = 1) -> int:
-    for i, (label, hint) in enumerate(options, start=1):
-        print(f"  {paint(i, 'cyan', True)}) {label}" + (paint(f"   {hint}", "gray") if hint else ""))
-    check = lambda r: None if r.isdigit() and 1 <= int(r) <= len(options) else f"Enter a number from 1 to {len(options)}."
-    return int(ask(prompt, default, validate=check))
-
-
-def confirm(prompt: str, default: bool = True) -> bool:
-    raw = ask(prompt + (" (Y/n)" if default else " (y/N)"),
-              validate=lambda r: None if r.lower() in ("y", "yes", "n", "no") else "Type y or n.")
-    return default if not raw else raw.lower().startswith("y")
 
 
 def as_list(text: str) -> list[str]:
@@ -143,7 +82,7 @@ def ask_self_identification() -> dict:
         print(f"\n  {paint(label, 'cyan', True)}")
         for i, option in enumerate(options, start=1):
             print(f"    {paint(i, 'cyan', True)}) {option}")
-        reply = ask(f"{label} (number" + (", " if options else "") + "or text, Enter to skip)").strip()
+        reply = ask_text(f"{label} (number" + (", " if options else "") + "or text, Enter to skip)").strip()
         if reply.isdigit() and 1 <= int(reply) <= len(options):
             reply = options[int(reply) - 1]
         if reply:
@@ -341,11 +280,11 @@ def cmd_new(name: str) -> None:
     if existing:
         options += [("Copy an existing profile", "its settings and resume become yours to change"),
                     ("Extend an existing profile", "only the differences are stored; the rest follows the parent")]
-    mode = ["fresh", "copy", "extend"][choose("Choose", options) - 1]
+    mode = ["fresh", "copy", "extend"][pick_number("Choose", options) - 1]
     source = source_res = None
     if mode != "fresh":
         print()
-        source = existing[choose("Which one?", [(p, "") for p in existing]) - 1]
+        source = existing[pick_number("Which one?", [(p, "") for p in existing]) - 1]
         try:
             source_res = PL.resolve(source)
         except PL.ProfileError as e:
@@ -355,33 +294,33 @@ def cmd_new(name: str) -> None:
     # 2 ---------------------------------------------------------------------------------------
     step(2, total, "What kind of jobs is this profile for?")
     note('A few words, like "IT support", "accounting" or "cloud engineering". Used in the generated prompts.')
-    field = re.sub(r'[\\"{}]', "", ask("Field", required=True)).strip()
+    field = re.sub(r'[\\"{}]', "", ask_text("Field", required=True)).strip()
 
     # 3 ---------------------------------------------------------------------------------------
     step(3, total, "What level?")
-    level = ["entry-level", "mid-level"][choose("Level", [("Entry-level", "junior, associate, first jobs"),
+    level = ["entry-level", "mid-level"][pick_number("Level", [("Entry-level", "junior, associate, first jobs"),
                                                          ("Mid-level", "a few years of experience expected")]) - 1]
     regenerate = True
     if mode != "fresh":
         print()
-        regenerate = confirm(f"Write new scoring and tailoring prompts for {field}?")
+        regenerate = confirm_with_default(f"Write new scoring and tailoring prompts for {field}?")
 
     # 4 ---------------------------------------------------------------------------------------
     step(4, total, "What should it search for?")
     if source_res is not None:
         note(f"{source} searches for: " + ", ".join(effective(source_res, "SEARCH_TERMS") or []))
     note("Job titles, separated by commas. Each one is searched on every site.")
-    terms = as_list(ask("Search terms", required=True))
+    terms = as_list(ask_text("Search terms", required=True))
 
     # 5 ---------------------------------------------------------------------------------------
     step(5, total, "Where?")
-    location = ask("Location", effective(base_res or source_res, "LOCATION"))
+    location = ask_text("Location", effective(base_res or source_res, "LOCATION"))
 
     # 6 ---------------------------------------------------------------------------------------
     step(6, total, "How many years of experience is too many?")
     note("Postings asking for more than this are skipped without costing any model time.")
     years_default = effective(source_res, "MAX_MIN_YEARS") if source_res else (2 if level == "entry-level" else 6)
-    years = int(ask("Years", years_default,
+    years = int(ask_text("Years", years_default,
                     validate=lambda r: None if r.isdigit() and int(r) <= 30 else "Enter a whole number from 0 to 30."))
 
     # 7 ---------------------------------------------------------------------------------------
@@ -393,21 +332,21 @@ def cmd_new(name: str) -> None:
             return None if 0 <= float(raw) <= 10 else "Enter a number from 0 to 10."
         except ValueError:
             return "Enter a number from 0 to 10."
-    min_score = float(ask("Minimum score (0-10)", effective(source_res, "MIN_SCORE") or S.MIN_SCORE, validate=check_score))
+    min_score = float(ask_text("Minimum score (0-10)", effective(source_res, "MIN_SCORE") or S.MIN_SCORE, validate=check_score))
 
     # 8 ---------------------------------------------------------------------------------------
     step(8, total, "How much should keyword matching count?")
     note("The keyword score is how many of your resume's skills the posting mentions. It helps most when your")
     note("resume uses the same words as the postings. Percent of the final score (the rest comes from the model).")
     weight_default = round((1 - float(effective(source_res, "DEFAULT_MODEL_WEIGHT") or S.DEFAULT_MODEL_WEIGHT)) * 100)
-    keyword_pct = int(ask("Keyword weight %", weight_default,
+    keyword_pct = int(ask_text("Keyword weight %", weight_default,
                           validate=lambda r: None if r.isdigit() and int(r) <= 100 else "Enter a whole number from 0 to 100."))
 
     # 9 ---------------------------------------------------------------------------------------
     step(9, total, "Words postings in this field often ask for (optional)")
     note('For example "Active Directory, ServiceNow, VPN". They feed the keyword score and the "gaps" list.')
     note("Press Enter to keep the current list.")
-    common = as_list(ask("Common terms"))
+    common = as_list(ask_text("Common terms"))
 
     # 10 --------------------------------------------------------------------------------------
     step(10, total, "Resume")
@@ -419,7 +358,7 @@ def cmd_new(name: str) -> None:
         if source:
             options.append((f"Copy {source}'s resume", "then adjust it for this field"))
         options += [("Copy a resume.json from a path", ""), ("Skip for now", "commands stop until a resume is added")]
-        pick = choose("Choose", options, default=2 if source else 1)
+        pick = pick_number("Choose", options, default=2 if source else 1)
         labels = [o[0] for o in options]
         picked = labels[pick - 1]
         if picked.startswith("Copy the generic"):
@@ -435,7 +374,7 @@ def cmd_new(name: str) -> None:
                     json.loads(p.read_text(encoding="utf-8"))
                 except ValueError:
                     return "That file isn't valid JSON."
-            resume_from = Path(ask("Path to resume.json", required=True, validate=check_path).strip('"'))
+            resume_from = Path(ask_text("Path to resume.json", required=True, validate=check_path).strip('"'))
         if resume_from is not None and not resume_from.is_file():
             fail(f"Can't find {resume_from} to copy.")
 
@@ -446,7 +385,7 @@ def cmd_new(name: str) -> None:
         note("Used only to answer voluntary questions on application forms (gender, race, veteran, disability...).")
         note("They are never put in a resume or cover letter. Press Enter to skip any field; a skipped field")
         note("makes the form's 'decline to answer' option get picked. You can edit them later in resume.json.")
-        if confirm("Fill them in now?", default=False):
+        if confirm_with_default("Fill them in now?", default=False):
             self_id = ask_self_identification()
     else:
         step(11, total, "Form self-identification answers")
@@ -489,7 +428,7 @@ def cmd_new(name: str) -> None:
     for label, value in rows:
         print(f"  {paint(label.ljust(16), 'cyan')} {value}")
     print()
-    if not confirm("Create this profile?"):
+    if not confirm_with_default("Create this profile?"):
         raise SystemExit("Cancelled. Nothing was written.")
 
     # write -----------------------------------------------------------------------------------
@@ -504,7 +443,7 @@ def cmd_new(name: str) -> None:
     print(good(f"Created profiles\\{name}\\  (profile.py" + (", resume.json" if (folder / "resume.json").is_file() else "")
                + ", applications\\)"))
     print()
-    if confirm("Set up how the program runs for this profile too (pace, submitting, fresh jobs, answer review)?"):
+    if confirm_with_default("Set up how the program runs for this profile too (pace, submitting, fresh jobs, answer review)?"):
         from tools import wizard   # asks a few more questions and writes them into this profile
         wizard.run(profile=name)
         print()
@@ -749,7 +688,7 @@ def cmd_rename(old: str, new: str) -> None:
     print(f"Rename {paint(old, 'magenta', True)} to {paint(new, 'magenta', True)}: moves profiles\\{old}\\ "
           f"({application_count(old)} application folder(s)) and re-labels {counts.get(old, 0)} scored job(s), "
           "its ratings and its calibration history. Nothing is deleted.")
-    if not confirm("Continue?"):
+    if not confirm_with_default("Continue?"):
         raise SystemExit("Cancelled. Nothing was changed.")
     shutil.move(str(PL.profile_dir(old)), str(PL.profile_dir(new)))
     try:

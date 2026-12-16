@@ -31,7 +31,7 @@ import sys
 
 import db.tracking as T
 from db.session import add_profile_arguments, apply_profile_arguments
-from core.console import tag
+from console.lines import tag
 
 
 def _pick(ref: str) -> str:

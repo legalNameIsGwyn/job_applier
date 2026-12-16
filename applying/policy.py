@@ -25,7 +25,7 @@ import config.answers as _answers
 import config.apply_settings as _cfg
 from applying.auto_mode import full_auto
 from core import runlog
-from core.console import tag
+from console.lines import tag
 
 SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> what the run does with a filled job
 KINDS = ("consent", "attestation")

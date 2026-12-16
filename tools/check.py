@@ -25,8 +25,11 @@ import re
 from sqlalchemy import select
 
 from config.settings import DB_PATH
+from console.prompts import confirm
 from core.compat import drop_reason
-from core.console import INDENT, link, paint, section, tag
+from console.colors import paint
+from console.layout import INDENT, link, section
+from console.lines import tag
 from core.filters import filter_reason
 from core.scorer import blocked_reason
 from db.models import Application, Job, JobScore
@@ -115,7 +118,7 @@ def check_blockers(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
 
     tag("CHECK", f"Profile '{active_profile_name()}': {len(found)} saved job(s) would now be blocked (no model needed).")
     _show_found(found, show_all)
-    if not assume_yes and input("Block them and clear their descriptions? [y/N] ").strip().lower() not in ("y", "yes"):
+    if not assume_yes and not confirm("Block them and clear their descriptions?"):
         tag("CHECK", "Cancelled.")
         return {"blocked": 0, "cleared": 0}
 
@@ -190,7 +193,7 @@ def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
 
     tag("CHECK", f"Profile '{active_profile_name()}': {len(found)} saved job(s) would now be filtered (no model needed).")
     _show_filtered(found, show_all)
-    if not assume_yes and input("Mark them filtered? [y/N] ").strip().lower() not in ("y", "yes"):
+    if not assume_yes and not confirm("Mark them filtered?"):
         tag("CHECK", "Cancelled.")
         return {"filtered": 0}
 

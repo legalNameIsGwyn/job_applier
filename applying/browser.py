@@ -5,7 +5,7 @@ from applying.auto_mode import full_auto
 from applying.notify import ping
 from config.apply_settings import BROWSER_PROFILE_DIR, HEADLESS, SLOW_MO_MS
 from core import runlog
-from core.console import tag
+from console.lines import tag
 
 BROWSER = getattr(_cfg, "BROWSER", "chromium")
 

@@ -5,7 +5,7 @@ from applying.ats import (
 )
 from config.apply_settings import ENABLED_SITES, FIND_LINKS_MAX
 from config.settings import DB_PATH
-from core.console import tag
+from console.lines import tag
 from db.queries import clear_missing_link_markers
 from db.repo import set_apply_url
 

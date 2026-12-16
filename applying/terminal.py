@@ -4,7 +4,9 @@ import re
 
 from applying.auto_mode import full_auto
 from core import runlog
-from core.console import banner, decision, INDENT, paint, say, section, tag, wrap
+from console.colors import paint
+from console.layout import INDENT, section, wrap
+from console.lines import banner, decision, say, tag
 from core.scorer import load_resume, MODEL
 from db.session import active_profile_name
 

@@ -16,7 +16,7 @@ guards each handler).
 """
 
 import config.apply_settings as _cfg
-from core.console import tag
+from console.lines import tag
 
 try:
     import winsound   # Windows only

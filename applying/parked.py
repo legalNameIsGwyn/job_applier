@@ -14,7 +14,9 @@ from applying.terminal import ask_you, show_result, warn
 from config.apply_settings import CHECK_STILL_OPEN
 from config.settings import MAX_CONSECUTIVE_FAILURES, MIN_SCORE, STALE_AFTER_DAYS
 from core import control
-from core.console import decision, fmt_score, job_head, note, section, step, tag
+from console.job_card import fmt_score
+from console.layout import section
+from console.lines import decision, job_head, note, step, tag
 from core.sheet_sync import auto_sync
 from core.stop import request_stop
 from db.queries import parked_jobs

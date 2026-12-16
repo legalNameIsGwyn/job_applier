@@ -15,7 +15,7 @@ import time
 from urllib.parse import parse_qs, unquote, urlsplit
 from core import runlog
 from core.job_status import closed_in_text
-from core.console import tag
+from console.lines import tag
 
 # LinkedIn's own page furniture (messaging dock, top navigation): never click anything in these.
 CHROME = "#msg-overlay, [class*='msg-overlay'], #global-nav, .global-nav, [role=navigation]"

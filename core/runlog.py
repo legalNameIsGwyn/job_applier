@@ -7,7 +7,7 @@
     fields   "key=value" pairs after each " | ". Text values are in double quotes (JSON style); numbers
              and true/false are not. A field with no value is left out.
 
-Everything printed through core/console.py (tag, decision, say, note, step, job_head) is written here
+Everything printed through console/lines.py (tag, decision, say, note, step, job_head) is written here
 too, so the log follows the screen. Code that does something without printing calls log() itself.
 One file per day: LOG_DIR/YYYY-MM-DD.log. Never raises: a logging problem must not stop a run.
 """

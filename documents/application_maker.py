@@ -55,7 +55,9 @@ from config.writing_style import (
     LETTER_BRIDGE_RULE, LETTER_KEYWORD_RULE, LETTER_PROMPT, LETTER_STRUCTURE, LETTER_WARN_WORDS, LETTER_YEARS_RULE,
     SLOP_PATTERNS, STYLE_RULES, SUMMARY_BRIDGE_RULE, SUMMARY_YEARS_RULE, TAILOR_PROMPT, TRUTH_RULES,
 )
-from core.console import INDENT, LABEL, decision, job_head, paint, say, step, wrap
+from console.colors import paint
+from console.layout import INDENT, LABEL, wrap
+from console.lines import decision, job_head, say, step
 from core.compat import compat_label, missing_label
 from core.filters import years_shortfall
 from core.scorer import MODEL, client, extract_json, load_resume

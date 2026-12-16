@@ -23,13 +23,14 @@ import argparse
 from config.settings import DB_PATH, MAX_CONSECUTIVE_FAILURES
 from core.calibration import blend, keyword_score
 from core.compat import compute as compute_compat
+from console.prompts import confirm
 from core.filters import filter_reason
 from core.scorer import MODEL, score_job
 from db.calibrations import load_calibration
 from db.queries import jobs_for_rescore
 from db.repo import FAILED_SCORE, init_db, save_job
 from db.session import active_profile_name, add_profile_arguments, apply_profile_arguments
-from core.console import tag
+from console.lines import tag
  
  
 def get_targets(failed_only=False, include_filtered=False, url=None, limit=None, include_unscored=False,
@@ -48,7 +49,7 @@ def rescore(failed_only=False, include_filtered=False, url=None, limit=None, ass
         return {"updated": 0, "filtered": 0, "failed": 0}
  
     tag("RESCORE", f"Profile '{active_profile_name()}': {len(jobs)} job(s) to re-score with model '{MODEL}'.")
-    if not assume_yes and input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+    if not assume_yes and not confirm("Continue?"):
         tag("RESCORE", "Cancelled.")
         return {"updated": 0, "filtered": 0, "failed": 0}
  

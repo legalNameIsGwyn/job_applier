@@ -13,7 +13,7 @@ Exit codes: 0 done, 2 the link or posting couldn't be used, 3 stopped on purpose
 
 from dataclasses import dataclass, field
 
-from core.console import decision, tag
+from console.lines import decision, tag
 from intake import IntakeError, Posting
 
 # An application in one of these states means you are done with the job: stop unless --again.

@@ -16,7 +16,7 @@ auto works like  apply.py --url URL --full-auto.
 import argparse
 import sys
 
-from core.console import tag
+from console.lines import tag
 from intake import IntakeError, identify
 from intake.pipeline import READ_ONLY_STAGES, STAGES, Run, run_stages
 

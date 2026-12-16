@@ -53,7 +53,7 @@ def enable_soft_stop():
 
     def on_ctrl_c(signum, frame):
         if not _STOP.is_set():
-            from core.console import decision
+            from console.lines import decision
             print()
             decision("warn", "stopping: finishing the current request, then moving on")
         request_stop()

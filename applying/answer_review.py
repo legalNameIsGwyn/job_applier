@@ -18,7 +18,8 @@ from applying.answering import pick_option
 from applying.auto_mode import full_auto
 from applying.notify import ping
 from core import runlog
-from core.console import INDENT, paint
+from console.colors import paint
+from console.layout import INDENT
 
 MODES = ("off", "flag", "replace", "ask")
 REVIEWED_SOURCES = ("rule", "learned", "draft")   # what you typed yourself ("asked") is not second-guessed

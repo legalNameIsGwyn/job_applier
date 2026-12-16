@@ -12,9 +12,9 @@ also needs you to type YES. Each answer is saved with the same safe writer as `p
 import argparse
 
 from config import profile_loader as PL
+from console.colors import paint, warn
+from console.prompts import ask_choice, ask_whole, ask_yes_no, value_text
 from tools import settings as TS
-
-_input = input   # tests replace this
 
 SUBMIT_REAL = ("safe-sites", "all-sites")
 
@@ -58,60 +58,11 @@ def say(text: str = "") -> None:
     print(text)
 
 
-def _show(value) -> str:
-    return "none" if value is None else str(value)
-
-
-def ask_choice(question: str, choices, current) -> str | None:
-    say()
-    say(TS.paint(question, "white", True))
-    for number, (word, text) in enumerate(choices, start=1):
-        mark = TS.paint("  (now)", "gray") if word == current else ""
-        say(f"  {number}. {word.ljust(11)} {text}{mark}")
-    while True:
-        reply = _input(f"  Pick 1-{len(choices)} (Enter keeps {_show(current)}): ").strip().lower()
-        if not reply:
-            return None
-        words = [w for w, _ in choices]
-        if reply in words:
-            return reply
-        if reply.isdigit() and 1 <= int(reply) <= len(choices):
-            return words[int(reply) - 1]
-        say(TS.warn(f"  Not one of the choices. Type a number from 1 to {len(choices)} or the word."))
-
-
-def ask_whole(question: str, current, allow_none: bool = False):
-    """A whole number of 1 or more. Returns None to keep the current value, or ("set", value)."""
-    say()
-    say(TS.paint(question, "white", True))
-    while True:
-        reply = _input(f"  Number (Enter keeps {_show(current)}): ").strip().lower()
-        if not reply:
-            return None
-        if allow_none and reply in ("none", "no", "0"):
-            return ("set", None)
-        if reply.isdigit() and int(reply) >= 1:
-            return ("set", int(reply))
-        say(TS.warn("  A whole number of 1 or more" + (", or none." if allow_none else ".")))
-
-
-def ask_yesno(question: str, current) -> bool | None:
-    say()
-    say(TS.paint(question, "white", True))
-    while True:
-        reply = _input(f"  y/n (Enter keeps {'yes' if current else 'no'}): ").strip().lower()
-        if not reply:
-            return None
-        if reply[0] in "yn":
-            return reply[0] == "y"
-        say(TS.warn("  Type y or n."))
-
-
 def confirm_real_submit(word: str) -> bool:
     say()
-    say(TS.warn(f"  SUBMIT_MODE = {word!r} means --full-auto will really send applications, with nobody watching."))
+    say(warn(f"  SUBMIT_MODE = {word!r} means --full-auto will really send applications, with nobody watching."))
     say("  Start with dry-run, read its log for a few runs, and only then switch this on.")
-    return _input("  Type YES (capital letters) to turn it on, anything else keeps your current setting: ").strip() == "YES"
+    return input("  Type YES (capital letters) to turn it on, anything else keeps your current setting: ").strip() == "YES"
 
 
 def choose_target(profile: str | None, is_global: bool):
@@ -122,16 +73,16 @@ def choose_target(profile: str | None, is_global: bool):
         return profile, is_global
     names = PL.list_profiles()
     default = PL.default_name() if PL.default_name() in names else None
-    say(TS.paint("Where should the answers be saved?", "white", True))
+    say(paint("Where should the answers be saved?", "white", True))
     say(f"  Profiles: {', '.join(names) or 'none yet'}   (or type: global = the shared defaults for every profile)")
     while True:
-        reply = _input(f"  Profile name" + (f" (Enter = {default})" if default else "") + ": ").strip()
+        reply = input(f"  Profile name" + (f" (Enter = {default})" if default else "") + ": ").strip()
         reply = reply or (default or "")
         if reply.lower() == "global":
             return None, True
         if reply in names:
             return reply, False
-        say(TS.warn(f"  No profile named '{reply}'."))
+        say(warn(f"  No profile named '{reply}'."))
 
 
 def collect(current: dict, target_is_profile: bool) -> dict:
@@ -139,10 +90,10 @@ def collect(current: dict, target_is_profile: bool) -> dict:
     changes = {}
     for title, questions in TOPICS:
         say()
-        say(TS.paint(f"── {title} " + "─" * max(4, 60 - len(title)), "cyan", True))
+        say(paint(f"── {title} " + "─" * max(4, 60 - len(title)), "cyan", True))
         for name, question, kind, choices in questions:
             if target_is_profile and name in PL.LOCKED:
-                say(TS.paint(f"  ({name} is machine-wide, so a profile can't change it. Use --global.)", "gray"))
+                say(paint(f"  ({name} is machine-wide, so a profile can't change it. Use --global.)", "gray"))
                 continue
             now = current.get(name)
             if kind == "choice":
@@ -150,7 +101,7 @@ def collect(current: dict, target_is_profile: bool) -> dict:
                 if answer is None or answer == now:
                     continue
                 if answer in SUBMIT_REAL and name == "SUBMIT_MODE" and not confirm_real_submit(answer):
-                    say(TS.paint(f"  Kept {_show(now)}.", "gray"))
+                    say(paint(f"  Kept {value_text(now)}.", "gray"))
                     continue
                 changes[name] = answer
             elif kind in ("whole", "whole_or_none"):
@@ -158,7 +109,7 @@ def collect(current: dict, target_is_profile: bool) -> dict:
                 if answer is not None and answer[1] != now:
                     changes[name] = answer[1]
             elif kind == "yesno":
-                answer = ask_yesno(question, now)
+                answer = ask_yes_no(question, now)
                 if answer is not None and answer != now:
                     changes[name] = answer
     return changes
@@ -168,25 +119,25 @@ def run(profile: str | None = None, is_global: bool = False) -> int:
     profile, is_global = choose_target(profile, is_global)
     where = "config\\ (every profile)" if is_global else f"profiles\\{profile}\\profile.py"
     say()
-    say(TS.paint(f"Setup: how the program runs. Saving to {where}", "white", True))
-    say(TS.paint("Enter on any question keeps what is set now. Nothing is written until the end.", "gray"))
+    say(paint(f"Setup: how the program runs. Saving to {where}", "white", True))
+    say(paint("Enter on any question keeps what is set now. Nothing is written until the end.", "gray"))
     current = TS.values_for_edit(None if is_global else profile)
     if profile and current == TS.effective_values(None):
-        say(TS.paint("(This profile has no resume yet, so 'now' shows the shared defaults.)", "gray"))
+        say(paint("(This profile has no resume yet, so 'now' shows the shared defaults.)", "gray"))
     changes = collect(current, target_is_profile=not is_global)
     say()
     if not changes:
         say(TS.good("Nothing to change."))
         return 0
-    say(TS.paint("You are about to change:", "white", True))
+    say(paint("You are about to change:", "white", True))
     for name, value in changes.items():
-        say(f"  {name.ljust(20)} {TS.short(current.get(name), 20)}  →  {TS.paint(_show(value), 'green', True)}")
-    if _input(f"Save these {len(changes)} change(s) to {where}? (y/n): ").strip().lower()[:1] != "y":
+        say(f"  {name.ljust(20)} {TS.short(current.get(name), 20)}  →  {paint(value_text(value), 'green', True)}")
+    if input(f"Save these {len(changes)} change(s) to {where}? (y/n): ").strip().lower()[:1] != "y":
         say("Cancelled. Nothing was written.")
         return 1
     failed = 0
     for name, value in changes.items():
-        args = argparse.Namespace(name=name, value=_show(value), profile=profile, is_global=is_global, dry_run=False)
+        args = argparse.Namespace(name=name, value=value_text(value), profile=profile, is_global=is_global, dry_run=False)
         try:
             TS.cmd_set(args)
         except SystemExit as e:   # one setting that can't be written must not stop the rest

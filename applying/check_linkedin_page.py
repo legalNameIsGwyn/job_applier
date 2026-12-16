@@ -9,7 +9,6 @@ script. The screenshot can show whatever is on your screen, including the Messag
 before sharing it.
 """
 
-import re
 import sys
 
 from playwright.sync_api import sync_playwright

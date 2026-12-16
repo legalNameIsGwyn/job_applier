@@ -16,7 +16,7 @@ from typing import Callable
 
 import config.apply_settings as _cfg
 from core import control, runlog
-from core.console import tag
+from console.lines import tag
 from core.stop import wait
 
 SLICE_SECONDS = 5.0

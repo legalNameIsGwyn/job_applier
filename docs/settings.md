@@ -116,9 +116,9 @@ Colors only appear in a terminal, never when `NO_COLOR` is set. `CONSOLE_COLOR` 
 
 To change a color:
 
-1. `python -m core.console --colors` lists the color names (add `all` for the numbers 0-255).
+1. `python -m console.demo --colors` lists the color names (add `all` for the numbers 0-255).
 2. In `config/theme.py`, edit `CONSOLE_COLORS` (parts of the output) or `CONSOLE_TAG_COLORS` (the `[TAG]` labels). A value is a name, a number 0-255, or `"#rrggbb"`. `"auto"` (suitability, compat) means green / yellow / gray by how high the number is.
-3. `python -m core.console` prints a sample of every kind of output so you can check the result without running the pipeline.
+3. `python -m console.demo` prints a sample of every kind of output so you can check the result without running the pipeline.
 
 A line you delete from either dictionary falls back to its default. A profile can override them like any other setting.
 
