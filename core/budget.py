@@ -87,12 +87,6 @@ def start_cycle() -> int | None:
     return _cycle_left
 
 
-def end_cycles() -> None:
-    """Back to no per-cycle limit (used by tests)."""
-    global _cycle_left
-    _cycle_left = None
-
-
 def linkedin_allowance() -> int:
     """How many LinkedIn pages may be opened right now: the smaller of what is left today and what is left this cycle."""
     left = []

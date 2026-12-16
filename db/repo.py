@@ -1,4 +1,4 @@
-"""Saving jobs, scores and applications. Same function names as the old core/db.py, but every
+"""Saving jobs, scores and applications. Same function names as the module it replaced, but every
 score is stored for the active profile (db.session.select_profile)."""
 
 import json

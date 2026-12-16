@@ -1,4 +1,4 @@
-"""Application tracking (replaces core/tracking.py). Same functions; rows come back as dicts."""
+"""Application tracking. Rows come back as dicts."""
 
 from datetime import date, datetime, timedelta, timezone
 

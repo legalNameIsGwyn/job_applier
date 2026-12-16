@@ -9,7 +9,7 @@ Turn it off with CSV_LOG = False in config/settings.py. CSV_FORMAT = "xlsx" (def
 If CSV_FORMAT is "xlsx" and there is no applications.xlsx yet but an applications.csv is beside it,
 the CSV's rows are imported the first time the list is written. The CSV itself is left untouched.
 
-The function names (log_job, known_urls, handled_urls, sync_statuses, open_rows, update_rows, read_rows,
+The function names (log_job, known_urls, handled_urls, open_rows, update_rows, read_rows,
 write_cells, csv_path) are the same for both formats, so nothing else in the project cares which one is in use.
 
 Status sync: the status, changed_by and notes columns are kept in step with the database by core/sheet_sync.py
@@ -323,31 +323,6 @@ def handled_urls(path: Path | None = None) -> set[str]:
     if loaded is None:
         return set()
     return {_text(r.get("job_url")) for r in loaded[1] if _text(r.get("status")) and _text(r.get("job_url"))}
-
-
-def sync_statuses(labels: dict[str, str], path: Path | None = None, dry_run: bool = False) -> list[tuple[str, str]]:
-    """Fill BLANK status cells. labels maps job_url -> text. Never overwrites a cell you filled.
-
-    Returns the (job_url, text) pairs filled (or that would be, with dry_run).
-    """
-    path = path or csv_path()
-    if not enabled() or not log_exists(path):
-        return []
-    loaded = _try_load(path)
-    if loaded is None:
-        return []
-    fields, rows = loaded
-    if "status" not in fields:
-        return []
-    changed = []
-    for row in rows:
-        url = _text(row.get("job_url"))
-        if url in labels and not _text(row.get("status")):
-            row["status"] = labels[url]
-            changed.append((url, labels[url]))
-    if changed and not dry_run and not _save(path, _all_columns(fields), rows, "run it again"):
-        return []
-    return changed
 
 
 def read_rows(path: Path | None = None) -> list[dict] | None:

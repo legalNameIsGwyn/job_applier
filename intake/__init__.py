@@ -78,12 +78,3 @@ def identify(raw: str):
             return source, source.canonical(url)
     names = " and ".join(s.NAME.capitalize() for s in _sources())
     raise IntakeError(f"'{host}' isn't a site this command reads yet. Supported: {names}.")
-
-
-def fetch(raw: str) -> Posting:
-    """Check the link, read the posting, and note anything that came back empty."""
-    source, url = identify(raw)
-    posting = source.fetch(url)
-    for name in posting.missing():
-        posting.notes.append(f"no {name} found on the page")
-    return posting

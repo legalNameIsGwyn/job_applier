@@ -27,8 +27,7 @@ from applying.auto_mode import full_auto
 from core import runlog
 from core.console import tag
 
-MODES = ("off", "dry-run", "on")
-SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> MODES
+SUBMIT_MODES = {"off": "off", "dry-run": "dry-run", "safe-sites": "on", "all-sites": "on"}   # SUBMIT_MODE -> what the run does with a filled job
 KINDS = ("consent", "attestation")
 
 # On top of config.answers.NEVER_ANSWER (signature|certify|attest|under penalty): other wording of a legal statement.
