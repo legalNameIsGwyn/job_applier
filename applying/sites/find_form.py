@@ -1,5 +1,6 @@
 """Getting to the application form: opening the link, pressing Apply, and finding the frame that holds the form."""
 
+from applying.sites.popups import clear_popups
 from applying.sites.steps import visible
 from runtime import run_log
 
@@ -27,6 +28,7 @@ def open_standard_form(page, url: str, timeout_ms: int = 30000):
     page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
     for attempt in range(2):
         for _ in range(12):  # up to ~6 s for a script-built form to appear
+            clear_popups(page)
             frame = find_form_frame(page)
             if frame:
                 run_log.log("FORM", "form found", url=page.url, attempt=attempt + 1)
@@ -51,6 +53,7 @@ def open_generic_form(page, url, timeout_ms=30000):
     page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
     for attempt in range(3):
         for _ in range(10):  # up to ~5 s for a script-built form to appear
+            clear_popups(page)
             frame = find_form_frame(page, visible_only=True)
             if frame or needs_sign_in(page):
                 run_log.log("GENERIC", "form found" if frame else "sign-in page found", url=page.url, attempt=attempt + 1)

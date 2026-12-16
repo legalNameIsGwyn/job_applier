@@ -348,6 +348,13 @@ The one exception is a phone box that already holds only a country code (`+1`): 
 the page's styling (Ashby). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
 when no rule covers them. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
 
+**Popups.** When a popup covers the page in a `--parked` or `--url` run, you see its text and buttons and pick the one to
+press. Answer `y` to "Always press" and it is pressed for you from then on, on that site, also in `--full-auto`. Be sure
+before you do that with a consent popup: it agrees for you every time. Other runs leave an unknown popup alone; if the form
+can't be reached, the job is parked with the popup's text in the reason. Cookie banners are closed with reject or close,
+never accept. Sign-in boxes, bot checks and buttons such as Submit are never pressed. Your choices are in
+`data\popups.json`; see, add, remove or test them with `python -m tools.popups`. Self-test: `python -m tests.popups`
+
 **School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
 it picks "Other"; with no "Other" either, the question is yours.

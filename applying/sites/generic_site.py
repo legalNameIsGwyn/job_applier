@@ -22,6 +22,7 @@ from applying.park_reasons import NO_FORM, SIGN_IN, stop_or_ask
 from applying.run.notify import ping
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
 from applying.sites.form_scan_js import SCAN_JS
+from applying.sites.popups import clear_popups, popup_note
 from applying.sites.standard_form import fill_form
 from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log
 from runtime import run_log
@@ -89,6 +90,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
     last_signature, stuck = None, 0
     for step in range(1, max_steps + 1):
         page.wait_for_timeout(1500)
+        clear_popups(page, ask)
 
         if needs_sign_in(page):
             reply = stop_or_ask(SIGN_IN, "\n  This site wants you to sign in or create an account. Do that in the "
@@ -105,7 +107,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         frame = find_form_frame(page, visible_only=True) or frame
         if frame is None:
             reply = stop_or_ask(NO_FORM, "  I can't find a form on this page. Get to the application form in the "
-                                "browser, then press Enter (q = stop): ", ask, detail=urlsplit(page.url).netloc)
+                                "browser, then press Enter (q = stop): ", ask, detail=urlsplit(page.url).netloc + popup_note(page))
             if reply.strip().lower().startswith("q"):
                 return "noform"
             frame = find_form_frame(page, visible_only=True)
@@ -123,6 +125,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         if show_report:
             show_report(report)
 
+        clear_popups(page, ask)
         next_button, final = forward_buttons(page)
         run_log.log("GENERIC", "buttons", next=next_button is not None, final=final)
         if next_button is None:

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from applying.park_reasons import NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, stop_or_ask
 from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log, visible
+from applying.sites.popups import clear_popups
 from applying.sites.standard_form import fill_form
 from runtime import run_log
 from still_open.closed_text import closed_in_text
@@ -163,6 +164,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
     run_log.log("WORKDAY", "open page", url=link)
     page.goto(link, timeout=45000, wait_until="domcontentloaded")
     page.wait_for_timeout(3000)
+    clear_popups(page, ask)
     if closed_in_text(body_text(page)) and not visible(page.locator('[data-automation-id="adventureButton"]')):
         show("  This Workday posting says it is closed.")
         return "closed"
@@ -171,6 +173,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
     last_title, repeats = None, 0
     for _ in range(max_steps):
         page.wait_for_timeout(2000)
+        clear_popups(page, ask)
         if _needs_sign_in(page):
             stop_or_ask(SIGN_IN, "\n  Sign in or create your account for this employer in the browser window "
                         "(first time only), then press Enter here: ", ask, detail=urlsplit(page.url).netloc)

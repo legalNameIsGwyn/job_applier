@@ -122,6 +122,14 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `--recheck-links` | Search again for jobs marked "no link found" |
 | `--login` / `--login indeed` | Log in to LinkedIn (or Indeed) by hand, once |
 
+## Popups: `tools.popups`
+| Command | Meaning |
+|---|---|
+| `python -m tools.popups` | The popups it knows how to answer |
+| `python -m tools.popups check URL` | Open the page hidden and say what it would do with each popup (presses no popup button). `--apply` presses the page's Apply button first |
+| `python -m tools.popups add "words on it" "Button"` | Press that button whenever a popup has those words (`--site jobs.example.com` = only there) |
+| `python -m tools.popups remove N` | Forget number N |
+
 ## See and change settings: `tools.settings`
 
 | Command | What it does |
