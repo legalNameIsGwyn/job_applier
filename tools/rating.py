@@ -31,7 +31,8 @@ import random
 import textwrap
 
 from config.settings import DB_PATH, MIN_RATINGS
-from core.calibration import apply_calibration_to_db, fit_calibration, keyword_score
+from scoring.calibration import apply_calibration_to_db, fit_calibration
+from scoring.keyword_score import keyword_score
 from db.calibrations import DEFAULT_CALIBRATION, calibration_history, load_calibration, save_calibration
 from db import ratings as R
 from db.repo import init_db
@@ -42,12 +43,14 @@ from config.settings import (
 )
 
 from console.colors import paint
-from core.job_info import (
-    eligibility_flags, posting_summary, salary_from_text, special_notes, summary_points, years_range,
-)
+from filtering.years_of_experience import years_range
+from jobinfo.eligibility import eligibility_flags
+from jobinfo.notes import special_notes
+from jobinfo.salary import salary_from_text
+from jobinfo.summary import posting_summary, summary_points
 
-from core.filters import my_years_experience, years_gap_note
-from core.dedupe import description_words, similarity, title_key
+from filtering.years_of_experience import my_years_experience, years_gap_note
+from jobinfo.duplicates import description_words, similarity, title_key
 
 SIMILAR_HINT = 0.5  # show "possibly the same posting" at this much word overlap (same title only)
 

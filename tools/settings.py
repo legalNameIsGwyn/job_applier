@@ -428,7 +428,7 @@ def cmd_set(args) -> None:
 
 # ------------------------------------------------------------------------------------ why
 def cmd_why(args) -> None:
-    from core.filters import filter_reason
+    from filtering.title_company import filter_reason
     res = PL.active()
     profile = res.name if res else PL.DEFAULTS
     origins = res.origins if res else {}
@@ -458,7 +458,7 @@ def cmd_why(args) -> None:
         else:
             print(good("Stage 2 (after the description): the years of experience asked are allowed"))
         try:
-            from core.scorer import blocked_reason
+            from filtering.hard_blockers import blocked_reason
         except ImportError as e:
             print(warn(f"Stage 3 (clearance / citizenship) needs the {e.name} package, which isn't installed here: skipped."))
         else:

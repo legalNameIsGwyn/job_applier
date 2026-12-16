@@ -8,7 +8,8 @@ from config.settings import (
     HOURS_OLD, MAKE_DOCS, MAX_CONSECUTIVE_FAILURES, MAX_DOCS_PER_RUN, MIN_SCORE, RESULTS_WANTED,
 )
 from console.lines import banner, decision, note, say
-from core.scorer import load_resume, MODEL
+from scoring.resume_loader import load_resume
+from llm.ollama_client import MODEL
 from sheet.auto_sync import auto_sync
 from db.repo import init_db
 from db.session import active_profile_name

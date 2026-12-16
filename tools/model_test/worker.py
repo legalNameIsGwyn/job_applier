@@ -1,6 +1,6 @@
 """One test cell: one profile, one model, one posting. Run by runner.py as a subprocess, not by hand.
 
-A profile is fixed when the config loads, and the model is fixed when core.scorer is imported, so each
+A profile is fixed when the config loads, and the model is fixed when scoring.model_score is imported, so each
 (profile, model) pair needs a fresh Python process. This worker calls the program's own create_application()
 and only watches it (wrapping its model call and its steps to record what came back); it changes no behavior.
 Writes result.json next to the documents.
@@ -16,7 +16,8 @@ from pathlib import Path
 def _run(args, out: Path, result: dict) -> None:
     import documents.application_maker as am
     from config.settings import ACTIVE_PROFILE
-    from core.scorer import MODEL, load_resume
+    from scoring.resume_loader import load_resume
+    from llm.ollama_client import MODEL
 
     result["model_used"], result["profile_used"] = MODEL, ACTIVE_PROFILE
     if ACTIVE_PROFILE != args.profile:

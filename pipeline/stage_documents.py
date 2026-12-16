@@ -7,7 +7,7 @@ from still_open.manual_prompts import can_ask
 from console.lines import decision, job_head, say, step
 from sheet.file_io import sheet_enabled as csv_enabled, sheet_path
 from sheet.job_rows import add_job_row, known_urls
-from core.job_steps import make_documents
+from documents.documents_for_job import make_documents
 from runtime.ask import ask as ask_in_run
 from runtime.soft_ctrl_c import enable_soft_stop
 from runtime.stop_flag import Abandon, reset as reset_stop, stop_requested

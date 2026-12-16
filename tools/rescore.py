@@ -21,11 +21,13 @@ job that already had a score, the old score is kept. Your hand ratings are never
 import argparse
  
 from config.settings import DB_PATH, MAX_CONSECUTIVE_FAILURES
-from core.calibration import blend, keyword_score
-from core.compat import compute as compute_compat
+from scoring.calibration import blend
+from scoring.keyword_score import keyword_score
+from scoring.compat_model import compute as compute_compat
 from console.prompts import confirm
-from core.filters import filter_reason
-from core.scorer import MODEL, score_job
+from filtering.title_company import filter_reason
+from scoring.model_score import score_job
+from llm.ollama_client import MODEL
 from db.calibrations import load_calibration
 from db.queries import jobs_for_rescore
 from db.repo import FAILED_SCORE, init_db, save_job

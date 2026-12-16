@@ -6,10 +6,10 @@ backslash once, e.g. r"\bsenior\b".
 This file has two parts: EVERYDAY SETTINGS first (the ones you will actually change), then ADVANCED (usually left alone).
 
 WHERE EACH RULE IS USED (a job meets them in this order)
-  1. Before the description is fetched:  BLOCKED_TITLE_WORDS, LEVEL_SUFFIX_PATTERN, BLOCKED_COMPANIES   (core/filters.py)
-  2. After the description is fetched:   MAX_MIN_YEARS                                                  (core/filters.py)
-  3. While scoring (the score becomes 0): BLOCKER_PATTERNS, unless NO_BLOCKER_PATTERN matches            (core/scorer.py)
-  4. In the detailed check:              HARD_REQ_KINDS, HARD_REQ_CAP, DROP_ON_MISSING_KINDS            (core/compat.py; set in config/settings.py)
+  1. Before the description is fetched:  BLOCKED_TITLE_WORDS, LEVEL_SUFFIX_PATTERN, BLOCKED_COMPANIES   (filtering/title_company.py)
+  2. After the description is fetched:   MAX_MIN_YEARS                                                  (filtering/title_company.py)
+  3. While scoring (the score becomes 0): BLOCKER_PATTERNS, unless NO_BLOCKER_PATTERN matches            (scoring/model_score.py)
+  4. In the detailed check:              HARD_REQ_KINDS, HARD_REQ_CAP, DROP_ON_MISSING_KINDS            (scoring/compat_math.py; set in config/settings.py)
 
 WHICH VALUE WINS: a profile's profile.py beats this file. A list set there REPLACES the whole list here, so a profile
 that sets BLOCKED_TITLE_WORDS = ["lead"] no longer blocks "senior" unless it lists it too.

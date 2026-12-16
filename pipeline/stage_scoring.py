@@ -3,12 +3,14 @@
 from dataclasses import dataclass
 
 from config.settings import MAX_CONSECUTIVE_FAILURES
-from core.compat import drop_reason
+from filtering.hard_blockers import drop_reason
 from console.lines import decision, job_head, step, tag
-from core.dedupe import duplicate_gap, load_known
-from core.filters import filter_reason
-from core.job_steps import applicant_limit_reason, score_and_blend
-from core.scorer import blocked_reason, MODEL
+from jobinfo.duplicates import duplicate_gap, load_known
+from filtering.title_company import filter_reason
+from filtering.applicant_limit import applicant_limit_reason
+from scoring.score_one_job import score_and_blend
+from filtering.hard_blockers import blocked_reason
+from llm.ollama_client import MODEL
 from runtime.soft_ctrl_c import enable_soft_stop
 from runtime.stop_flag import reset as reset_stop, stop_requested
 from db.calibrations import load_calibration

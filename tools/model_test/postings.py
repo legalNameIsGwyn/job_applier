@@ -90,24 +90,25 @@ def parse_linkedin_header(page: str) -> dict:
 
 
 def from_linkedin(urls: list[str]) -> list[dict]:
-    """Live LinkedIn postings, fetched with the scraper's own functions (core/scraper.py)."""
-    from core import scraper as s   # its private helpers are reused so the tester and find.py read pages the same way
-    session = s.requests.Session()
+    """Live LinkedIn postings, fetched with the scraper's own functions (scraping/linkedin_page.py)."""
+    import scraping.linkedin_page as s   # the tester and find.py read pages the same way
+    import requests
+    session = requests.Session()
     session.headers.update(s.REQUEST_HEADERS)
     found = []
     for url in urls:
-        job_id = s._linkedin_job_id(url)
+        job_id = s.linkedin_job_id(url)
         if not job_id:
             raise ValueError(f"{url} is not a linkedin.com/jobs/view/... link")
         try:
-            page = s._fetch_linkedin_page(session, job_id)
-        except s._PostingGone:
+            page = s.fetch_page(session, job_id)
+        except s.PostingGone:
             raise ValueError(f"{url}: LinkedIn says this posting no longer exists") from None
-        except s.requests.RequestException as e:
+        except requests.RequestException as e:
             raise ValueError(f"{url}: could not reach LinkedIn ({type(e).__name__}). Check your connection.") from None
-        except s._RateLimited:
+        except s.RateLimited:
             raise ValueError("LinkedIn is rate limiting requests right now; wait a while and try again") from None
-        description = s._parse_linkedin_description(page)
+        description = s.parse_description(page)
         head = parse_linkedin_header(page)
         missing = [k for k, v in (("title", head["title"]), ("company", head["company"]), ("description", description)) if not v]
         if missing:

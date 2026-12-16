@@ -2,7 +2,7 @@
 
 # How it works
 
-## Filters (`core\filters.py`)
+## Filters (`filtering\title_company.py`)
 
 ### Changing the filters
 
@@ -21,7 +21,7 @@ A profile's list **replaces** the global one, so copy the whole list and then ad
 After a change:
 
 1. `python -m tools.profile check NAME` catches bad regexes and misspelled setting names.
-2. Try a title: `python -c "from core.filters import filter_reason; print(filter_reason('Call Center Representative', 'Acme'))"` (`None` means the job would be kept).
+2. Try a title: `python -c "from filtering.title_company import filter_reason; print(filter_reason('Call Center Representative', 'Acme'))"` (`None` means the job would be kept).
 3. Jobs scraped from now on use the new rules. For jobs already saved, `python -m tools.check --filters` lists what the rules would now skip and asks before marking them; `apply.py` also skips them on every run.
 4. To loosen a rule, `python -m tools.rescore --include-filtered` re-checks jobs already marked `filtered` and scores the ones that now pass (uses the model).
 
@@ -40,9 +40,9 @@ reason, so they're never re-fetched. All the rules come from the active profile.
 - **Applicants** (needs the job page): LinkedIn jobs with more than `MAX_APPLICANTS` applicants are skipped.
   "Be among the first 25 applicants" counts as unknown, and `KEEP_UNKNOWN_APPLICANTS` decides whether those are kept.
   `MAX_APPLICANTS = None` turns it off.
-- **Duplicates** (`core\dedupe.py`): the same posting listed twice (same title, and the same company and place, or
+- **Duplicates** (`jobinfo\duplicates.py`): the same posting listed twice (same title, and the same company and place, or
   nearly identical text) is saved with status `duplicate`, score 0, and left out of ratings, rankings and
-  applications. `find.py` checks each new job; `python -m core.dedupe` cleans up what is already in the database
+  applications. `find.py` checks each new job; `python -m jobinfo.duplicates` cleans up what is already in the database
   (`--dry-run` to look first).
 - **Hard blockers:** a security clearance or U.S. citizenship requirement is checked on the title in the pre-filter (for example
   "(w/ active Secret)"), so no description is downloaded for it, and again on the description right after it is downloaded, before any model call. The job is saved with status `blocked`, the reason and **no description**,
@@ -66,7 +66,7 @@ reason, so they're never re-fetched. All the rules come from the active profile.
   resume doesn't show drops the job the same way (status `blocked`, no description). Licenses and certifications are only
   flagged as missing. Add `"work_authorization"` to `DROP_ON_MISSING_KINDS` in your profile to drop those too.
 
-## Scoring (`core\scorer.py`, `core\calibration.py`)
+## Scoring (`scoring\model_score.py`, `scoring\calibration.py`)
 
 1. **Hard rejects in code:** postings matching `BLOCKER_PATTERNS` (security clearance wordings such as "Secret-level clearance",
    "TS clearance", "Public Trust", "access to classified information"; and "U.S. citizen" wordings) score 0 without calling
@@ -95,7 +95,7 @@ If scoring fails `MAX_CONSECUTIVE_FAILURES` times in a row (usually because Olla
 and skips the documents stage with a one-line notice instead of making more failing model calls. Start Ollama and run
 again; jobs that failed are retried.
 
-## Compatibility percentage (`core\compat.py`)
+## Compatibility percentage (`scoring\compat_math.py`)
 
 Each scored job gets two numbers:
 

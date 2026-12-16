@@ -189,7 +189,7 @@ A job already in your database with a score is reused, not read and scored again
 ## Maintenance
 | Command | Meaning |
 |---|---|
-| `python -m core.dedupe` | Mark duplicate postings already in the database (`--dry-run` to look first) |
+| `python -m jobinfo.duplicates` | Mark duplicate postings already in the database (`--dry-run` to look first) |
 | `python -m tools.csv_sync` | Sync the `status` and `notes` columns of `applications.xlsx` with the database, both ways (`--dry-run` to look first) |
 | `python -m tools.csv_sync --resolve` | Compare and choose where you and the program both changed a job's status |
 | `python -m tools.clear db` | Empty the jobs database (backup copy first) |

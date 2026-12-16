@@ -54,7 +54,7 @@ def save_job(
     status:        defaults to "scored" or "scoring_failed"; "filtered" and "duplicate" are passed in
     duplicate_of:  with status="duplicate", the job_url of the posting this copies. A duplicate is
                    flagged on the job itself and gets no score row; its real scores aren't overwritten.
-    compat:        core.compat.compute(...) result: pct, detail_pct, missing, capped. Left alone when None.
+    compat:        scoring.compat_model.compute(...) result: pct, detail_pct, missing, capped. Left alone when None.
     """
     failed = score["match_score"] < 0
     status = status or ("scoring_failed" if failed else "scored")

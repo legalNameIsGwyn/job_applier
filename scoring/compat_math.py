@@ -1,12 +1,11 @@
-"""Compatibility percentage: how much of a posting your resume covers.
+"""Compatibility percentage: how much of a posting your resume covers. Plain code, no model.
 
 Two numbers are worked out so you can compare them:
 
   rough     free. matched_skills / (matched_skills + gaps) from the scoring call. Computed for every scored job.
-  detailed  one extra model call. The model only READS THE POSTING and lists its requirements (required or
-            preferred). It never sees your resume. This file then checks each requirement against your resume
-            in plain code, so the same resume and posting always give the same answer. Only for jobs at or above
-            MIN_SCORE (switch it off with COMPAT_DETAIL = False).
+  detailed  needs the posting's requirements as a list, which a model reads out of it (scoring/compat_model.py). This
+            file then checks each requirement against your resume, so the same resume and posting always give the
+            same answer.
 
 The detailed percentage is capped at HARD_REQ_CAP when the posting REQUIRES something in HARD_REQ_KINDS
 (clearance, work authorization, a license or certification) that your resume doesn't show. A degree is
@@ -18,47 +17,17 @@ Nothing here changes the 0-10 match score; it only adds the percentages and the 
 import re
 
 import config.keywords as _keywords
-from config.prompts import COMPAT_PROMPT
-from config.settings import (
-    COMPAT_DETAIL, DESCRIPTION_CHARS_SCORING, DROP_ON_MISSING_KINDS, HARD_REQ_CAP, HARD_REQ_KINDS, MIN_SCORE,
-    SCORING_TEMPERATURE,
-)
-from console.lines import tag
+from config.settings import HARD_REQ_CAP, HARD_REQ_KINDS
 
 KINDS = ("skill", "experience", "education", "clearance", "work_authorization", "license_or_certification", "other")
 MAX_REQUIREMENTS = 20
 _MET_VALUE = {"yes": 1.0, "partial": 0.5, "no": 0.0}
-
-COMPAT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "requirements": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string"},
-                    "kind": {"type": "string", "enum": list(KINDS)},
-                    "required": {"type": "boolean"},
-                },
-                "required": ["text", "kind", "required"],
-            },
-        }
-    },
-    "required": ["requirements"],
-}
-
-
-# ------------------------------------------------------------------------------------ rough
 
 
 def rough_pct(matched, gaps) -> float | None:
     """Share of (matched skills + gaps) that are matched, 0-100. None when the model listed neither."""
     m, g = len(matched or []), len(gaps or [])
     return round(100 * m / (m + g), 1) if m + g else None
-
-
-# --------------------------------------------------------------------------------- detailed
 
 
 # Words that say nothing about WHICH skill is asked for. They are ignored when matching a requirement.
@@ -241,95 +210,3 @@ def detailed_result(reqs: list[dict], cap: float = HARD_REQ_CAP, hard_kinds=None
                for r in reqs if r["met"] == "no"]
     missing.sort(key=lambda m: (not m["hard"], not m["required"]))   # hard blockers, then required, then preferred
     return {"detail_pct": round(pct, 1), "missing": missing, "capped": capped}
-
-
-def drop_reason(compat: dict | None, kinds=None) -> str | None:
-    """Why a job should be dropped after the detailed check, or None to keep it.
-
-    A required item whose kind is in DROP_ON_MISSING_KINDS (clearance by default) that you don't have drops the job.
-    The text keeps "(auto-rejected)" because the ratings and calibration tools look for it.
-    """
-    kinds = DROP_ON_MISSING_KINDS if kinds is None else kinds
-    for m in (compat or {}).get("missing", []):
-        if m.get("required") and m.get("kind") in kinds:
-            return f'Requires {m["text"]} (auto-rejected)'
-    return None
-
-
-def _ask_model(prompt: str) -> dict:
-    from core.scorer import MODEL, client, extract_json   # imported here so the maths above works without Ollama
-    args = dict(model=MODEL, messages=[{"role": "user", "content": prompt}], format=COMPAT_SCHEMA,
-                options={"temperature": SCORING_TEMPERATURE})
-    try:
-        response = client.chat(think=False, **args)
-    except TypeError:   # older ollama package without the think argument
-        response = client.chat(**args)
-    return extract_json(response.message.content)
-
-
-def detailed(job: dict, resume: dict | None = None, ask=None) -> dict | None:
-    """The detailed check for one job. `ask(prompt) -> dict` is the model call (a stand-in in tests)."""
-    if resume is None:
-        from core.scorer import load_resume
-        resume = load_resume()
-    values = dict(job_title=job.get("title", ""), company=job.get("company", ""),
-                  description=(job.get("description") or "")[:DESCRIPTION_CHARS_SCORING],
-                  max_requirements=MAX_REQUIREMENTS)
-    try:
-        prompt = COMPAT_PROMPT.format(**values)
-    except (KeyError, IndexError, ValueError) as e:
-        raise ValueError(f"COMPAT_PROMPT in config/prompts.py has a problem ({e!r}). "
-                         f"Allowed placeholders: {', '.join('{' + k + '}' for k in values)}. "
-                         "Write a literal brace as {{ or }}.") from None
-    return detailed_result(judge_all(clean_requirements((ask or _ask_model)(prompt)), resume))
-
-
-# --------------------------------------------------------------------------------- the entry point
-
-
-def compute(job: dict, score: dict, final_score: float, resume: dict | None = None, ask=None) -> dict:
-    """Everything save_job(compat=...) needs. All four keys are always present, so a re-score replaces old values.
-
-    job:         title, company, description
-    score:       the scorer's result (matched_skills, gaps)
-    final_score: the calibrated 0-10 score; jobs below MIN_SCORE get only the rough percentage
-    """
-    out = {"pct": None, "detail_pct": None, "missing": [], "capped": False}
-    if final_score <= 0:    # auto-rejected or failed: nothing to measure
-        return out
-    out["pct"] = rough_pct(score.get("matched_skills"), score.get("gaps"))
-    if COMPAT_DETAIL and final_score >= MIN_SCORE:
-        try:
-            result = detailed(job, resume, ask)
-            if result:
-                out.update(result)
-        except Exception as e:   # the extra check must never cost a job its score
-            tag("COMPAT", f"Detailed check skipped for '{job.get('title', '')[:40]}': {e}")
-    return out
-
-
-# ----------------------------------------------------------------------------- text for display
-
-
-def compat_label(job: dict) -> str:
-    """'72% rough / 58% detailed (capped)' from a job dict (queries.get_jobs), or '' when there is none."""
-    parts = []
-    if job.get("compat_pct") is not None:
-        parts.append(f"{job['compat_pct']:g}% rough")
-    if job.get("compat_detail_pct") is not None:
-        parts.append(f"{job['compat_detail_pct']:g}% detailed" + (" (capped)" if job.get("compat_capped") else ""))
-    return " / ".join(parts)
-
-
-def describe(result: dict) -> str:
-    """The same label from compute()'s result, for the line printed while scoring."""
-    return compat_label({"compat_pct": result.get("pct"), "compat_detail_pct": result.get("detail_pct"),
-                         "compat_capped": result.get("capped")})
-
-
-def missing_label(job: dict) -> str:
-    """'[HARD] Security clearance; [LICENSE] Driver's license; Kubernetes' from a job dict, or '' when nothing is missing."""
-    items = [m for m in (job.get("compat_missing") or []) if isinstance(m, dict) and m.get("text")]
-    def prefix(m):
-        return "[HARD] " if m.get("hard") else "[LICENSE] " if m.get("kind") == "license_or_certification" else ""
-    return "; ".join(prefix(m) + m["text"] for m in items)

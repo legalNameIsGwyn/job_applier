@@ -7,7 +7,8 @@ from runtime import run_log
 from console.colors import paint
 from console.layout import INDENT, section, wrap
 from console.lines import banner, decision, say, tag
-from core.scorer import load_resume, MODEL
+from scoring.resume_loader import load_resume
+from llm.ollama_client import MODEL
 from db.session import active_profile_name
 
 # Color of where a filled answer came from; the same words are written to fill_report.txt.

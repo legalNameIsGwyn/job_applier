@@ -1,45 +1,14 @@
-"""Score calibration: blend the model's score with a keyword score, tuned to your hand ratings.
-
-final score = a * (w * model_score + (1 - w) * keyword_score) + b      (clipped to 0-10)
-
-Before you have rated any jobs the defaults are w = DEFAULT_MODEL_WEIGHT, a = 1, b = 0
-(config/settings.py). Each time you hand-rate jobs with rating.py, w, a and b are fitted to
-ALL your ratings so far, and the new fit is ADDED to the history in calibration.json; the
-latest one is the one in use. Past fits are kept, so you can watch the agreement improve.
-
-A model score of 0 always stays 0 (clearance, citizenship, green card). It is a hard
-disqualifier, not a low match, so it is never blended up.
-"""
+"""KEEP"""
 
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
-from documents.application_maker import matched_skills, missing_terms
 from config.settings import DB_PATH, DEFAULT_MODEL_WEIGHT, FULL_TRUST_RATINGS, MIN_RATINGS
-from core.scorer import load_resume
 from db.calibrations import load_calibration, recalc_rows, update_final_scores
-
-
-# ------------------------------------------------------------------ keyword score
-
-
-def keyword_score(title: str, description: str, resume: dict | None = None) -> float:
-    """0-10 score from how many of your real skills the posting mentions.
-
-    h = skills of yours the posting mentions, m = common terms it asks for that you
-    don't have. score = 10 * h / (h + m + 2); the +2 stops a posting with one or two
-    keywords from scoring extremely high or low.
-    """
-    resume = resume or load_resume()
-    text = f"{title}\n{description or ''}"
-    h = len(matched_skills(text, resume.get("skills", [])))
-    m = len(missing_terms(text, resume))
-    return round(10 * h / (h + m + 2), 1)
-
-
-# ------------------------------------------------------------------- calibration
+from scoring.keyword_score import keyword_score
+from scoring.resume_loader import load_resume
 
 
 def blend(model_score: float, kw_score: float, cal: dict | None = None) -> float:
@@ -49,9 +18,6 @@ def blend(model_score: float, kw_score: float, cal: dict | None = None) -> float
     cal = cal or load_calibration()
     z = cal["w_model"] * model_score + (1 - cal["w_model"]) * (kw_score or 0.0)
     return round(float(np.clip(cal["a"] * z + cal["b"], 0.0, 10.0)), 1)
-
-
-# ----------------------------------------------------------------------- fitting
 
 
 def spearman(x, y) -> float:

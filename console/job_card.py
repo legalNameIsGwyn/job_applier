@@ -127,7 +127,10 @@ def job_block(job: dict, mode: str | None = None, meta: list[tuple[str, str]] | 
     meta: optional (label, value) pairs for one gray line under the numbers, e.g. [("db id", "11")].
     plain_link: show the full URL as text instead of the clickable "open posting".
     """
-    from core.job_info import eligibility_flags, posting_summary, salary_from_text, special_notes, summary_points
+    from jobinfo.eligibility import eligibility_flags
+    from jobinfo.notes import special_notes
+    from jobinfo.salary import salary_from_text
+    from jobinfo.summary import posting_summary, summary_points
 
     desc = job.get("description") or ""
     url = job["apply_url"] if (job.get("apply_url") or "").startswith("http") else job.get("job_url", "")

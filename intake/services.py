@@ -58,8 +58,8 @@ class Services:
 
     # ---- scoring, filters, duplicates
     def score(self, job):
-        """The same steps find.py runs for each job (core/job_steps.py): model score, blended with keywords, then the detailed check."""
-        from core.job_steps import score_and_blend
+        """The same steps find.py runs for each job (scoring/score_one_job.py): model score, blended with keywords, then the detailed check."""
+        from scoring.score_one_job import score_and_blend
         from db.calibrations import load_calibration
         return score_and_blend(job, load_calibration())
 
@@ -71,9 +71,9 @@ class Services:
 
     def filter_reasons(self, job, posting):
         """What your rules say about this job. posting is what was just read from the page (None for a saved job)."""
-        from core.filters import filter_reason
-        from core.job_steps import applicant_limit_reason
-        from core.scorer import blocked_reason
+        from filtering.title_company import filter_reason
+        from filtering.applicant_limit import applicant_limit_reason
+        from filtering.hard_blockers import blocked_reason
         found = []
         for reason in (blocked_reason(job["title"], job["description"]),
                        filter_reason(job["title"], job["company"], job["description"])):
@@ -86,7 +86,7 @@ class Services:
         return found
 
     def late_reason(self, compat):
-        from core.compat import drop_reason
+        from filtering.hard_blockers import drop_reason
         reason = drop_reason(compat)
         return _short(reason) if reason else None
 
@@ -94,7 +94,7 @@ class Services:
         return float(settings.MIN_SCORE)
 
     def duplicate_of(self, job):
-        from core.dedupe import is_duplicate, load_known, title_key
+        from jobinfo.duplicates import is_duplicate, load_known, title_key
         known = load_known()
         return next((k for k in known.by_title.get(title_key(job["title"]), [])
                      if k.get("job_url") != job["job_url"] and is_duplicate(job, k)), None)
@@ -102,7 +102,7 @@ class Services:
     # ---- documents
     def docs(self, row):
         """(folder name, whether it was just made). The same step main.generate_documents runs for each job."""
-        from core.job_steps import make_documents
+        from documents.documents_for_job import make_documents
         from documents.application_maker import job_folder
         review = bool(getattr(settings, "REVIEW_BRIDGES", False))
         made, _rows = make_documents(row, review=review)

@@ -19,7 +19,7 @@ from config.settings import MAX_CONSECUTIVE_FAILURES
 from runtime import control_file, daily_limits, pacing, run_log
 from console.job_card import fmt_score
 from console.lines import decision, job_head, note, step, tag
-from core.filters import filter_reason
+from filtering.title_company import filter_reason
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop, stop_requested
 from db.queries import get_candidates

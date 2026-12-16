@@ -44,7 +44,7 @@ def _first(soup, selectors: list[str]) -> str:
 def parse(html: str, url: str) -> Posting:
     """A Posting from LinkedIn's public job page HTML. Fields the page doesn't have stay empty."""
     from bs4 import BeautifulSoup
-    from core import scraper   # its parsers are the ones the normal scrape uses
+    from scraping import linkedin_page   # its parsers are the ones the normal scrape uses
 
     soup = BeautifulSoup(html, "html.parser")
     posting = Posting(
@@ -53,10 +53,10 @@ def parse(html: str, url: str) -> Posting:
         company=_first(soup, ["a.topcard__org-name-link", "span.topcard__flavor:not(.topcard__flavor--bullet)",
                               "a.top-card-layout__company-url"]),
         location=_first(soup, ["span.topcard__flavor--bullet", "span.top-card-layout__bullet"]),
-        description=scraper._parse_linkedin_description(html),
-        apply_url=scraper._parse_linkedin_apply_link(html),
-        applicants=scraper._parse_linkedin_applicants(html),
-        closed=scraper._linkedin_page_says_closed(html),
+        description=linkedin_page.parse_description(html),
+        apply_url=linkedin_page.parse_apply_link(html),
+        applicants=linkedin_page.parse_applicants(html),
+        closed=linkedin_page.page_says_closed(html),
     )
     return posting
 
@@ -66,26 +66,26 @@ def fetch(url: str) -> Posting:
     try number, up to DESCRIPTION_FETCH_ATTEMPTS tries (both in config/settings.py). Ctrl-C ends the wait."""
     import requests
     from config.settings import DESCRIPTION_FETCH_ATTEMPTS, RATE_LIMIT_BACKOFF_SECONDS
-    from core import scraper
+    from scraping import linkedin_page
     from console.lines import tag
 
     session = requests.Session()
-    session.headers.update(scraper.REQUEST_HEADERS)
+    session.headers.update(linkedin_page.REQUEST_HEADERS)
     job_id = canonical(url).rsplit("/", 1)[-1]
     tries = max(1, int(DESCRIPTION_FETCH_ATTEMPTS))
     html = ""
     for attempt in range(1, tries + 1):
         try:
-            html = scraper._fetch_linkedin_page(session, job_id)
+            html = linkedin_page.fetch_page(session, job_id)
             break
-        except scraper._RateLimited:
+        except linkedin_page.RateLimited:
             if attempt == tries:
                 raise IntakeError(f"LinkedIn still says too many requests after {tries} tries. Wait a few minutes "
                                   "(or longer after heavy scraping) and try again.") from None
             wait = RATE_LIMIT_BACKOFF_SECONDS * attempt
             tag("ADDJOB", f"LinkedIn says too many requests (429). Waiting {wait}s... (try {attempt}/{tries}; Ctrl-C to give up)", "warn")
             _sleep(wait)
-        except scraper._PostingGone:
+        except linkedin_page.PostingGone:
             raise IntakeError("LinkedIn says this posting no longer exists.") from None
         except requests.RequestException as e:
             raise IntakeError(f"Couldn't reach LinkedIn ({e.__class__.__name__}). Check your connection.") from None

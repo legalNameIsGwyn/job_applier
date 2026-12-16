@@ -5,7 +5,7 @@ import asyncio
 import config.settings as _settings
 from still_open.recheck_new import mark_closed_elsewhere
 from console.lines import decision, step, tag
-from core.scraper import fill_missing_descriptions
+from scraping.descriptions import fill_missing_descriptions
 from runtime.soft_ctrl_c import soft_stop
 from runtime.stop_flag import reset as reset_stop, stop_requested
 from pipeline.rows import job_from_row, job_label, save_closed

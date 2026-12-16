@@ -1,8 +1,8 @@
 """Stage 2 of find.py: the title and company rules, before any description is downloaded."""
 
 from console.lines import say, step, tag
-from core.filters import filter_reason
-from core.scorer import blocked_reason
+from filtering.title_company import filter_reason
+from filtering.hard_blockers import blocked_reason
 from pipeline.rows import job_from_row, job_label, save_blocked, save_filtered, short_reason
 
 

@@ -1,5 +1,5 @@
 """Per-profile calibration history, in the database instead of calibration.json.
-Dicts have the same keys the JSON file used, so core/calibration.py's maths doesn't change."""
+Dicts have the same keys the JSON file used, so scoring/calibration.py's maths doesn't change."""
 
 from sqlalchemy import delete, select, update
 

@@ -42,9 +42,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-import config.keywords as _keywords
 import config.settings as _settings
-from config.keywords import COMMON_TERMS, SKILL_ALIASES
 from config.settings import (
     APPLICATION_FOLDER, APPLICATIONS_DIR, COVER_LETTER_FILENAME, COVER_LETTER_GREETING, COVER_LETTER_SIGN_OFF,
     DESCRIPTION_CHARS_WRITING, FONT, MAX_PROJECTS, NOTES_FILENAME, RESUME_FILENAME, TAILOR_MAX_SKILLS,
@@ -58,11 +56,13 @@ from config.writing_style import (
 from console.colors import paint
 from console.layout import INDENT, LABEL, wrap
 from console.lines import decision, job_head, say, step
-from core.compat import compat_label, missing_label
-from core.filters import years_shortfall
-from core.scorer import MODEL, client, extract_json, load_resume
 from db.queries import get_job_by_url, get_jobs
 from db.session import add_profile_arguments, apply_profile_arguments
+from filtering.years_of_experience import years_shortfall
+from llm.ollama_client import client, extract_json, MODEL
+from scoring.compat_labels import compat_label, missing_label
+from scoring.keyword_score import matched_skills, missing_terms
+from scoring.resume_loader import load_resume
 
 OUTPUT_DIR = Path(APPLICATIONS_DIR)
 MODES = ("standard", "bridge", "boilerplate")
@@ -70,7 +70,6 @@ TAILOR_MODE = getattr(_settings, "TAILOR_MODE", "auto")
 BRIDGE_BELOW = getattr(_settings, "TAILOR_AUTO_BRIDGE_BELOW", 70)            # auto: compatibility % under this -> bridge
 BOILERPLATE_BELOW = getattr(_settings, "TAILOR_AUTO_BOILERPLATE_BELOW", 30)  # auto: under this -> boilerplate
 MAX_BRIDGE_LINES = getattr(_settings, "MAX_BRIDGE_LINES", 2)
-
 TAILOR_SCHEMA = {
     "type": "object",
     "properties": {
@@ -80,13 +79,11 @@ TAILOR_SCHEMA = {
     },
     "required": ["summary", "relevant_skills", "project_names"],
 }
-
 LETTER_SCHEMA = {
     "type": "object",
     "properties": {"paragraphs": {"type": "array", "items": {"type": "string"}}},
     "required": ["paragraphs"],
 }
-
 BRIDGE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -102,12 +99,11 @@ BRIDGE_SCHEMA = {
     "required": ["bridges"],
 }
 
-# ------------------------------------------------------------------ writing style
+
 # Plain, specific writing without the usual AI tells. Rules go into the prompt,
 # then clean_style() fixes mechanical tells and slop_flags() catches the rest.
 
 # STYLE_RULES and SLOP_PATTERNS are edited in config/writing_style.py
-
 
 def clean_style(text: str) -> str:
     """Fix mechanical AI tells: curly quotes and em/en dashes."""
@@ -124,46 +120,6 @@ def slop_flags(text: str) -> list[str]:
         for m in re.finditer(pattern, text, re.I):
             flags.append(f"{label}: \"{m.group(0).strip()}\"")
     return flags
-
-
-# ------------------------------------------------------------- keyword matching
-# ATS software and AI screeners look for the posting's own terms. This finds which
-# of YOUR real skills the posting mentions (so they can be listed first and used in
-# the letter) and which common terms it asks for that you don't have. Nothing is ever
-# added to the resume from here; it only reorders and reports.
-
-# SKILL_ALIASES and COMMON_TERMS are edited in config/keywords.py
-
-
-# Terms that are also ordinary English words ("go above and beyond", "swift response"). They only
-# count when written exactly as given. Add more in config/keywords.py (CASE_SENSITIVE_TERMS).
-CASE_SENSITIVE_TERMS = set(getattr(_keywords, "CASE_SENSITIVE_TERMS", ("Go", "Swift")))
-
-
-def _term_regex(term: str) -> re.Pattern:
-    flags = 0 if term in CASE_SENSITIVE_TERMS else re.I
-    return re.compile(r"(?<![A-Za-z0-9+#.])" + re.escape(term) + r"(?![A-Za-z0-9+#])", flags)
-
-
-def matched_skills(job_text: str, skills: list[str]) -> list[str]:
-    """Resume skills the posting mentions, most-mentioned first (ties: earliest in the posting)."""
-    hits = []
-    for skill in skills:
-        starts = set()  # unique positions, so a skill that equals its own alias isn't counted twice
-        for term in [skill] + SKILL_ALIASES.get(skill, []):
-            starts.update(m.start() for m in _term_regex(term).finditer(job_text))
-        if starts:
-            hits.append((-len(starts), min(starts), skill))
-    return [s for _, _, s in sorted(hits)]
-
-
-def missing_terms(job_text: str, resume: dict) -> list[str]:
-    """Common terms the posting uses that no skill, alias or project on the resume covers."""
-    have = " ".join(resume.get("skills", []) + [t for p in resume.get("projects", []) for t in p.get("skills", [])])
-    return [t for t in COMMON_TERMS if _term_regex(t).search(job_text) and not _term_regex(t).search(have)]
-
-
-# --------------------------------------------------------------------------- LLM
 
 
 def _ask(prompt: str, schema: dict) -> dict:
@@ -209,7 +165,7 @@ def _fill(template_name: str, template: str, **values) -> str:
             "Write a literal brace as {{ or }}."
         ) from None
 
-# ------------------------------------------------------------------------------- bridges
+
 # A bridge is one honest sentence that ties something real on your resume to a requirement the posting
 # asks for and you lack ("I supported end users daily as a full stack developer"). It never claims the
 # requirement itself. Hard requirements (clearance, work authorization, licenses) are never bridged.
@@ -232,6 +188,7 @@ def choose_mode(job: dict, requested: str | None = None) -> tuple[str, str]:
         return "bridge", f"auto: compatibility {pct:g}%"
     return "boilerplate", f"auto: compatibility {pct:g}%"
 
+
 MODE_COLORS = {"standard": "green", "bridge": "orange", "boilerplate": "yellow"}
 
 
@@ -242,6 +199,7 @@ def bridge_line(b: dict, show_source: bool = False) -> None:
     pad = INDENT + " " * (LABEL + 1)
     line = b["line"] + (f"  [from: {b['source']}]" if show_source and b.get("source") else "")
     print(wrap(line, pad + paint("→ ", "gray"), pad + "  "))
+
 
 def _resume_facts(resume: dict, extras: bool = False) -> str:
     """Compact, duplicate-free view of the resume for prompts (and for number checking).
@@ -277,6 +235,7 @@ def _resume_facts(resume: dict, extras: bool = False) -> str:
         facts["interests"] = resume.get("interests", [])
         facts["transferable_experience"] = resume.get("transferable_experience", [])
     return json.dumps({k: v for k, v in facts.items() if v}, indent=1)
+
 
 def bridgeable_gaps(job: dict) -> list[str]:
     """Requirements worth bridging: the detailed check's missing list without hard blockers, else the model's gaps."""
@@ -354,6 +313,7 @@ def review_bridges(bridges: list[dict], ask=input) -> list[dict]:
                     kept.append({**b, "line": text})
                     break
     return kept
+
 
 def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list | None = None) -> dict:
     """Ask the model how to emphasize the resume for this job, then validate its choices.
@@ -525,9 +485,6 @@ def write_cover_letter(job: dict, resume: dict, mode: str = "standard",
     return paragraphs, warnings
 
 
-# ------------------------------------------------------------------- documents
-
-
 def _style_doc(doc: Document) -> None:
     section = doc.sections[0]
     section.page_width, section.page_height = Inches(8.5), Inches(11)
@@ -671,9 +628,6 @@ def build_cover_letter(resume: dict, job: dict, paragraphs: list[str], path: Pat
     _para(doc, resume["name"])
     _set_metadata(doc, resume, f"{resume['name']} - Cover Letter")
     doc.save(path)
-
-
-# ------------------------------------------------------------------------ driver
 
 
 def _slug(text: str, limit: int = 30) -> str:

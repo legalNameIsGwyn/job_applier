@@ -21,39 +21,41 @@ KEYS = ("match_score", "gaps", "compat_pct", "compat_detail_pct", "compat_missin
 
 
 def compute(job: dict) -> dict:
-    from core import compat
-    from core.scorer import load_resume, score_job
+    from filtering import hard_blockers
+    from scoring import compat_math, compat_model
+    from scoring.model_score import score_job
+    from scoring.resume_loader import load_resume
 
     from config.settings import MIN_SCORE
     resume = load_resume()
     score = score_job(job["title"], job["company"], job.get("location", ""), job["description"])
     out = {"match_score": score["match_score"], "matched_skills": score["matched_skills"], "gaps": score["gaps"],
-           "compat_pct": compat.rough_pct(score["matched_skills"], score["gaps"]),
+           "compat_pct": compat_math.rough_pct(score["matched_skills"], score["gaps"]),
            "compat_detail_pct": None, "compat_missing": [], "compat_capped": False,
            "requirements": [], "drop_reason": None, "blocked_reason": None, "min_score": MIN_SCORE}
     if score["match_score"] <= 0:   # auto-rejected (clearance and the like) before the model was asked: nothing to measure
         out["blocked_reason"] = (score["gaps"] or [None])[0]
         return out
 
-    # compat.detailed() only returns the totals; judge_all() holds each requirement's verdict, so watch it as it runs
-    judged, real_judge_all = [], compat.judge_all
+    # compat_model.detailed() only returns the totals; judge_all() holds each requirement's verdict, so watch it as it runs
+    judged, real_judge_all = [], compat_model.judge_all
 
     def watched_judge_all(reqs, res):
         verdicts = real_judge_all(reqs, res)
         judged.extend(verdicts)
         return verdicts
 
-    compat.judge_all = watched_judge_all
+    compat_model.judge_all = watched_judge_all
     try:
-        detail = compat.detailed(job, resume)
+        detail = compat_model.detailed(job, resume)
         if detail:
             out.update(compat_detail_pct=detail["detail_pct"], compat_missing=detail["missing"],
-                       compat_capped=detail["capped"], drop_reason=compat.drop_reason(detail))
+                       compat_capped=detail["capped"], drop_reason=hard_blockers.drop_reason(detail))
         out["requirements"] = [{k: r.get(k) for k in ("text", "kind", "required", "met")} for r in judged]
     except Exception as e:   # the real pipeline also carries on without the detailed check
         out["compat_error"] = f"{type(e).__name__}: {e}"
     finally:
-        compat.judge_all = real_judge_all
+        compat_model.judge_all = real_judge_all
     return out
 
 
@@ -70,7 +72,7 @@ def main() -> None:
     started = time.time()
     try:
         from config.settings import ACTIVE_PROFILE
-        from core.scorer import MODEL
+        from llm.ollama_client import MODEL
         result["model_used"], result["profile_used"] = MODEL, ACTIVE_PROFILE
         if ACTIVE_PROFILE != args.profile:
             raise RuntimeError(f"asked for profile '{args.profile}' but '{ACTIVE_PROFILE}' was loaded")

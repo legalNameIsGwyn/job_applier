@@ -20,4 +20,4 @@ def route_library_logs() -> None:
     """Send jobspy's own log messages through tag(). Its wording is kept; every message is shown."""
     lib = logging.getLogger("jobspy")
     lib.handlers = [h for h in lib.handlers if not isinstance(h, LibraryLogs)] + [LibraryLogs(logging.WARNING)]
-    lib.propagate = False   # otherwise the root handler (core/scorer.py) prints each message a second time
+    lib.propagate = False   # otherwise the root handler (scoring/model_score.py) prints each message a second time

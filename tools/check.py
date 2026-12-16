@@ -26,12 +26,12 @@ from sqlalchemy import select
 
 from config.settings import DB_PATH
 from console.prompts import confirm
-from core.compat import drop_reason
+from filtering.hard_blockers import drop_reason
 from console.colors import paint
 from console.layout import INDENT, link, section
 from console.lines import tag
-from core.filters import filter_reason
-from core.scorer import blocked_reason
+from filtering.title_company import filter_reason
+from filtering.hard_blockers import blocked_reason
 from db.models import Application, Job, JobScore
 from db.repo import init_db
 from db.session import (
@@ -165,7 +165,7 @@ def _show_filtered(found: list, show_all: bool = False, per_group: int = 15) -> 
 def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
     """Filter saved jobs that the current filter rules would have skipped. No model calls.
 
-    Checks this profile's scored and failed jobs against core.filters.filter_reason: title, company and, when the
+    Checks this profile's scored and failed jobs against filtering.title_company.filter_reason: title, company and, when the
     job has a saved description, years of experience. Jobs you already have an application for are left alone.
     A filtered job gets status 'filtered', score 0 and the reason; its description is kept.
     Returns counts: filtered.

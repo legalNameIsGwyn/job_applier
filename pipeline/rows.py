@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from core.job_info import format_salary
+from jobinfo.salary import format_salary
 from db.repo import save_job
 
 
