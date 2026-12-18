@@ -1,6 +1,5 @@
 """Laying out the resume and the cover letter as Word files. Text comes in finished; nothing is decided here."""
 
-from datetime import date
 from math import ceil
 from pathlib import Path
 
@@ -178,15 +177,11 @@ def _resume_doc(resume: dict, tailored: dict, project_names: list[str]) -> Docum
 
 
 def build_cover_letter(resume: dict, job: dict, paragraphs: list[str], path: Path) -> None:
+    """Greeting, body, sign-off and name only: no contact header, date or recipient block.
+    job is unused now; it stays so existing callers keep working."""
     doc = Document()
     _style_doc(doc)
     doc.styles["Normal"].font.size = Pt(11)
-    _header(doc, resume)
-    _para(doc, date.today().strftime("%B %d, %Y").replace(" 0", " "), before=10, after=8)
-    _para(doc, "Hiring Team", after=0)
-    _para(doc, job["company"], after=0)
-    if job.get("location"):
-        _para(doc, job["location"], after=10)
     _para(doc, COVER_LETTER_GREETING, after=8)
     for p in paragraphs:
         _para(doc, p, after=8)
