@@ -10,7 +10,7 @@ is sent to a cloud model.
 
 ```
 python find.py                       (semi-auto: this is all you need)
-   scrape (LinkedIn, Indeed)
+   scrape (LinkedIn, Indeed, optionally freehire)
    -> filter by title / company rules
    -> fetch LinkedIn descriptions (and applicant counts)
    -> filter by years of experience required and by number of applicants
@@ -188,6 +188,24 @@ python apply.py --url <job link> --submit   # fill one job, review it, then answ
 
 ---
 
+## freehire
+
+[freehire](https://freehire.me) is a free job aggregator with a public API (no key or account, for personal use).
+Add `"freehire"` to `SITES` in `config/settings.py` (or a profile) and `python find.py` searches it alongside the
+others, in every place in `LOCATIONS`. Its search results already carry the full description, so no page is downloaded
+per job. Extra filters (country, remote, seniority...) go in `FREEHIRE_FILTERS`.
+
+Found a job on freehire yourself? `tools.addjob` takes its link like a LinkedIn or Indeed one:
+
+```powershell
+python -m tools.addjob https://freehire.me/jobs/python-developer-acme-1a2b --no-apply
+```
+
+When you apply, `apply.py` follows freehire's apply link once to find the employer's page. Jobs freehire copied
+from LinkedIn or Indeed lead back there, so those need `--set-url` with the employer's link, like LinkedIn jobs do.
+
+---
+
 ## Status sync (sheet and database)
 
 `applications.xlsx` and the database keep the same status for every job, in both directions. Type a status in the
@@ -280,6 +298,8 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **No descriptions / many jobs skipped / HTTP 429:** LinkedIn is rate limiting. The scraper backs off and stops after
   repeated 429s. Wait a while, lower `LINKEDIN_RESULTS_WANTED`, search fewer terms, or run `find.py` less often.
 - **Indeed returns odd results or errors:** remove `"indeed"` from `SITES`.
+- **freehire finds nothing for a place:** freehire filters by city (the part of each place before the comma).
+  Name a wider area in `FREEHIRE_FILTERS` instead, e.g. `{"countries": "us"}` or `{"work_mode": "remote"}`.
 - **Fewer jobs than expected:** the applicant filter may be skipping them (look for `[FILTER] ... applicants` lines), or
   they are already in the applications list. Raise `MAX_APPLICANTS` or set it to `None`.
 - **No new documents for a job:** it is already in `applications.xlsx`, has a folder, was applied to or closed, or scores

@@ -173,7 +173,7 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 
 ## Add a job from its link: `tools.addjob`
 
-Takes a LinkedIn or Indeed job link, adds the job to your database under the active profile (`--profile NAME`), makes its resume
+Takes a LinkedIn, Indeed or freehire job link, adds the job to your database under the active profile (`--profile NAME`), makes its resume
 and cover letter, and applies. Steps: check the link, read the posting, score it, show which of your filters would have skipped it,
 make the documents, apply.
 

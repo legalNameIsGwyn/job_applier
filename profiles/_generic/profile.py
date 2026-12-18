@@ -22,7 +22,8 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 # LOCATION = "Norfolk, VA"
 # LOCATIONS = ["Norfolk, VA", "Lomita, CA"]   # several places; each job is applied to with the first address listed
 #                                             # for the place that found it (contact.addresses in resume.json)
-# SITES = ["linkedin", "indeed"]
+# SITES = ["linkedin", "indeed"]     # "freehire" is a third choice
+# FREEHIRE_FILTERS = {"countries": "us", "seniority": ["junior", "middle"]}   # extra freehire filters (see config/settings.py)
 # RESULTS_WANTED = 50            # per site, per search term
 # HOURS_OLD = 72                 # only postings newer than this
 # LINKEDIN_RESULTS_WANTED = 50

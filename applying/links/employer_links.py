@@ -6,7 +6,19 @@ from config.apply_settings import ENABLED_SITES, FIND_LINKS_MAX
 from config.settings import DB_PATH
 from db.writes import clear_missing_link_markers
 from db.writes import set_apply_url
+from scraping import freehire
 from views import ui
+
+
+def follow_freehire_link(job: dict) -> None:
+    """A freehire job with no apply_url yet: follow freehire's apply redirect once to find the page it leads to
+    (the employer's posting, or the board freehire found it on), and save it as the job's apply_url."""
+    if job.get("apply_url") or not freehire.is_freehire_link(job.get("job_url")):
+        return
+    link = freehire.resolve_apply_link(job["job_url"])
+    if link:
+        set_apply_url(job["job_url"], link)
+        job["apply_url"] = link
 
 
 def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
@@ -14,7 +26,9 @@ def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
 
     Uses the employer's own link (apply_url) when there is one; otherwise the job-board link,
     which only works if that link itself is a Greenhouse / Lever / Ashby page.
+    A freehire job's apply_url is looked up the first time it is needed (follow_freehire_link).
     """
+    follow_freehire_link(job)
     marker = job.get("apply_url")
     if marker in NO_LINK_MARKERS:
         site = detect_ats(job["job_url"])
@@ -27,8 +41,14 @@ def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
         else:
             why = "no employer application link found yet (use --set-url if you have it, or --recheck-links to search again)"
         return job["job_url"], site, why
+    if freehire.is_freehire_link(job["job_url"]) and not marker:
+        return job["job_url"], None, "freehire didn't say where to apply (use --set-url if you have the employer's link)"
     link = job.get("apply_url") or job["job_url"]
     ats = detect_ats(link)
+    if ats in ("linkedin", "indeed") and freehire.is_freehire_link(job["job_url"]):
+        board = {"linkedin": "LinkedIn", "indeed": "Indeed"}[ats]
+        return link, ats, (f"freehire lists this job from {board}, which hides the employer's link "
+                           "(open it, then use --set-url with the employer's link)")
     if ats == "linkedin" and not job.get("apply_url"):
         return link, ats, "employer link not looked up yet (raise LINKEDIN_CLICK_MAX, or run again)"
     if ats == "indeed" and not marker:

@@ -28,7 +28,7 @@ ACTIVE_PROFILE = DEFAULT_PROFILE
 # ==================================================================================================
 
 # ---- what to search
-SITES = ["linkedin", "indeed"]
+SITES = ["linkedin", "indeed"]   # add "freehire" to search freehire.me too (FREEHIRE_FILTERS below)
 SEARCH_TERMS = [
     "junior software engineer",
     "software developer",
@@ -98,7 +98,14 @@ DESCRIPTION_CHARS_WRITING = 3000   # ...and when tailoring the resume / writing 
 MAX_CONSECUTIVE_FAILURES = 3       # stop after this many model failures in a row
 
 # ------------------------------------------------------------------------------- scraping
-AVAILABLE_SITES = ["linkedin", "indeed"]  # sites the scraper knows how to handle
+AVAILABLE_SITES = ["linkedin", "indeed", "freehire"]  # sites the scraper knows how to handle
+
+# freehire (freehire.me): a free job aggregator with a public API (no key, no account; personal use).
+# LOCATION is sent as a city ("Norfolk, VA" -> cities=Norfolk; "Remote" -> work_mode=remote).
+# Extra filters go here, named as in https://freehire.me/docs/api. Naming any of cities, metros, countries,
+# regions or work_mode replaces the LOCATION filter. A list value means "any of these".
+#   e.g. {"countries": "us", "work_mode": ["remote", "hybrid"], "seniority": ["junior", "middle"]}
+FREEHIRE_FILTERS = {}
 COUNTRY_INDEED = "USA"
 DELAY_BETWEEN_SEARCH_TERMS = 5.0          # seconds
 DESCRIPTION_FETCH_DELAY = (1.5, 3.5)      # random pause (min, max seconds) between LinkedIn pages

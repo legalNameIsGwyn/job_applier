@@ -1,4 +1,4 @@
-"""Searching the job sites with the JobSpy library: every search term on every site."""
+"""Searching the job sites with the JobSpy library (and freehire's public API): every search term on every site."""
 
 import asyncio
 import inspect
@@ -11,6 +11,7 @@ from config.settings import (
     LINKEDIN_RESULTS_WANTED, RESULTS_WANTED,
 )
 from console.library_logs import route_library_logs
+from scraping import freehire
 from views import ui
 
 # LinkedIn search results carry no job description unless asked to fetch each
@@ -51,6 +52,16 @@ async def scrape_sites(
         raise ValueError(f"Invalid site name. Must be one of: {AVAILABLE_SITES}")
 
     ui.tag("SCRAPER", f'Scraping {normalized_site}: "{search_term}" in {location}')
+
+    if normalized_site == "freehire":   # not a JobSpy site: freehire has its own public API (scraping/freehire.py)
+        try:
+            df = await asyncio.to_thread(freehire.search, search_term, location,
+                                         config["results_wanted"], config["hours_old"])
+        except Exception as e:
+            ui.tag("SCRAPER", f"Error scraping freehire: {e}")
+            raise
+        ui.tag("SCRAPER", f"Found {len(df)} jobs from freehire")
+        return df
 
     try:
         # scrape_jobs is blocking, so run it in a worker thread; this is what

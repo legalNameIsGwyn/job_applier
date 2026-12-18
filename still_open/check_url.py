@@ -1,7 +1,7 @@
 """Is a job posting still open? Asks the site itself.
 
 check_open(url) returns "open", "closed", "maybe_closed" or "unknown" (the site didn't say, or couldn't be reached).
-Greenhouse, Lever, Ashby, Workday and LinkedIn postings are checked through their own public data; Indeed is read in a
+Greenhouse, Lever, Ashby, Workday, freehire and LinkedIn postings are checked through their own public data; Indeed is read in a
 browser (still_open/indeed_browser.py); anything else is judged from the page's text. Text alone only counts as "closed"
 on LinkedIn and Indeed; on other sites it returns "maybe_closed" (a warning, never recorded). "unknown" is never
 treated as closed.
@@ -104,6 +104,9 @@ def check_open(url: str | None, get=None) -> str:
         return check_indeed(url)   # Indeed refuses plain requests: a browser reads its "expired" banner
     if host.endswith("linkedin.com"):
         return _linkedin(parts, get)
+    if host == "freehire.me" or host.endswith(".freehire.me"):   # freehire's public API says so directly
+        from scraping.freehire import check_open as freehire_open
+        return freehire_open(url)
     if "greenhouse.io" in host and len(path) >= 3 and path[1] == "jobs":
         return _by_status(_get(f"https://boards-api.greenhouse.io/v1/boards/{path[0]}/jobs/{path[2]}", get))
     if host.endswith("lever.co") and len(path) >= 2:

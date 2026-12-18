@@ -6,7 +6,7 @@
     python -m tools.addjob URL --read-only     only read the posting and show it (saves nothing)
     python -m tools.addjob URL --check         only check that the link is usable (no network)
 
-LinkedIn and Indeed job links work. Everything uses the active profile (--profile NAME): its filters, minimum score and
+LinkedIn, Indeed and freehire job links work. Everything uses the active profile (--profile NAME): its filters, minimum score and
 resume. Your filters don't block a job you chose yourself, but they are shown, and you are asked whether to go on
 (--mode auto sets the job aside on the parked list instead; --ignore-filters goes on without asking).
 A job you already applied to stops here unless you add --again. semi works like  apply.py --url URL --submit;
@@ -24,7 +24,7 @@ from views import ui
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Add one job to the pipeline from its link.")
-    parser.add_argument("url", help="a LinkedIn or Indeed job link")
+    parser.add_argument("url", help="a LinkedIn, Indeed or freehire job link")
     parser.add_argument("--mode", choices=["semi", "auto"], default="semi",
                         help="semi (default): you answer questions and confirm Submit. auto: nothing is asked; SUBMIT_MODE decides")
     parser.add_argument("--no-apply", action="store_true", help="stop after scoring and making the documents")
