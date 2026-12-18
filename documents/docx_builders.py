@@ -4,7 +4,7 @@ from math import ceil
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
@@ -71,14 +71,12 @@ def _title_line(doc, left: str, right: str, sub: str = "") -> None:
 
 
 def _header(doc, resume: dict) -> None:
+    """Name, then one left-aligned contact line: email, phone and links. The location is left off on purpose."""
     c = resume.get("contact", {})
-    _para(doc, resume["name"], bold=True, size=20, align=WD_ALIGN_PARAGRAPH.CENTER, after=0)
-    line = "  |  ".join(x for x in (c.get("email"), c.get("phone"), c.get("location")) if x)
-    _para(doc, line, align=WD_ALIGN_PARAGRAPH.CENTER, after=0)
-    links = "  |  ".join(
-        f"{label}: {c[key]}" for label, key in (("GitHub", "github"), ("GitLab", "gitlab")) if c.get(key)
-    )
-    _para(doc, links, align=WD_ALIGN_PARAGRAPH.CENTER, after=4)
+    _para(doc, resume["name"], bold=True, size=16, after=0)
+    parts = [x for x in (c.get("email"), c.get("phone")) if x]
+    parts += [f"{label}: {c[key]}" for label, key in (("GitHub", "github"), ("GitLab", "gitlab")) if c.get(key)]
+    _para(doc, "  |  ".join(parts), after=2)
 
 
 def _set_metadata(doc: Document, resume: dict, title: str) -> None:
