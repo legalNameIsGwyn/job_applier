@@ -1,11 +1,10 @@
 """Years of experience: what a posting asks for, what you have, and the difference."""
 
-import json
 import re
 from datetime import date
-from pathlib import Path
 
 from config.filter_rules import MY_YEARS_EXPERIENCE
+from config.profile_loader import ProfileError, read_resume
 from config.settings import RESUME_FILE
 
 _WORD_NUMBERS = {w: i for i, w in enumerate(
@@ -46,8 +45,8 @@ def my_years_experience() -> float:
     if MY_YEARS_EXPERIENCE is not None:
         return float(MY_YEARS_EXPERIENCE)
     try:
-        roles = json.loads(Path(RESUME_FILE).read_text(encoding="utf-8")).get("experience", [])
-    except (OSError, ValueError):
+        roles = read_resume(RESUME_FILE).get("experience", [])
+    except (OSError, ValueError, ProfileError):
         return 0.0
     today = date.today()
     spans = []

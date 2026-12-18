@@ -9,6 +9,8 @@ here into your profile's profile.py, remove the leading "# ", and edit the value
 
 A profile can extend another so you only list the differences:   EXTENDS = "software"
 (one parent for now). Lists and prompts are replaced whole, not merged.
+resume.json can do the same: start it with "extends": "software" and list only the sections that differ
+(contact and self_identification merge field by field; every other section replaces the parent's whole).
 Settings not listed here (files, database, browser, scraping speed, timeouts) are the same for every profile.
 """
 

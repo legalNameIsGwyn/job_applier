@@ -49,7 +49,7 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
         add("fail", "resume", f"{path} doesn't exist (copy profiles\\{GENERIC}\\resume.json there and fill it in)")
     else:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = PL.read_resume(path)
             if not str(data.get("name", "")).strip():
                 add("fail", "resume", "resume.json has no \"name\"")
             elif data.get("name") == "Your Name" or "TEMPLATE" in str(data.get("_readme", "")):
@@ -69,8 +69,11 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
             elif not isinstance(licenses, list) or not all(
                     (str(x.get("name", "")).strip() if isinstance(x, dict) else str(x).strip()) for x in licenses):
                 add("warn", "licenses", "\"licenses\" must be a list and every license needs a \"name\"")
-        except ValueError as e:
-            add("fail", "resume", f"{path.name} isn't valid JSON: {e}")
+            parent = json.loads(path.read_text(encoding="utf-8")).get("extends")
+            if parent:
+                add("ok", "resume.json extends", f"{parent}: sections not listed come from profiles\\{parent}\\resume.json")
+        except PL.ProfileError as e:
+            add("fail", "resume", str(e))
 
     # search
     terms = effective(res, "SEARCH_TERMS")

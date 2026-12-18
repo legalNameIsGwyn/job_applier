@@ -118,7 +118,8 @@ def check_layout() -> list[Path]:
         say("fail", f"{label} not found")
     else:
         try:
-            data = json.loads(resume.read_text(encoding="utf-8"))
+            from config.profile_loader import read_resume
+            data = read_resume(resume)   # with its "extends" parent merged in
             need = [k for k in ("name", "contact", "skills", "experience", "education") if not data.get(k)]
             email = (data.get("contact") or {}).get("email")
             problems = [f"empty or missing: {', '.join(need)}"] if need else []

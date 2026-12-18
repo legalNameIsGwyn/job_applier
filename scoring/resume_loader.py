@@ -4,14 +4,14 @@ import functools
 import json
 import re
 
+from config.profile_loader import read_resume
 from config.settings import RESUME_FILE
 
 
 @functools.lru_cache(maxsize=1)
 def load_resume() -> dict:
-    """Load resume data from JSON file (cached after the first read)."""
-    with open(RESUME_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    """Load resume data from JSON file, with its "extends" parent merged in (cached after the first read)."""
+    return read_resume(RESUME_FILE)
 
 
 def resume_facts(resume: dict, extras: bool = False) -> str:

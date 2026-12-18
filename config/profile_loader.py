@@ -1,7 +1,7 @@
 """Profiles: one folder per kind of job search, with its own settings, resume and documents.
 
     profiles/<name>/profile.py      only the settings that differ from the shared defaults
-    profiles/<name>/resume.json     this profile's resume data
+    profiles/<name>/resume.json     this profile's resume data ("extends": "other" lists only what differs)
     profiles/<name>/applications/   its generated resumes and cover letters
 
 The active profile is chosen once, while the config files load, from (first match wins):
@@ -15,6 +15,7 @@ it so they can manage profiles that are missing or broken.
 
 import ast
 import difflib
+import json
 import os
 import re
 import runpy
@@ -183,6 +184,41 @@ def resolve(name: str, _seen: tuple = ()) -> Resolved:
     for key, value in own.items():
         overrides[key], origins[key] = value, name
     return Resolved(name, chain, overrides, origins, extends, renamed)
+
+
+# resume.json sections merged field by field with the parent's; every other section replaces the parent's whole.
+RESUME_MERGED_SECTIONS = {"contact", "self_identification"}
+
+
+def read_resume(path: Path | str, _seen: tuple = ()) -> dict:
+    """A resume.json with its parent's merged underneath, when it says "extends": "<profile name>".
+
+    Most sections (experience, projects, skills ...) replace the parent's whole; contact and self_identification
+    are merged field by field, so a child can change only its name or address.
+    """
+    path = Path(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ProfileError(f"{path} isn't valid JSON: {e}") from None
+    parent = data.pop("extends", None)
+    if not parent:
+        return data
+    if not isinstance(parent, str):
+        raise ProfileError(f'{path}: "extends" must be a profile name in quotes, like "extends": "software"')
+    here = path.resolve()
+    if here in _seen:
+        raise ProfileError("resume.json files extend each other in a loop: " + " -> ".join(p.parent.name for p in _seen + (here,)))
+    parent_path = profile_dir(parent) / "resume.json"
+    if not parent_path.is_file():
+        raise ProfileError(f'{path} says "extends": "{parent}", but {parent_path} doesn\'t exist')
+    merged = read_resume(parent_path, _seen + (here,))
+    for key, value in data.items():
+        if key in RESUME_MERGED_SECTIONS and isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    return merged
 
 
 def problems(res: Resolved) -> list[str]:
