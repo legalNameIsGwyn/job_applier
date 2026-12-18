@@ -51,10 +51,10 @@ TRUTH_RULES = (
 )
 
 # Placeholders: {resume_facts} {job_title} {company} {description} {truth_rules}
-#               {years_rule} {keywords} {max_projects}
+#               {years_rule} {keywords} {max_projects} {field} {level}
 # {keywords} = skills of yours that the posting mentions. The summary replaces the resume's Skills section,
 # so any keyword the model leaves out is added back by code in one closing sentence.
-TAILOR_PROMPT = """You are helping tailor an entry-level software resume to one job.
+TAILOR_PROMPT = """You are helping tailor a resume to one {level} {field} job.
 
 RESUME DATA:
 {resume_facts}

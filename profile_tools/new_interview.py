@@ -10,7 +10,6 @@ from config import profile_loader as PL
 from console.colors import good, paint
 from console.prompts import ask_text, confirm_with_default, pick_number
 from profile_tools.lookups import default_value, effective, GENERIC, resume_path
-from profile_tools.prompt_text import make_prompts
 from profile_tools.render_profile import render_profile
 from profile_tools.self_id import ask_self_identification, SELF_ID_FIELDS, write_self_identification
 from profile_tools.terminal import as_list, banner, fail, note, step
@@ -49,17 +48,19 @@ def cmd_new(name: str) -> None:
 
     # 2 ---------------------------------------------------------------------------------------
     step(2, total, "What kind of jobs is this profile for?")
-    note('A few words, like "IT support", "accounting" or "cloud engineering". Used in the generated prompts.')
+    note('A few words, like "IT support", "accounting" or "cloud engineering". It fills in the shared prompts.')
     field = re.sub(r'[\\"{}]', "", ask_text("Field", required=True)).strip()
 
     # 3 ---------------------------------------------------------------------------------------
     step(3, total, "What level?")
     level = ["entry-level", "mid-level"][pick_number("Level", [("Entry-level", "junior, associate, first jobs"),
                                                          ("Mid-level", "a few years of experience expected")]) - 1]
-    regenerate = True
-    if mode != "fresh":
+    # a source profile with its own full prompts would hide the field; offer to switch to the shared ones
+    custom = [k for k in ("SCORING_PROMPT", "TAILOR_PROMPT") if source_res is not None and k in source_res.overrides]
+    use_shared = True
+    if custom:
         print()
-        regenerate = confirm_with_default(f"Write new scoring and tailoring prompts for {field}?")
+        use_shared = confirm_with_default(f"{source} has its own prompts. Use the shared prompts for {field} instead?")
 
     # 4 ---------------------------------------------------------------------------------------
     step(4, total, "What should it search for?")
@@ -166,9 +167,14 @@ def cmd_new(name: str) -> None:
     put("DEFAULT_MODEL_WEIGHT", round(1 - keyword_pct / 100, 2))
     if common:
         put("COMMON_TERMS", common, force=True)
-    if regenerate:
-        for key, text in make_prompts(field, level).items():
-            put(key, text, force=True)
+    put("JOB_FIELD", field, force=True)
+    put("JOB_LEVEL", level)
+    if use_shared:
+        for key in custom:
+            if mode == "copy":
+                values.pop(key, None)
+            else:  # extend: the parent's prompt would be inherited, so set the shared one back explicitly
+                values[key] = default_value(key)
 
     # review ----------------------------------------------------------------------------------
     print()
@@ -178,7 +184,7 @@ def cmd_new(name: str) -> None:
             ("Search terms", ", ".join(terms)), ("Location", location), ("Max years asked", years),
             ("Minimum score", f"{min_score:g}"), ("Keyword weight", f"{keyword_pct}%"),
             ("Common terms", ", ".join(common) or "(unchanged)"),
-            ("Prompts", "generated for this field" if regenerate else "unchanged"),
+            ("Prompts", f"shared, for {field}" if use_shared else f"{source}'s own"),
             ("Resume", "kept" if keep_resume else f"copied from {resume_from}" if resume_from else "NOT SET YET"),
             ("Self-ID answers", f"{len(self_id)} of {len(SELF_ID_FIELDS)} filled in" if self_id else "left empty (decline)")]
     for label, value in rows:

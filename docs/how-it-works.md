@@ -72,7 +72,8 @@ reason, so they're never re-fetched. All the rules come from the active profile.
    "TS clearance", "Public Trust", "access to classified information"; and "U.S. citizen" wordings) score 0 without calling
    the model. The reason quotes the words that matched. They are skipped when the posting says "no clearance required", and a
    citizenship phrase that also says "or permanent resident / green card" is not treated as a blocker.
-2. **Model score:** the local model rates the job 0-10 against your resume with the profile's `SCORING_PROMPT`,
+2. **Model score:** the local model rates the job 0-10 against your resume with the shared `SCORING_PROMPT`
+   (filled in from the profile's `JOB_FIELD`, `JOB_LEVEL` and `SCORING_FOCUS`),
    returning JSON (`match_score`, `matched_skills`, `gaps`) constrained by a schema. A failed job is recorded
    (score -1) and retried next run, or with `rescore --failed-only`. The run stops after
    `MAX_CONSECUTIVE_FAILURES` failures in a row.

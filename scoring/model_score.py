@@ -4,12 +4,19 @@ The model and timeouts are set in config/settings.py and the prompt in config/pr
 rejects (filtering/hard_blockers.py) scores 0 without asking the model.
 """
 
-from config.prompts import SCORING_PROMPT
-from config.settings import DESCRIPTION_CHARS_SCORING, SCORING_TEMPERATURE
+from config.prompts import LEVEL_FOCUS, SCORE_NOTES, SCORING_FOCUS, SCORING_PROMPT
+from config.settings import DESCRIPTION_CHARS_SCORING, JOB_FIELD, JOB_LEVEL, SCORING_TEMPERATURE
 from filtering.hard_blockers import blocked_reason
 from llm.ollama_client import ask_json
 from llm.prompt_template import fill_prompt
 from scoring.resume_loader import load_resume
+
+def field_values() -> dict:
+    """{field} {level} {focus} {score_note} for SCORING_PROMPT, from JOB_FIELD, JOB_LEVEL and SCORING_FOCUS."""
+    level = JOB_LEVEL if JOB_LEVEL in LEVEL_FOCUS else "entry-level"
+    focus = SCORING_FOCUS.strip() or LEVEL_FOCUS[level].format(field=JOB_FIELD)
+    return {"field": JOB_FIELD, "level": JOB_LEVEL, "focus": focus, "score_note": SCORE_NOTES.get(level, "")}
+
 
 SCORE_SCHEMA = {
     "type": "object",
@@ -75,6 +82,7 @@ def score_job(job_title: str, company: str, location: str, description: str) -> 
         company=company,
         job_location=location,
         description=description[:DESCRIPTION_CHARS_SCORING],
+        **field_values(),
     )
     raw = ask_json(prompt, SCORE_SCHEMA, SCORING_TEMPERATURE)
     if "match_score" not in raw and "score" not in raw:

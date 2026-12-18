@@ -13,6 +13,9 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 """
 
 # ------------------------------------------------------------------ what to search for
+# JOB_FIELD = "IT support"       # fills {field} in the shared scoring and tailoring prompts
+# JOB_LEVEL = "entry-level"      # or "mid-level"
+# SCORING_FOCUS = "Weigh my troubleshooting and customer service experience."   # empty = the text for JOB_LEVEL
 # SEARCH_TERMS = ["help desk technician", "IT support specialist"]   # searched on every site, then merged
 # LOCATION = "Norfolk, VA"
 # SITES = ["linkedin", "indeed"]

@@ -2,9 +2,12 @@
 
 from settings_tools.editor import literal
 
-_ORDER = ["SEARCH_TERMS", "LOCATION", "MAX_MIN_YEARS", "MIN_SCORE", "DEFAULT_MODEL_WEIGHT", "COMMON_TERMS",
+_ORDER = ["JOB_FIELD", "JOB_LEVEL", "SCORING_FOCUS", "SEARCH_TERMS", "LOCATION", "MAX_MIN_YEARS", "MIN_SCORE", "DEFAULT_MODEL_WEIGHT", "COMMON_TERMS",
           "SCORING_PROMPT", "TAILOR_PROMPT"]
 _COMMENTS = {
+    "JOB_FIELD": "the kind of job, as it reads in a sentence; fills {field} in the shared prompts",
+    "JOB_LEVEL": "entry-level or mid-level; fills {level} in the shared prompts",
+    "SCORING_FOCUS": "what the scorer should weigh for this field (empty = the text for JOB_LEVEL)",
     "SEARCH_TERMS": "what to search for (every term runs on every site)",
     "LOCATION": "where to search",
     "MAX_MIN_YEARS": "skip a posting only if EVERY experience requirement asks for more years than this",

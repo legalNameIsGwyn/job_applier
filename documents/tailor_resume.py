@@ -5,7 +5,7 @@ The model only chooses and words things; everything it picks is checked against 
 invented is dropped.
 """
 
-from config.settings import DESCRIPTION_CHARS_WRITING, MAX_PROJECTS, TAILOR_MAX_SKILLS
+from config.settings import DESCRIPTION_CHARS_WRITING, JOB_FIELD, JOB_LEVEL, MAX_PROJECTS, TAILOR_MAX_SKILLS
 from config.writing_style import SUMMARY_BRIDGE_RULE, SUMMARY_YEARS_RULE, TAILOR_PROMPT, TRUTH_RULES
 from documents.style_checks import clean_style, slop_flags, unsupported_numbers
 from filtering.years_of_experience import years_shortfall
@@ -73,6 +73,7 @@ def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list
         resume_facts=resume_facts(resume), job_title=job["title"], company=job["company"],
         description=(job.get("description") or "")[:DESCRIPTION_CHARS_WRITING],
         truth_rules=TRUTH_RULES, keywords=", ".join(keywords), max_projects=MAX_PROJECTS,
+        field=JOB_FIELD, level=JOB_LEVEL,
         max_skills=TAILOR_MAX_SKILLS,  # only read by older profile prompts
         years_rule=fill_prompt("SUMMARY_YEARS_RULE", SUMMARY_YEARS_RULE) if years_shortfall(job.get("description")) else "",
     )

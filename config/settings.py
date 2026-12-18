@@ -36,6 +36,8 @@ SEARCH_TERMS = [
     "associate software engineer",
 ]
 LOCATION = "Norfolk, VA"
+JOB_FIELD = "software"      # the kind of job, as it reads in a sentence ("jr software engineer"); fills {field} in the prompts
+JOB_LEVEL = "entry-level"   # "entry-level" or "mid-level"; fills {level} in the prompts
 RESULTS_WANTED = 5          # per site, per search term
 HOURS_OLD = 24              # only jobs posted in the last N hours
 MAX_APPLICANTS = None       # LinkedIn only: skip jobs with more applicants than this (None = don't filter)
