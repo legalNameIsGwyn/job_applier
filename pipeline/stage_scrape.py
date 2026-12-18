@@ -1,22 +1,33 @@
 """Stage 1 of find.py: search the job sites, and leave out what was scored on an earlier run."""
 
+import pandas as pd
+
 from scraping.search import scrape_multiple_terms
 from db.writes import get_scored_urls
 from views import ui
 
 
-async def scrape(site_names: list[str], search_terms: list[str], location: str, results_wanted: int, hours_old: int):
-    """Stage 1: every search term on every site. Returns the unique postings (a DataFrame, empty when nothing was found)."""
-    ui.step("SCRAPE", f"Searching {', '.join(site_names)} for {len(search_terms)} search term(s) in {location}.")
-    ui.show()
-    df = await scrape_multiple_terms(
-        site_names=site_names,
-        search_terms=search_terms,
-        location=location,
-        results_wanted=results_wanted,
-        hours_old=hours_old,
-    )
-    return df if df.empty else df.drop_duplicates(subset="job_url").reset_index(drop=True)
+async def scrape(site_names: list[str], search_terms: list[str], locations: list[str], results_wanted: int,
+                 hours_old: int):
+    """Stage 1: every search term on every site, in every location. Returns the unique postings (a DataFrame, empty
+    when nothing was found). Each row's search_location says which location's search found it first."""
+    frames = []
+    for location in locations:
+        ui.step("SCRAPE", f"Searching {', '.join(site_names)} for {len(search_terms)} search term(s) in {location}.")
+        ui.show()
+        df = await scrape_multiple_terms(
+            site_names=site_names,
+            search_terms=search_terms,
+            location=location,
+            results_wanted=results_wanted,
+            hours_old=hours_old,
+        )
+        if not df.empty:
+            frames.append(df.assign(search_location=location))
+    if not frames:
+        return pd.DataFrame()
+    df = pd.concat(frames, ignore_index=True)
+    return df.drop_duplicates(subset="job_url").reset_index(drop=True)   # a job found from two locations keeps the first
 
 
 def new_jobs(df):

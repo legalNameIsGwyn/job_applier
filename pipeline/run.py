@@ -40,7 +40,7 @@ def show_summary(already_shown: set[str] | None = None) -> None:
 async def run_pipeline(
     site_names: list[str],
     search_term: str | list[str],
-    location: str,
+    location: str | list[str],
     results_wanted: int = RESULTS_WANTED,
     hours_old: int = HOURS_OLD,
     make_docs: bool = MAKE_DOCS,
@@ -56,7 +56,7 @@ async def run_pipeline(
     Args:
         site_names: List of site identifiers to scrape (e.g., ["linkedin"])
         search_term: One search term, or a list of them (all are searched and merged)
-        location: Geographic filter
+        location: Where to search: one place, or a list of places (each is searched, and the results merged)
         results_wanted: Max jobs per site
         hours_old: Maximum job posting age in hours
         make_docs: After scoring, create a resume + cover letter for the best matches
@@ -72,7 +72,8 @@ async def run_pipeline(
     auto_sync()   # a status you typed in the sheet is saved before anything is scraped, scored or skipped
 
     search_terms = [search_term] if isinstance(search_term, str) else list(search_term)
-    df = await scrape(site_names, search_terms, location, results_wanted, hours_old)
+    locations = [location] if isinstance(location, str) else list(location)
+    df = await scrape(site_names, search_terms, locations, results_wanted, hours_old)
     if df.empty:
         ui.show()
         ui.decision("warn", "nothing found: the scrapers returned no jobs")
