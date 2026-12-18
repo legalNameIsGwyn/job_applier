@@ -15,13 +15,14 @@ STYLE_RULES = """Style rules (follow all of them):
 - No flattery of the company and no generic closing line. End on a specific, short invitation to talk.
 - No hedging ("I believe", "I feel that")."""
 
-# What each of the three letter paragraphs should do.
-LETTER_STRUCTURE = """- Exactly 3 short paragraphs, 200 words or fewer in total.
-- Paragraph 1: interest in this specific role and company, and the most relevant thing from the resume.
-- Paragraph 2: two or three concrete examples from the real experience or projects that match what the job asks for.
-- Paragraph 3: a brief, confident close that invites a conversation."""
+# What each of the two letter paragraphs should do. The letter is written mostly for a person, lightly for an ATS.
+LETTER_STRUCTURE = """- Exactly 2 medium paragraphs, 100 to 150 words in total.
+- Paragraph 1: why this specific role at this company, and the most relevant real experience from the resume, with one concrete example.
+- Paragraph 2: one or two more concrete examples that match what the posting asks for, then a short, specific invitation to talk.
+- Write the way a person talks to a hiring manager: vary the sentence length, use plain words, and do not stuff in keywords."""
 
-LETTER_WARN_WORDS = 280  # warn in notes.txt if the letter is longer than this
+LETTER_WARN_WORDS = 170      # warn in notes.txt if the letter is longer than this
+LETTER_MIN_WORDS = 90        # warn in notes.txt if the letter is shorter than this
 
 SLOP_PATTERNS = {
     "AI vocabulary": r"\b(delv\w+|leverag\w+|tapestry|testament|pivotal|crucial|vibrant|showcas\w+|underscor\w+|"
@@ -86,7 +87,7 @@ Requirements:
 
 {style_rules}
 
-Return JSON: {{"paragraphs": ["...", "...", "..."]}}"""
+Return JSON: {{"paragraphs": ["...", "..."]}}"""
 
 # Added only when the posting asks for more years of experience than you have.
 # {asked} = years the posting asks for, {have} = your years. The letter must not mention the numbers.
@@ -106,11 +107,11 @@ SUMMARY_YEARS_RULE = (
 # {keywords} = skills of yours that the posting mentions (left out if there are none)
 LETTER_KEYWORD_RULE = (
     "- Where it is true, use the posting's own wording for these skills I actually have: {keywords}. "
-    "Use each at most once, inside a real example, never as a list.\n"
+    "Use each at most once, placed naturally inside a real example, never as a list.\n"
 )
 # {work_authorization} and {availability_clause} come from resume.json (left out if it has neither)
 LETTER_AUTHORIZATION_RULE = (
-    "- In paragraph 3, say in one short sentence that I am a {work_authorization}{availability_clause}.\n"
+    "- In paragraph 2, say in one short sentence that I am a {work_authorization}{availability_clause}.\n"
 )
 LETTER_AVAILABILITY_CLAUSE = " and available for an {availability}"  # {availability} from resume.json
 
@@ -165,7 +166,7 @@ RESUME DATA:
 {truth_rules}
 
 Requirements:
-- Exactly 2 short paragraphs, 120 words or fewer in total.
+- Exactly 2 medium paragraphs, 100 to 150 words in total.
 - Paragraph 1: interest in this role at this company, and one or two strengths from the resume that carry over to most jobs, each backed by a real example from the resume.
 - Paragraph 2: a brief, confident close that invites a conversation.
 - Use the exact job title "{job_title}" and the company name "{company}" once each.

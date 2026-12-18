@@ -5,7 +5,8 @@ import re
 from config.settings import DESCRIPTION_CHARS_WRITING
 from config.writing_style import (
     BOILERPLATE_LETTER_PROMPT, LETTER_AUTHORIZATION_RULE, LETTER_AVAILABILITY_CLAUSE, LETTER_BRIDGE_RULE,
-    LETTER_KEYWORD_RULE, LETTER_PROMPT, LETTER_STRUCTURE, LETTER_WARN_WORDS, LETTER_YEARS_RULE, STYLE_RULES,
+    LETTER_KEYWORD_RULE, LETTER_MIN_WORDS, LETTER_PROMPT, LETTER_STRUCTURE, LETTER_WARN_WORDS, LETTER_YEARS_RULE,
+    STYLE_RULES,
     TRUTH_RULES,
 )
 from documents.style_checks import clean_style, slop_flags, unsupported_numbers
@@ -14,6 +15,9 @@ from llm import ollama_client
 from llm.prompt_template import fill_prompt
 from scoring.keyword_score import matched_skills
 from scoring.resume_loader import resume_facts
+
+LETTER_PARAGRAPHS = 2  # the body always has exactly this many paragraphs
+LETTER_KEYWORDS = 3    # job keywords the letter weaves in; the resume carries the rest
 
 LETTER_SCHEMA = {
     "type": "object",
@@ -43,11 +47,13 @@ def _parse_letter(raw: dict) -> list[str]:
         if p and not re.match(r"(dear|sincerely|best regards|regards)\b", p, re.I):
             paragraphs.append(p)
 
-    if len(paragraphs) == 1 and len(paragraphs[0].split()) >= 60:  # one block: cut it into three
+    if len(paragraphs) == 1 and len(paragraphs[0].split()) >= 60:  # one block: cut it in two
         sentences = re.split(r"(?<=[.!?])\s+", paragraphs[0])
-        if len(sentences) >= 3:
-            size = -(-len(sentences) // 3)
-            paragraphs = [" ".join(sentences[i:i + size]) for i in range(0, len(sentences), size)]
+        if len(sentences) >= 2:
+            half = -(-len(sentences) // 2)
+            paragraphs = [" ".join(sentences[:half]), " ".join(sentences[half:])]
+    if len(paragraphs) > LETTER_PARAGRAPHS:  # too many: fold the extras into the last paragraph
+        paragraphs = paragraphs[:LETTER_PARAGRAPHS - 1] + [" ".join(paragraphs[LETTER_PARAGRAPHS - 1:])]
 
     if len(paragraphs) < 2:
         seen = " ".join(str(raw)[:200].split())
@@ -65,7 +71,7 @@ def write_cover_letter(job: dict, resume: dict, mode: str = "standard",
     """
 
     job_text = f"{job['title']}\n{job.get('description') or ''}"
-    keywords = matched_skills(job_text, resume.get("skills", []))[:6]
+    keywords = matched_skills(job_text, resume.get("skills", []))[:LETTER_KEYWORDS]
     keyword_rule = fill_prompt("LETTER_KEYWORD_RULE", LETTER_KEYWORD_RULE, keywords=", ".join(keywords)) if keywords else ""
     auth = resume.get("work_authorization")
 
@@ -89,9 +95,7 @@ def write_cover_letter(job: dict, resume: dict, mode: str = "standard",
         authorization_rule=authorization_rule, style_rules=STYLE_RULES, years_rule=years_rule,
     )
 
-    paragraph_count = 3
     if mode == "boilerplate":
-        paragraph_count = 2
         auth_line = (f"- In paragraph 2, say in one short sentence that I am a {auth}{availability_clause}.\n"
                      if auth else "")
         prompt = fill_prompt(
@@ -107,7 +111,7 @@ def write_cover_letter(job: dict, resume: dict, mode: str = "standard",
         paragraphs = _parse_letter(ollama_client.ask_json(prompt, LETTER_SCHEMA))
     except ValueError:  # unusable shape: ask once more, spelling out the format
         paragraphs = _parse_letter(ollama_client.ask_json(
-            prompt + '\n\nReturn JSON with a "paragraphs" array holding exactly {paragraph_count} separate strings, '
+            prompt + f'\n\nReturn JSON with a "paragraphs" array holding exactly {LETTER_PARAGRAPHS} separate strings, '
                      "one per paragraph.", LETTER_SCHEMA))
 
     # If the draft still sounds like AI, ask once more, naming exactly what to remove.
@@ -136,6 +140,9 @@ def write_cover_letter(job: dict, resume: dict, mode: str = "standard",
 
     if bad:
         warnings.append(f"Cover letter mentions numbers not found in your resume or the job post: {', '.join(bad)}. Verify or remove.")
-    if len(text.split()) > LETTER_WARN_WORDS:
-        warnings.append("Cover letter is longer than expected; consider trimming.")
+    words = len(text.split())
+    if words > LETTER_WARN_WORDS:
+        warnings.append(f"Cover letter is {words} words, longer than expected; consider trimming.")
+    elif words < LETTER_MIN_WORDS:
+        warnings.append(f"Cover letter is only {words} words; consider adding a concrete example.")
     return paragraphs, warnings
