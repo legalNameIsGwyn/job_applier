@@ -20,6 +20,8 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 # SCORING_FOCUS = "Weigh my troubleshooting and customer service experience."   # empty = the text for JOB_LEVEL
 # SEARCH_TERMS = ["help desk technician", "IT support specialist"]   # searched on every site, then merged
 # LOCATION = "Norfolk, VA"
+# LOCATIONS = ["Norfolk, VA", "Lomita, CA"]   # several places; each job is applied to with the first address listed
+#                                             # for the place that found it (contact.addresses in resume.json)
 # SITES = ["linkedin", "indeed"]
 # RESULTS_WANTED = 50            # per site, per search term
 # HOURS_OLD = 72                 # only postings newer than this

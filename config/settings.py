@@ -36,6 +36,9 @@ SEARCH_TERMS = [
     "associate software engineer",
 ]
 LOCATION = "Norfolk, VA"
+LOCATIONS = []              # several places to search, e.g. ["Norfolk, VA", "Lomita, CA"]; empty = just LOCATION.
+                            # A job is applied to with the first address listed for the place that found it
+                            # (contact.addresses in resume.json).
 JOB_FIELD = "software"      # the kind of job, as it reads in a sentence ("jr software engineer"); fills {field} in the prompts
 JOB_LEVEL = "entry-level"   # "entry-level" or "mid-level"; fills {level} in the prompts
 RESULTS_WANTED = 5          # per site, per search term

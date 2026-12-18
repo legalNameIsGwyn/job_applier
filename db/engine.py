@@ -28,6 +28,7 @@ def get_engine(db_path=DB_PATH):
             cursor.close()
 
         _engines[key] = engine
+        add_missing_columns(engine)   # any command can open an older database, not only the ones that call init_db
     return _engines[key]
 
 

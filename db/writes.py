@@ -47,7 +47,8 @@ def save_job(
 ) -> None:
     """Insert or update one job (stored once) and the active profile's score for it.
 
-    job:           site, job_url, title, company, location, description, apply_url, salary
+    job:           site, job_url, title, company, location, description, apply_url, salary,
+                   search_location (which of your locations found it; kept as it was when missing)
     score:         match_score (the final score), matched_skills, gaps
     status:        defaults to "scored" or "scoring_failed"; "filtered" and "duplicate" are passed in
     duplicate_of:  with status="duplicate", the job_url of the posting this copies. A duplicate is
@@ -92,6 +93,8 @@ def save_job(
             matched_skills=json.dumps(list(score.get("matched_skills", []))),
             gaps=json.dumps(list(score.get("gaps", []))),
         )
+        if job.get("search_location"):
+            values["search_location"] = job["search_location"]
         if compat:
             values.update(
                 compat_pct=compat.get("pct"), compat_detail_pct=compat.get("detail_pct"),

@@ -37,7 +37,7 @@ class Answerer:
                  drafter=None, answer_optional: bool = ANSWER_OPTIONAL_FIELDS):
         self.resume = resume
         self.job = job
-        self.values = resume_values(resume)
+        self.values = resume_values(resume, job.get("search_location"))   # that location's first address
         studied = (resume.get("education") or [{}])[0]
         self.education = studied if isinstance(studied, dict) else {}   # the first one listed
         self.ask = ask

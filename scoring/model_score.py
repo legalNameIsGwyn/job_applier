@@ -9,7 +9,7 @@ from config.settings import DESCRIPTION_CHARS_SCORING, JOB_FIELD, JOB_LEVEL, SCO
 from filtering.hard_blockers import blocked_reason
 from llm.ollama_client import ask_json
 from llm.prompt_template import fill_prompt
-from scoring.resume_loader import load_resume
+from scoring.resume_loader import contact_for, load_resume
 
 def field_values() -> dict:
     """{field} {level} {focus} {score_note} for SCORING_PROMPT, from JOB_FIELD, JOB_LEVEL and SCORING_FOCUS."""
@@ -49,7 +49,7 @@ def normalize_score(raw: dict, default: float = 5) -> dict:
     }
 
 
-def score_job(job_title: str, company: str, location: str, description: str) -> dict:
+def score_job(job_title: str, company: str, location: str, description: str, search_location: str | None = None) -> dict:
     """Score a job against the resume using Ollama.
 
     Returns: {"match_score": 0-10, "matched_skills": [...], "gaps": [...]}
@@ -74,7 +74,7 @@ def score_job(job_title: str, company: str, location: str, description: str) -> 
     prompt = fill_prompt(
         "SCORING_PROMPT", SCORING_PROMPT, "config/prompts.py",
         name=resume.get("name", ""),
-        location=resume.get("contact", {}).get("location", "Remote"),
+        location=contact_for(resume, search_location).get("location") or "Remote",   # where you'd apply from
         skills=", ".join(resume.get("skills", [])),
         n_roles=len(experience),
         experience_lines=experience_lines,

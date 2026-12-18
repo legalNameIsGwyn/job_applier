@@ -194,10 +194,11 @@ def scrape_new_jobs() -> int:
     """One scrape-and-score run, the same as python find.py. Returns how many jobs were handled for the first time."""
     import asyncio
     from pipeline.run import run_pipeline   # imported here: only the loop needs it
-    from config.settings import LOCATION, SEARCH_TERMS, SITES
+    from config.settings import SEARCH_TERMS, SITES
+    from scraping.locations import search_locations
     from db.writes import get_scored_urls
     before = len(get_scored_urls())
-    asyncio.run(run_pipeline(site_names=SITES, search_term=SEARCH_TERMS, location=LOCATION))
+    asyncio.run(run_pipeline(site_names=SITES, search_term=SEARCH_TERMS, location=search_locations()))
     return len(get_scored_urls()) - before
 
 

@@ -8,6 +8,9 @@
     "location": "City, ST",
     "address": "",
     "zip": "",
+    "addresses": {
+      "_readme": "OPTIONAL. Only with LOCATIONS: addresses per place searched, e.g. \"Lomita, CA\": [{\"address\": \"1 Main St\", \"zip\": \"90717\"}]. Only the FIRST address for a place is used when applying; add \"location\" to an entry when the address is in a different city. A place not listed uses location/address/zip above."
+    },
     "github": "",
     "gitlab": ""
   },

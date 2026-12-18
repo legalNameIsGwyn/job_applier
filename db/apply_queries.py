@@ -30,7 +30,7 @@ def get_candidates(min_score: float, days: float, sheet_handled: Callable[[], se
     sheet_handled gives the jobs that already have a status in the applications sheet (sheet.job_rows.handled_urls)."""
     with session_scope(db_path) as s:
         pid = current_profile_id(s)
-        q = (select(Job, JobScore.match_score).outerjoin(JobScore, on_score(pid))
+        q = (select(Job, JobScore.match_score, JobScore.search_location).outerjoin(JobScore, on_score(pid))
              .outerjoin(Application, Application.job_id == Job.id).where(Job.job_url.is_not(None)))
         if url:
             q = q.where(Job.job_url == url)
@@ -41,8 +41,9 @@ def get_candidates(min_score: float, days: float, sheet_handled: Callable[[], se
                         or_(fresh, Application.status.in_(("opened", "filled"))) if include_opened else fresh)
             q = q.order_by(JobScore.match_score.desc())
         rows = [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
-                     description=j.description, match_score=score or 0.0, apply_url=j.apply_url, site=j.site)
-                for j, score in s.execute(q).all()]        
+                     description=j.description, match_score=score or 0.0, apply_url=j.apply_url, site=j.site,
+                     search_location=place or "")
+                for j, score, place in s.execute(q).all()]        
         if url:
             return rows    # you named this job yourself with --url, so no skipping
         handled = sheet_handled() | status_handled(s)
@@ -61,7 +62,7 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
     """The active profile's parked list, oldest first: what needs you, and why. url limits it to one job."""
     with session_scope(db_path) as s:
         pid = current_profile_id(s)
-        q = (select(Job, Application, JobScore.match_score).join(Application, Application.job_id == Job.id)
+        q = (select(Job, Application, JobScore.match_score, JobScore.search_location).join(Application, Application.job_id == Job.id)
              .outerjoin(JobScore, on_score(pid))
              .where(Application.status == "parked", Application.profile_id == pid)
              .order_by(Application.parked_at, Application.id))
@@ -70,7 +71,8 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
         return [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
                      description=j.description, apply_url=a.apply_url or j.apply_url, ats=a.ats,
                      match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "",
-                     tries=a.park_tries or 0, parked_at=a.parked_at) for j, a, score in s.execute(q).all()]
+                     tries=a.park_tries or 0, parked_at=a.parked_at, search_location=place or "")
+                for j, a, score, place in s.execute(q).all()]
 
 
 def unfinished_applications(limit: int = 10, db_path: str = DB_PATH) -> list[dict]:

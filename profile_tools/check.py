@@ -82,6 +82,30 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
     else:
         add("ok", "search terms", f"{len(terms)} term(s)")
 
+    # locations: every place searched should have an address to apply with
+    places = effective(res, "LOCATIONS") or [effective(res, "LOCATION")]
+    if not isinstance(places, list) or not all(isinstance(p, str) and p.strip() for p in places):
+        add("fail", "LOCATIONS", "must be a list of places like [\"Norfolk, VA\", \"Lomita, CA\"]")
+    else:
+        from scraping.locations import same_place
+        try:
+            contact = PL.read_resume(path).get("contact") or {} if path.is_file() else {}
+        except PL.ProfileError:
+            contact = {}
+        listed = contact.get("addresses") or {}
+        listed = {k: v for k, v in listed.items() if not k.startswith("_")} if isinstance(listed, dict) else listed
+        if not isinstance(listed, dict) or not all(isinstance(v, (list, dict)) for v in listed.values()):
+            add("fail", "contact.addresses", 'must look like {"Lomita, CA": [{"address": "...", "zip": "..."}]}')
+            listed = {}
+        missing = [p for p in places if not same_place(p, contact.get("location"))
+                   and not any(same_place(p, k) and v for k, v in listed.items())]
+        unused = [k for k in listed if not any(same_place(k, p) for p in places)]
+        add("warn" if missing else "ok", "locations", f"{len(places)} place(s): " + ", ".join(places)
+            + (f". No address listed for {', '.join(missing)}: jobs there are applied to with the "
+               f"{contact.get('location') or 'contact'} address" if missing else ""))
+        if unused:
+            add("warn", "contact.addresses", f"lists {', '.join(unused)}, which this profile doesn't search")
+
     # numbers
     def number(key, low, high, integer=False):
         value = effective(res, key)

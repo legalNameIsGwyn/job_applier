@@ -22,6 +22,7 @@ def job_from_row(row) -> dict:
         "description": clean(row.get("description")),
         "apply_url": clean(row.get("job_url_direct")),  # the employer's own link, when the board gives one
         "salary": format_salary(row.get("min_amount"), row.get("max_amount"), row.get("interval"), row.get("currency")),
+        "search_location": clean(row.get("search_location")),   # which of your locations' searches found it
     }
 
 

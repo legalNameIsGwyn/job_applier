@@ -54,9 +54,31 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=\.)\s+", text.strip()) if s.strip()]
 
 
-def resume_values(resume: dict) -> dict:
-    """Placeholders available to the answers in config/answers.py."""
-    contact = resume.get("contact", {})
+def contact_for(resume: dict, place: str | None = None) -> dict:
+    """The contact details to apply with for a job found by searching `place` (None = your first search location).
+
+    contact.addresses in resume.json lists addresses per place: {"Lomita, CA": [{"address": ..., "zip": ...}, ...]}.
+    Only the FIRST address listed for the place is used; the others are kept for you to move to the top. An entry can
+    set its own "location" when the address is in a different city from the place searched. A place with no addresses
+    listed uses the contact's own location, address and zip.
+    """
+    from scraping.locations import same_place, search_locations   # imported here: it loads the settings
+    contact = {k: v for k, v in (resume.get("contact") or {}).items() if k != "addresses"}
+    place = place or search_locations()[0]
+    addresses = (resume.get("contact") or {}).get("addresses") or {}
+    listed = next((v for k, v in addresses.items() if not k.startswith("_") and same_place(k, place)), None)
+    if isinstance(listed, dict):
+        listed = [listed]
+    first = next((a for a in listed or [] if isinstance(a, dict)), None)
+    if first:
+        contact.update({k: v for k, v in first.items() if not k.startswith("_")})
+        contact["location"] = first.get("location") or place
+    return contact
+
+
+def resume_values(resume: dict, place: str | None = None) -> dict:
+    """Placeholders available to the answers in config/answers.py. place = the location whose search found the job."""
+    contact = contact_for(resume, place)
     experience = resume.get("experience") or [{}]
     recent = experience[0] if isinstance(experience[0], dict) else {}   # newest job first
     sid = resume.get("self_identification") or {}

@@ -69,6 +69,7 @@ class JobScore(Base):
     matched_skills: Mapped[str] = mapped_column(Text, default="[]")  # JSON list
     gaps: Mapped[str] = mapped_column(Text, default="[]")            # JSON list
     is_retry: Mapped[int] = mapped_column(Integer, default=0)
+    search_location: Mapped[str | None] = mapped_column(String)   # which of the profile's locations found it
     scored_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
