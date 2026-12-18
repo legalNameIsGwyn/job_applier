@@ -101,9 +101,6 @@ def build_resume(resume: dict, tailored: dict, path: Path) -> None:
             extra += f" Availability: {resume['availability']}."
         _para(doc, extra, before=2)
 
-    _heading(doc, "Skills")
-    _para(doc, ", ".join(tailored["skills"]))
-
     _heading(doc, "Experience")
     for e in resume.get("experience", []):
         _title_line(doc, e["role"], e.get("years", ""), e.get("company", ""))

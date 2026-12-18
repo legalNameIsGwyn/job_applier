@@ -78,7 +78,7 @@ def _run(args, out: Path, result: dict) -> None:
         bridges=captured.get("suggest_bridges") or [],
         tailored=tailored,
         # the program silently keeps your original summary when the model's is rejected; show that here
-        summary_fallback=bool(tailored) and mode != "boilerplate" and tailored.get("summary") == resume.get("summary", ""),
+        summary_fallback=bool(tailored.get("summary_fallback")),
         paragraphs=paragraphs,
         letter_words=len(" ".join(paragraphs).split()),
         warnings=warnings,

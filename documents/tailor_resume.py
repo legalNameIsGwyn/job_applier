@@ -1,6 +1,8 @@
-"""Which parts of your resume to emphasize for a job: the summary's wording, the order of the skills, the projects.
+"""Which parts of your resume to emphasize for a job: the summary's wording and the projects.
 
-The model only chooses; everything it picks is checked against resume.json, and anything invented is dropped.
+The summary also replaces the Skills section, so it names every skill of yours the posting asks for.
+The model only chooses and words things; everything it picks is checked against resume.json, and anything
+invented is dropped.
 """
 
 from config.settings import DESCRIPTION_CHARS_WRITING, MAX_PROJECTS, TAILOR_MAX_SKILLS
@@ -16,11 +18,12 @@ TAILOR_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
-        "relevant_skills": {"type": "array", "items": {"type": "string"}},
         "project_names": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["summary", "relevant_skills", "project_names"],
+    "required": ["summary", "project_names"],
 }
+
+FALLBACK_SKILLS = 8  # skills named when the posting mentions none of yours
 
 
 def _pick(valid: list[str], requested: list, limit: int | None = None) -> list[str]:
@@ -34,20 +37,43 @@ def _pick(valid: list[str], requested: list, limit: int | None = None) -> list[s
     return out[:limit] if limit else out
 
 
-def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list | None = None) -> dict:
-    """Ask the model how to emphasize the resume for this job, then validate its choices.
+def _join(items: list[str]) -> str:
+    """'A', 'A and B', 'A, B and C'."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
-    boilerplate mode skips the model: your summary, skills and first projects exactly as written.
+
+def _with_keywords(summary: str, keywords: list[str]) -> str:
+    """Add one closing sentence naming any keyword the summary leaves out, so the ATS still finds it."""
+    named = set(matched_skills(summary, keywords))
+    missing = [k for k in keywords if k not in named]
+    if not missing:
+        return summary
+    summary = summary.rstrip()
+    if summary and summary[-1] not in ".!?":
+        summary += "."
+    return f"{summary} Also experienced with {_join(missing)}.".strip()
+
+
+def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list | None = None) -> dict:
+    """Ask the model how to word the summary and which projects to show for this job, then validate its choices.
+
+    boilerplate mode skips the model: your summary as written, plus the matching skills, and your first projects.
     """
+    job_text = f"{job['title']}\n{job.get('description') or ''}"
+    keyword_hits = matched_skills(job_text, resume.get("skills", []))
+    keywords = keyword_hits or resume.get("skills", [])[:FALLBACK_SKILLS]
+    original = _with_keywords(resume.get("summary", ""), keywords)
+
     if mode == "boilerplate":
-        return {"summary": resume.get("summary", ""), "skills": list(resume.get("skills", [])),
+        return {"summary": original, "keywords": keywords, "summary_fallback": False,
                 "project_names": [p["name"] for p in resume.get("projects", [])][:MAX_PROJECTS]}
-    
+
     prompt = fill_prompt(
         "TAILOR_PROMPT", TAILOR_PROMPT,
         resume_facts=resume_facts(resume), job_title=job["title"], company=job["company"],
         description=(job.get("description") or "")[:DESCRIPTION_CHARS_WRITING],
-        truth_rules=TRUTH_RULES, max_skills=TAILOR_MAX_SKILLS, max_projects=MAX_PROJECTS,
+        truth_rules=TRUTH_RULES, keywords=", ".join(keywords), max_projects=MAX_PROJECTS,
+        max_skills=TAILOR_MAX_SKILLS,  # only read by older profile prompts
         years_rule=fill_prompt("SUMMARY_YEARS_RULE", SUMMARY_YEARS_RULE) if years_shortfall(job.get("description")) else "",
     )
 
@@ -57,14 +83,11 @@ def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list
     raw = ollama_client.ask_json(prompt, TAILOR_SCHEMA)
 
     summary = clean_style(str(raw.get("summary", "")))
-    allowed = resume_facts(resume) + " " + job["title"] + " " + (job.get("description") or "")
-    if not (30 <= len(summary) <= 450) or unsupported_numbers(summary, allowed) or slop_flags(summary):
-        summary = resume.get("summary", "")  # fall back to the original, always safe
+    allowed = resume_facts(resume) + " " + job_text
+    fallback = not (200 <= len(summary) <= 900) or bool(unsupported_numbers(summary, allowed)) or bool(slop_flags(summary))
+    summary = original if fallback else _with_keywords(summary, keywords)  # the original is always safe
 
-    skills = _pick(resume.get("skills", []), raw.get("relevant_skills"), TAILOR_MAX_SKILLS)
     project_names = _pick([p["name"] for p in resume.get("projects", [])], raw.get("project_names"), MAX_PROJECTS)
-    job_text = f"{job['title']}\n{job.get('description') or ''}"
-    keyword_hits = matched_skills(job_text, resume.get("skills", []))
 
     # Top up to MAX_PROJECTS with the projects whose tech overlaps the posting's keywords most
     def overlap(p: dict) -> int:
@@ -76,10 +99,4 @@ def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list
         if p["name"] not in project_names:
             project_names.append(p["name"])
 
-    # Skill order: skills the posting itself mentions (exact keyword matches) first,
-    # then the model's picks, then everything else. Every skill is kept.
-    ordered: list[str] = []
-    for s in keyword_hits + skills + resume.get("skills", []):
-        if s not in ordered:
-            ordered.append(s)
-    return {"summary": summary, "skills": ordered, "project_names": project_names}
+    return {"summary": summary, "keywords": keywords, "summary_fallback": fallback, "project_names": project_names}

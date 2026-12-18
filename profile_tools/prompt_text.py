@@ -35,8 +35,7 @@ JOB: {job_title} at {company}
 {truth_rules}
 {years_rule}
 Return JSON with:
-- "summary": 2 plain sentences, under 60 words, rewriting the resume summary to fit this job. Keep the degree and the real roles; do not add new claims. Where it is true, use the posting's own wording for my skills. No em dashes and no buzzwords (leverage, passionate, dynamic, robust).
-- "relevant_skills": up to {max_skills} skills copied EXACTLY from the resume skills list, most relevant to this job first.
+- "summary": 4 to 6 short sentences, 70 to 120 words, no list and no bullet points. This paragraph replaces the resume's Skills section, so it must be easy for an ATS to match. Start with the job title "{job_title}" and my degree. Name EVERY one of these skills, each inside a sentence and in the posting's exact wording: {keywords}. Tie each skill to a real role or project where you can. Plain words, no "I", no em dashes and no buzzwords (leverage, passionate, dynamic, robust).
 - "project_names": up to {max_projects} project names copied EXACTLY from the resume, most relevant first."""
 
 

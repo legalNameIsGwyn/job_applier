@@ -12,7 +12,7 @@ _PROMPT_VALUES = {
     "SCORING_PROMPT": dict(name="x", location="x", skills="x", n_roles=1, experience_lines="x", job_title="x",
                            company="x", job_location="x", description="x"),
     "TAILOR_PROMPT": dict(resume_facts="x", job_title="x", company="x", description="x", truth_rules="x",
-                          years_rule="", max_skills=1, max_projects=1),
+                          years_rule="", keywords="x", max_skills=1, max_projects=1),
     "LETTER_PROMPT": dict(name="x", resume_facts="x", job_title="x", company="x", job_location="x", description="x",
                           truth_rules="x", letter_structure="x", keyword_rule="", years_rule="",
                           authorization_rule="", style_rules="x"),
