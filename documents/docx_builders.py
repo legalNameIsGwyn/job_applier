@@ -1,6 +1,7 @@
 """Laying out the resume and the cover letter as Word files. Text comes in finished; nothing is decided here."""
 
 from datetime import date
+from math import ceil
 from pathlib import Path
 
 from docx import Document
@@ -9,8 +10,13 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-from config.settings import COVER_LETTER_GREETING, COVER_LETTER_SIGN_OFF, FONT
+from config.settings import (
+    COVER_LETTER_GREETING, COVER_LETTER_SIGN_OFF, FONT, MAX_BULLETS, MAX_PROJECTS, MIN_PROJECTS,
+)
 from scoring.resume_loader import sentences
+
+CHAR_WIDTH = 0.5    # average character width in Calibri, as a share of the font size
+LINE_HEIGHT = 1.12  # one line's height, as a share of the font size, before line spacing
 
 
 def _style_doc(doc: Document) -> None:
@@ -87,7 +93,46 @@ def _set_metadata(doc: Document, resume: dict, title: str) -> None:
     props.keywords = ""
 
 
-def build_resume(resume: dict, tailored: dict, path: Path) -> None:
+def _estimated_height(doc: Document) -> float:
+    """Rough height of the text in points. Word files carry no page count until Word lays them out,
+    so this counts wrapped lines from the characters per line."""
+    section = doc.sections[0]
+    width = (section.page_width - section.left_margin - section.right_margin) / 12700  # EMU -> points
+    normal = doc.styles["Normal"].font.size.pt
+    total = 0.0
+    for p in doc.paragraphs:
+        size = max((r.font.size.pt for r in p.runs if r.font.size), default=normal)
+        indent = 18 if p.style.name == "List Bullet" else 0
+        per_line = (width - indent) / (size * CHAR_WIDTH)
+        lines = max(1, ceil(len(p.text) / per_line))
+        fmt = p.paragraph_format
+        total += lines * size * LINE_HEIGHT * (fmt.line_spacing or 1)
+        total += (fmt.space_before.pt if fmt.space_before else 0) + (fmt.space_after.pt if fmt.space_after else 0)
+    return total
+
+
+def _page_height(doc: Document) -> float:
+    s = doc.sections[0]
+    return (s.page_height - s.top_margin - s.bottom_margin) / 12700
+
+
+def build_resume(resume: dict, tailored: dict, path: Path) -> str | None:
+    """Save the resume, dropping projects from the bottom (down to MIN_PROJECTS) until it fits one page.
+
+    Returns a warning when it still looks longer than one page, otherwise None.
+    """
+    names = list(tailored["project_names"])[:MAX_PROJECTS]
+    while True:
+        doc = _resume_doc(resume, tailored, names)
+        too_long = _estimated_height(doc) > _page_height(doc)
+        if not too_long or len(names) <= MIN_PROJECTS:
+            break
+        names.pop()
+    doc.save(path)
+    return "Resume may run past one page; open it and trim a bullet or project." if too_long else None
+
+
+def _resume_doc(resume: dict, tailored: dict, project_names: list[str]) -> Document:
     doc = Document()
     _style_doc(doc)
     _header(doc, resume)
@@ -104,18 +149,18 @@ def build_resume(resume: dict, tailored: dict, path: Path) -> None:
     _heading(doc, "Experience")
     for e in resume.get("experience", []):
         _title_line(doc, e["role"], e.get("years", ""), e.get("company", ""))
-        for s in e.get("bullets") or sentences(e.get("description", "")):
+        for s in (e.get("bullets") or sentences(e.get("description", "")))[:MAX_BULLETS]:
             _bullet(doc, s)
 
     projects = {p["name"]: p for p in resume.get("projects", [])}
     _heading(doc, "Projects")
-    for name in tailored["project_names"]:
+    for name in project_names:
         p = projects[name]
         para = _para(doc, after=0, before=3)
         para.add_run(name).bold = True
         if p.get("url"):
             para.add_run(f"  ({p['url']})")
-        for s in p.get("bullets") or [p.get("description", "")]:
+        for s in (p.get("bullets") or [p.get("description", "")])[:MAX_BULLETS]:
             _bullet(doc, s)
 
     if resume.get("certifications"):
@@ -129,7 +174,7 @@ def build_resume(resume: dict, tailored: dict, path: Path) -> None:
         _title_line(doc, ed["degree"], ed.get("years", ""), ed.get("school", ""))
 
     _set_metadata(doc, resume, f"{resume['name']} - Resume")
-    doc.save(path)
+    return doc
 
 
 def build_cover_letter(resume: dict, job: dict, paragraphs: list[str], path: Path) -> None:

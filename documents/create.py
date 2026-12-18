@@ -65,7 +65,9 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
     is_new_folder = not folder.exists()
     folder.mkdir(parents=True, exist_ok=True)
     try:
-        build_resume(resume, tailored, folder / resume_file)
+        page_warning = build_resume(resume, tailored, folder / resume_file)
+        if page_warning:
+            warnings.append(page_warning)
         build_cover_letter(resume, job, paragraphs, folder / letter_file)
     except Exception:
         if is_new_folder:  # don't leave a half-built folder that later runs would treat as done

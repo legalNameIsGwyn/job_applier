@@ -125,8 +125,10 @@ STOP_FETCH_THEN_SCORE = True   # True = score the descriptions already downloade
 
 # ----------------------------------------------------------------------------- documents
 MAX_DOCS_PER_RUN = None     # most NEW jobs to make documents for per run
-MAX_PROJECTS = 4          # projects shown on the resume
-TAILOR_MAX_SKILLS = 12    # skills the model may move to the front (all skills are still listed)
+MAX_PROJECTS = 3          # projects shown on the resume (fewer if the resume would run past one page)
+MIN_PROJECTS = 2          # projects kept even when the resume runs long
+MAX_BULLETS = 3           # bullets shown per job and per project
+TAILOR_MAX_SKILLS = 12    # only read by older TAILOR_PROMPTs that still ask for {max_skills}
 FONT = "Calibri"
 COVER_LETTER_GREETING = "Good day,"
 COVER_LETTER_SIGN_OFF = "Sincerely,"
