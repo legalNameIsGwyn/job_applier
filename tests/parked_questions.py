@@ -13,6 +13,8 @@ from sqlalchemy import select
 import applying.one_job as one_job
 import applying.sites.standard_form as standard_form
 from applying.answers.engine import Answerer
+from applying import question_pictures
+from applying.answers.matching import question_key
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from db.apply_queries import parked_jobs
 from db.engine import create_tables, get_engine, session_scope
@@ -49,6 +51,7 @@ def main() -> None:
     one_job.save_fill_report = lambda folder, job, url, ats, pages, result, verdict: saved.append((pages, result))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, sync_playwright() as p:
         files = _documents(folder)
+        question_pictures.FOLDER = Path(folder) / "pictures"
         one_job.document_files = lambda job: files
         browser = p.chromium.launch(headless=True)
         for ats in ("greenhouse", "adp"):
@@ -67,6 +70,7 @@ def main() -> None:
             _check(f"{ats}: the fields after the first question are filled too", page.input_value("#e"), "jane@example.com")
             _check(f"{ats}: the page is in the fill report", (len(saved[-1][0]), saved[-1][1]), (1, "parked"))
             _check(f"{ats}: nothing is submitted", page.title(), "")
+            _check(f"{ats}: a picture of each question, and of the page", [bool(question_pictures.picture_of(JOB["job_url"], question_key(q["label"]))) for q in WANTED] + [bool(question_pictures.page_picture(JOB["job_url"]))], [True] * 5)
         page = browser.new_page()   # the next try, with what you answered from Discord
         page.route("**/*", lambda route: route.fulfill(body=PAGE, content_type="text/html"))
         page.close = lambda: None

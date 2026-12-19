@@ -8,6 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from applying import question_pictures
 import applying.one_job as one_job
 import applying.sites.standard_form as standard_form
 from applying.answers.engine import Answerer
@@ -66,6 +67,7 @@ def main() -> None:
     one_job.load_resume = lambda: RESUME
     one_job.save_fill_report = lambda *args: None
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
+        question_pictures.FOLDER = Path(folder) / "pictures"
         files = _documents(folder)
         one_job.document_files = lambda job: files
         browser = p.chromium.launch(headless=True)

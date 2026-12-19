@@ -24,7 +24,7 @@ hanapply\
   documents\          create, documents_for_job, tailor_resume, cover_letter, bridges, modes, docx_builders, naming, notes_file, style_checks
   sheet\              file_io, job_rows, db_sync, auto_sync, status_rules, status_lookup, conflict_prompts, sync_report
 
-  applying\           run_pass (one pass over the jobs), one_job, parked, park_reasons, browser, report, terminal
+  applying\           run_pass (one pass over the jobs), one_job, parked, park_reasons, question_pictures, browser, report, terminal
     sites\            standard_form (Greenhouse, Lever, Ashby), workday, generic_site, find_form, form_scan_js, dropdowns,
                       phone_box, redrawn_form, popups, popup_list, carry_on, steps
     answers\          engine, matching, place, school, education, learned, draft, review, ask_you,
@@ -58,7 +58,7 @@ hanapply\
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
                       parked_questions, discord_bot, remote_send,
-                      remote_window, missed_questions, drafting (run one with python -m tests.form_filling)
+                      remote_window, missed_questions, drafting, question_pictures (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)

@@ -17,6 +17,7 @@ from discord import app_commands
 from discord.ext import tasks
 
 import config.apply_settings as _cfg
+from applying import question_pictures
 from applying.park_reasons import PAGE_CLOSED
 from db.models import utcnow
 from db.remote import parked, skip_parked
@@ -293,9 +294,23 @@ class Bot(discord.Client):
         return not self.in_view(current) or (not inbox.has_open(current) and inbox.has_open(jobs[0]))
 
     def card(self, job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> dict:
-        """The message about a job."""
+        """The message about a job, with the picture of the question it shows or of the page it is stuck on."""
         embed, view = job_message(job, items, number, waiting, note)
-        return dict(embed=embed, view=view)
+        number = inbox.next_open(items) if number is None else number
+        if number is not None:
+            picture = question_pictures.picture_of(job["job_url"], items[number]["key"])
+        elif any(i["here"] for i in items):
+            picture = None   # everything is answered
+        else:
+            picture = next(filter(None, (question_pictures.picture_of(job["job_url"], i["key"]) for i in items if not i["doubt"])), None) or question_pictures.page_picture(job["job_url"])
+        if picture:
+            embed.set_image(url=f"attachment://{picture.name}")
+        return dict(embed=embed, view=view, files=[discord.File(str(picture))] if picture else [])
+
+    @staticmethod
+    def replaced(card: dict) -> dict:
+        """A card for a message that is already there: its picture takes the place of the old one."""
+        return dict(embed=card["embed"], view=card["view"], attachments=card["files"])
 
     async def ping(self, content: str = "", **what):
         """A message that notifies you."""
@@ -303,7 +318,7 @@ class Bot(discord.Client):
 
     async def edit(self, message_id: int, content: str) -> None:
         try:
-            await self.channel.get_partial_message(message_id).edit(content=content, embed=None, view=None)
+            await self.channel.get_partial_message(message_id).edit(content=content, embed=None, view=None, attachments=[])
         except discord.NotFound:
             pass   # you deleted the message
 
@@ -369,6 +384,8 @@ class Bot(discord.Client):
             await interaction.response.send_message(f"Skip **{name_of(job)}**?", view=view, ephemeral=True)
         elif action == "skipyes":
             done = skip_parked(app_id)
+            if done:
+                question_pictures.forget(job["job_url"])
             run_log.log("DISCORD", "skipped", job=job["job_url"], done=done)
             await interaction.response.edit_message(content="Skipped." if done else "It isn't parked any more.", view=None)
             self.soon()
@@ -391,7 +408,7 @@ class Bot(discord.Client):
             return await interaction.response.send_message("I'm still writing another draft. Try again in a moment." if self.drafting else "I'm filling that one right now.", ephemeral=True)
         self.drafting, item = True, items[number]
         try:
-            await interaction.response.edit_message(embed=drafting_message(job, item), view=None)
+            await interaction.response.edit_message(embed=drafting_message(job, item), view=None, attachments=[])
             about = f" (about: {item['beside']})" if item.get("beside") else ""
             made = await program.draft(job, dict(question=item["label"] + about, long=item["kind"] == "textarea", note=note, before=item.get("draft") or ""))
         except Exception as e:
@@ -408,8 +425,8 @@ class Bot(discord.Client):
         if job is None or job["status"] != "parked" or inbox.version(job) != version:
             return await interaction.edit_original_response(content="This job was tried again or isn't parked any more.", embed=None, view=None)
         self.touched = time.time()
-        await interaction.edit_original_response(**self.card(job, self.questions(job), number, self.after(job),
-                                                 "" if made["text"] else f"⚠️ No draft: {plain(made['why'], 300)}. A note with the facts can help."))
+        await interaction.edit_original_response(**self.replaced(self.card(job, self.questions(job), number, self.after(job),
+                                                 "" if made["text"] else f"⚠️ No draft: {plain(made['why'], 300)}. A note with the facts can help.")))
 
     def after(self, job: dict) -> int:
         return sum(j["id"] != job["id"] for j in self.waiting())
@@ -425,7 +442,7 @@ class Bot(discord.Client):
 
     async def show(self, interaction, job: dict, items: list[dict], number: int | None, note: str = "") -> None:
         self.touched = time.time()
-        await interaction.response.edit_message(**self.card(job, items, number, self.after(job), note))
+        await interaction.response.edit_message(**self.replaced(self.card(job, items, number, self.after(job), note)))
 
     async def answer(self, interaction, app_id: int, version: str, number: int, text: str) -> None:
         job, items = await self.load(interaction, app_id, version, number)
@@ -453,7 +470,7 @@ class Bot(discord.Client):
         self.current = {"id": job["id"], "version": "", "message": interaction.message.id if interaction.message else 0}   # "" = ask again after it
         self.save()
         await interaction.response.edit_message(embed=discord.Embed(title=plain(job["title"], 200), colour=0x5865F2,
-                                                description=f"**{plain(job['company'], 100)}**\n\nFilling the form now. You can watch it in the terminal window on your computer. I ask you here when I need you, and show you the form before anything is submitted."), view=stop_view(job["id"]))
+                                                description=f"**{plain(job['company'], 100)}**\n\nFilling the form now. You can watch it in the terminal window on your computer. I ask you here when I need you, and show you the form before anything is submitted."), view=stop_view(job["id"]), attachments=[])
         self.worker = asyncio.create_task(self.work(job["id"]))
 
     async def work(self, app_id: int) -> None:

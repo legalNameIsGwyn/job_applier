@@ -45,6 +45,10 @@ Only the user you named in `--setup`, and only in that channel. Anyone else is t
 You are asked about **one job at a time**: jobs with questions come first, then newly parked ones, then the best score. Pick an
 answer, or tap **Type the answer**. The next question follows. You don't have to do them all: a job you leave alone stays parked.
 
+A picture shows the part of the form around the question, with a red frame around its box. A job that is stuck shows the page it is
+stuck on. Jobs that were parked before this was added have no pictures until they are tried again. The pictures can show your other
+answers on that page, and they go through Discord like the rest.
+
 - An answer is used the next time that job is filled. A plain question is also remembered for other jobs
   (`data\learned_answers.json`). A required box, a date or an answer the model drafted counts for this job only.
 - **Yes** on a required box ticks it for you. **No** leaves it.
@@ -150,6 +154,6 @@ own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right n
 ## Its files
 
 All of them are in `data\`, which stays out of git: `discord_token.txt`, `discord.json` (the two IDs) and `discord_messages.json`
-(which message shows which job), and `last_run.json` (when the newest run started).
-`remote\` holds the pictures of each job's last try, with your answers in them,
+(which message shows which job), and `last_run.json` (when the newest run started). `question_pictures\` holds the pictures of parked
+jobs, until a job is done or skipped. `remote\` holds the pictures of each job's last try, with your answers in them,
 and `windows\` the notes between the bot and its terminal windows.

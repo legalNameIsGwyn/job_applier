@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import config.apply_settings as _cfg
+from applying import question_pictures
 from applying.submit import policy
 from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
@@ -94,6 +95,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
 
     run_log.log("APPLY", "job start", job=job["job_url"], ats=ats, url=url)
 
+    began = question_pictures.now()
     page = context.new_page()
     result = "error"                     # stays "error" if something raises before you answer
     verdict = None                       # --full-auto: would this filled job be submitted? (applying/submit/policy.py)
@@ -222,6 +224,7 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
         blocked.questions = open_questions(pages_filled)
         raise
     finally:
+        question_pictures.after_try(page, job["job_url"], result, began)
         page.close()
         run_log.log("APPLY", "job finished", job=job["job_url"], ats=ats, result=result)
         saved = save_fill_report(job_folder(job), job, url, ats, pages_filled, result, verdict)

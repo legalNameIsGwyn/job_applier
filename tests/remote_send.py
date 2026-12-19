@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from applying import question_pictures
 import applying.one_job as one_job
 import applying.sites.standard_form as standard_form
 import remote.send_one as send_one
@@ -55,6 +56,7 @@ def main() -> None:
     set_full_auto(True)
     set_approving(True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name, sync_playwright() as p:
+        question_pictures.FOLDER = Path(name) / "pictures"
         base, db = Path(name), str(Path(name) / "jobs.sqlite")
         init_db(db)
         files = _documents(name)

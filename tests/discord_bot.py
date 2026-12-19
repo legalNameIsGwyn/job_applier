@@ -19,6 +19,7 @@ from db.models import Job
 from db.writes import init_db, record_application, record_parked
 from remote import inbox, program
 from remote.messages import button_id
+from applying import question_pictures
 
 OWNER, CHANNEL = 11, 22
 QUESTIONS = [{"label": "Favourite colour", "kind": "select", "options": ["Red", "Blue"]},
@@ -54,7 +55,7 @@ class Channel:
         return SimpleNamespace(id=len(self.messages), edit=edit)
 
     def get_partial_message(self, number):
-        async def edit(content=None, embed=None, view=None):
+        async def edit(content=None, embed=None, view=None, attachments=None):
             self.edits.append((number, content))
         return SimpleNamespace(edit=edit)
 
@@ -457,6 +458,22 @@ async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
         check(f"REMOTE_JOBS = {setting}", (before, fresh.only_run), (first, after))
     await asyncio.sleep(0.05)
 
+    # pictures
+    question_pictures.FOLDER = folder / "pictures"
+    job = find(6)
+    items = bot.questions(job)
+    check("no picture: the message is as before", bot.card(job, items)["files"], [])
+    for name in (f"q_{question_pictures._name('shoe size')}.jpg", "page.jpg"):
+        question_pictures.folder_for(job["job_url"]).mkdir(parents=True, exist_ok=True)
+        (question_pictures.folder_for(job["job_url"]) / name).write_bytes(b"x")
+    card = bot.card(job, items)
+    check("the picture of the question is in the message", (card["embed"].image.url, card["files"][0].filename), (f"attachment://q_{question_pictures._name('shoe size')}.jpg", f"q_{question_pictures._name('shoe size')}.jpg"))
+    check("a stuck job shows its page", bot.card({**job, "questions": []}, [])["files"][0].filename, "page.jpg")
+    notes = {**job, "questions": [{"label": "Photo", "kind": "note", "why": "needs a file upload"}]}
+    check("what it can't do is listed with the reason", "Photo: needs a file upload" in bot.card(notes, inbox.questions(notes))["embed"].description, True)
+    c = await click(button_id("skipyes", find(6)))
+    check("skipping a job throws its pictures away", question_pictures.page_picture(job["job_url"]), None)
+
 
 def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
@@ -478,6 +495,7 @@ def main() -> None:
         app.run_log.log = lambda *args, **more: None
         app.last_run.started = lambda: None
         app._cfg.REMOTE_JOBS = "auto"
+        question_pictures.FOLDER = folder / "none"
         asyncio.run(checks(folder, db, learned))
         get_engine(db).dispose()
     print("\nAll Discord bot checks passed.")

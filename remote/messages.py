@@ -81,6 +81,12 @@ def older_view() -> discord.ui.View:
     return view
 
 
+def left_over(items: list[dict]) -> list[str]:
+    """What the form still needs and you can't answer here, with the reason."""
+    left = [i for i in items if not i["here"] and not i["doubt"]]
+    return [f"• {plain(i['label'], 120)}: {plain(i.get('why') or 'asked more than once, so answer it in the browser', 160)}" for i in left[:6]]
+
+
 def run_view(now: bool = False) -> discord.ui.View:
     """The Stop button of a run. now=True: for when it should not finish its job first."""
     view = discord.ui.View(timeout=None)
@@ -99,12 +105,16 @@ def job_message(job: dict, items: list[dict], number: int | None = None, waiting
         parts += _question(view, job, items, number)
     elif here:
         lines = [f"✅ {plain(items[n]['label'], 120)}: {plain(items[n]['answer'], 120)}" for n in here[:15]]
+        rest = left_over(items)
+        if rest:
+            lines += ["", "**Left for the browser:**", *rest]
         parts += ["\n".join(lines), "Everything is answered. Tap **Fill it and show me** when you want me to fill the form. Nothing is submitted until you approve it."]
         view.add_item(discord.ui.Select(custom_id=button_id("change", job), placeholder="Change an answer", row=1,
                       options=[discord.SelectOption(label=" ".join(items[n]["label"].split())[:100] or "?", value=str(n)) for n in here[:25]]))
         add_button(view, "Fill it and show me", STYLE.success, button_id("fill", job), 0)
     else:
         parts.append(f"Stuck: {plain(job['reason'], 100)}" + (f" ({plain(job['detail'], 200)})" if job["detail"] else ""))
+        parts += ["\n".join(left_over(items))] if left_over(items) else []
         parts.append("I can open it in the browser on your computer and go on from there. Where a page needs you, I wait and you tell me here when it's done.")
         add_button(view, "Open it and fix it with me", STYLE.success, button_id("fill", job), 0)
     add_button(view, "Later", STYLE.secondary, button_id("later", job), 2)

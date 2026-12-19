@@ -8,6 +8,7 @@ fills it. Fields it can't answer are left empty and reported so you can finish t
 import re
 from pathlib import Path
 
+from applying import question_pictures
 from applying.answers.engine import Answerer
 from applying.answers.matching import question_key
 from applying.answers.review import review_page
@@ -170,4 +171,5 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
     review_page(frame, answerer, report)   # a second look at the answers (ANSWER_REVIEW); never stops the form
     if approving():
         set_doubts_aside(report)
+    question_pictures.take(frame, report, answerer.job.get("job_url") or "")
     return report
