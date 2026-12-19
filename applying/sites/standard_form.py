@@ -13,14 +13,14 @@ from applying.answers.engine import Answerer
 from applying.answers.matching import label_key
 from applying.answers.review import review_page
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
-from applying.report import BOX_LEFT, Report
+from applying.report import BOX_LEFT, DRAFTED, Report, set_doubts_aside
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
 from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
-from runtime.run_mode import full_auto
+from runtime.run_mode import approving, full_auto
 
 
 def _letter_text(path: Path | None) -> str:
@@ -150,7 +150,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             run_log.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
             pacing.field_pause(frame, full_auto())
             if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto
-                need(label, "drafted by the model: read it before sending")
+                need(label, DRAFTED)
         except Blocked as blocked:
             if blocked.reason != UNKNOWN_QUESTION:
                 raise   # the job needs you: let the run park it instead of listing this as a field problem
@@ -165,4 +165,6 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             need(label, f"could not fill it ({type(e).__name__}: {detail})")
     fill_all(frame, fields, fill_one, report)
     review_page(frame, answerer, report)   # a second look at the answers (ANSWER_REVIEW); never stops the form
+    if approving():
+        set_doubts_aside(report)
     return report

@@ -8,6 +8,7 @@ from pathlib import Path
 from applying.answers.education import unclear_date
 from applying.answers.learned import load_learned, remember
 from applying.answers.matching import fit, label_key
+from applying.report import is_doubt
 from config.apply_settings import LEARNED_ANSWERS_FILE
 from config.settings import DB_PATH
 from db.remote import save_given
@@ -28,14 +29,15 @@ def _for_every_job(item: dict) -> bool:
 
 def questions(job: dict, learned_file: Path = LEARNED_ANSWERS_FILE) -> list[dict]:
     """The job's questions, each with "choices" (what you can pick), "answer" (yours so far, or None) and "here" (False =
-    it can't be answered from Discord: a file, a legal statement, or a question that is on the form twice)."""
+    it can't be answered from Discord: a file, a legal statement, or a question that is on the form twice).
+    "doubt" = a remark of the answer review: nothing to answer, you see it again before you approve."""
     learned = load_learned(Path(learned_file))
     times = Counter(label_key(q.get("label", "")) for q in job["questions"])
     found = []
     for q in job["questions"]:
         key, kind = label_key(q.get("label", "")), q.get("kind", "note")
         here = kind != "note" and bool(key) and times[key] == 1
-        item = {**q, "key": key, "kind": kind, "here": here, "choices": BOX_CHOICES if kind == "checkbox" else q.get("options") or []}
+        item = {**q, "key": key, "kind": kind, "here": here, "doubt": kind == "note" and is_doubt(q.get("why") or ""), "choices": BOX_CHOICES if kind == "checkbox" else q.get("options") or []}
         item["answer"] = job["given"].get(key) if here else None
         if here and item["answer"] is None and key in learned and _for_every_job(item):
             item["answer"] = fit(learned[key], kind, item["choices"])   # you answered the same question for another job

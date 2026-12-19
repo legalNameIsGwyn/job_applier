@@ -159,7 +159,7 @@ Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
 
 | Command | Meaning |
 |---|---|
-| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: posts each job that parked with questions to your Discord channel and saves your answers. It never submits anything |
+| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: posts each job that parked with questions to your Discord channel and saves your answers. "Fill it and show me" fills the form again and sends you pictures of it; it is submitted only if you tap Approve within `REMOTE_APPROVAL_MINUTES` |
 | `python -m tools.discord_bot --setup USER_ID CHANNEL_ID` | Says who may use it and where it posts (`data\discord.json`). The bot's token goes in `data\discord_token.txt` |
 | `python -m tools.discord_bot --check` | Signs in, checks it can see and post in the channel, and stops. Posts nothing |
 | `/parked` (in Discord) | Every parked job, and what it waits for |

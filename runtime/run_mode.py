@@ -29,6 +29,19 @@ def full_auto() -> bool:
     return _on
 
 
+_approving = False
+
+
+def set_approving(on: bool) -> None:
+    """You look at each filled form and approve it before Submit (remote/send_one.py), so drafts and doubts don't park the job."""
+    global _approving
+    _approving = bool(on)
+
+
+def approving() -> bool:
+    return _approving
+
+
 _parking: bool | None = None   # None = use PARK_BLOCKED from config/apply_settings.py
 
 

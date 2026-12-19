@@ -4,6 +4,7 @@ from pathlib import Path
 
 import config.apply_settings as _cfg
 from applying.submit import policy
+from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
@@ -14,7 +15,7 @@ from applying.sites.carry_on import AGAIN, keep_filling, wants_again
 from applying.sites.find_form import open_standard_form
 from applying.sites.standard_form import fill_form
 from applying.run.notify import ping
-from applying.submit.submit_flow import ask_submit, auto_submit
+from applying.submit.submit_flow import ask_submit, auto_submit, click_submit
 from applying.terminal import ask_you, CLOSED_TEXT, print_report, show_line, warn
 from config.apply_settings import PAGE_TIMEOUT_MS, WORKDAY_AUTO_ADVANCE, WORKDAY_MAX_STEPS
 from config.settings import COVER_LETTER_FILENAME, RESUME_FILENAME
@@ -74,10 +75,12 @@ def ask_if_submitted(ask) -> str:
 
 
 def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=None, submit: bool = False,
-                 show_report=None) -> str:
+                 show_report=None, approve=None) -> str:
     """Fill one application and wait for you. Returns applied | skipped | opened | closed | submitted-unverified.
     show_report(report) prints each filled page; None = print_report (a parallel window passes its own).
     With submit=True (--submit, Greenhouse / Lever / Ashby only) it can click Submit for you after you say y.
+    approve(page, pages) is asked once the form is complete and has one Submit button (remote/send_one.py): True clicks it,
+    anything else leaves it unsent ("opened"). SUBMIT_MODE doesn't matter then: you decide about this one form.
     Raises Blocked when the job needs you and parking is on (applying/park_reasons.py); run() parks it."""
     resume = load_resume()
     resume_file, letter_file = document_files(job)
@@ -134,7 +137,21 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 report = fill_form(frame, answerer, resume_file, letter_file)
                 capture(report)
                 stop_for_questions(report)
-        if full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
+        if approve is not None:
+            problem = unattended_block(outcome, pages_filled)
+            if problem:
+                raise problem
+            if not form_found:
+                raise Blocked(FILLER_STOPPED, "the form is not at its last page")
+            find_submit_button(page)   # raises Blocked when there is nothing to press: don't ask you for nothing
+            result = "opened"
+            if approve(page, pages_filled) is True:
+                result = "error"       # until the page says what happened
+                status, seen = click_submit(page, job, url, ats)
+                if status is None:
+                    raise Blocked(seen.reason, seen.detail)
+                result = status
+        elif full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
             problem = unattended_block(outcome, pages_filled)
             if problem:
                 raise problem

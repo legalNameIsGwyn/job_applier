@@ -101,6 +101,8 @@ PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, u
 NOTIFY_BEEP = True    # one short beep when the program is waiting for you: a question, a sign-in, a form to review (Windows only); a parked job makes no sound
 PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply.py --parked
 
+REMOTE_APPROVAL_MINUTES = 15   # Discord bot: how long a filled form waits for your Approve; no answer = nothing is submitted and the job stays parked
+
 # --------------------------------------------------- unattended mode (apply.py --full-auto)
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
 CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)

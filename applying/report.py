@@ -14,6 +14,13 @@ from views import ui
 
 
 BOX_LEFT = "required checkbox, left for you"
+DRAFTED = "drafted by the model: read it before sending"
+REVIEW = "review: "   # how a remark of the answer review starts
+
+
+def is_doubt(why: str) -> bool:
+    """Something to look at before sending, not something missing from the form."""
+    return why == DRAFTED or why.startswith(REVIEW)
 
 
 @dataclass
@@ -23,6 +30,7 @@ class Report:
     uploaded: list = field(default_factory=list)     # file names
     entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answers/review.py
     blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
+    doubts: list = field(default_factory=list)       # (label, why): drafts and review remarks, when you approve the form yourself
     questions: list = field(default_factory=list)    # required questions nothing could answer (label, kind, options): the job parks
 
 
@@ -41,6 +49,12 @@ def open_questions(pages: list) -> list[dict]:
         covered = {q["label"] for q in mine}
         found += mine + [dict(label=label, kind="checkbox" if why == BOX_LEFT else "note", why=why) for label, why in report.attention if label not in covered]
     return found
+
+
+def set_doubts_aside(report: Report) -> None:
+    """You will see the whole form before it is sent: drafts and remarks are shown there instead of stopping it."""
+    report.doubts += [a for a in report.attention if is_doubt(a[1])]
+    report.attention[:] = [a for a in report.attention if not is_doubt(a[1])]
 
 
 REPORT_NAME = "fill_report.txt"

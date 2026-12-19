@@ -3,7 +3,8 @@
 # Answer parked jobs from your phone (the Discord bot)
 
 A job that needs you is parked with its questions ([Jobs that need you](applying.md#jobs-that-need-you-parked-jobs)). The bot
-shows them in a Discord channel of yours and saves your answers. It runs on your own computer, so the computer has to be on
+shows them in a Discord channel of yours, saves your answers, fills the form, and submits it once you approve
+it. It runs on your own computer, so the computer has to be on
 and the bot running.
 
 ```powershell
@@ -21,7 +22,7 @@ Ctrl-C stops it. Buttons of earlier messages keep working after you start it aga
 3. **Save the token** in `data\discord_token.txt`, and nothing else in that file. Whoever has the token controls the bot:
    never paste it into a chat or the code. If it leaks, press Reset Token again and save the new one.
 4. **Invite it.** On the **OAuth2** page, under URL Generator, tick `bot` and `applications.commands`. Then tick the permissions
-   View Channels, Send Messages, Embed Links and Read Message History. Open the address it
+   View Channels, Send Messages, Embed Links, Attach Files and Read Message History. Open the address it
    gives you and pick your server. In a private channel, also add the bot to the channel (Edit Channel > Permissions).
 5. **Copy two IDs.** In Discord's settings turn on Developer Mode (under Advanced). Then right-click your own name > Copy User ID,
    and right-click the channel > Copy Channel ID.
@@ -49,9 +50,20 @@ Each job that parked with questions is posted once. Pick an answer, or tap **Typ
 - Files, signatures and legal statements can't be answered here.
 - **Skip this job** takes it off the parked list for good.
 
-## What it can't do
+## Filling and approving
 
-It never opens a form and never submits anything. It only saves answers.
+When everything is answered, tap **Fill it and show me**. The form is filled again with your answers, and you get pictures of it
+and the full list of answers as `answers.txt`.
+
+> **Approve and submit really sends the application**, also when `SUBMIT_MODE` is `"dry-run"` or `"off"`. Those settings are
+> for `--full-auto` runs, where nobody looks at the form. Here you decide about one form.
+
+- A tap counts only for the very form it was shown under. **Don't submit**, or no answer within `REMOTE_APPROVAL_MINUTES` (15),
+  means nothing is sent and the job stays parked.
+- Drafts and remarks of the answer review are listed under "Look at these". Read them before you approve.
+- Afterwards the bot says what the site answered. **Submitted, not confirmed** means Submit was pressed but the page didn't say it
+  was received: check your email before you apply again.
+- Forms are filled one at a time, and never while `apply.py` is running: both need the browser.
 
 ## Commands
 
@@ -66,4 +78,4 @@ It never opens a form and never submits anything. It only saves answers.
 ## Its files
 
 All of them are in `data\`, which stays out of git: `discord_token.txt`, `discord.json` (the two IDs) and `discord_messages.json`
-(which message shows which job).
+(which message shows which job). `remote\` holds the pictures of each job's last try, with your answers in them.

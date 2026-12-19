@@ -16,6 +16,7 @@ Answers you typed yourself are not reviewed. A review that fails (model down, ba
 import config.apply_settings as _cfg
 from applying.answers.matching import CHOICE_KINDS, pick_option
 from runtime.run_mode import full_auto
+from applying.report import REVIEW
 from applying.run.notify import ping
 from applying.sites.dropdowns import set_field
 from scoring.resume_loader import resume_facts
@@ -98,7 +99,7 @@ def find_problems(job: dict, resume: dict, values: dict, items: list[dict], ask_
 
 
 def _flag(report, item: dict, problem: str, suggestion: str | None) -> None:
-    why = f"review: {problem}" + (f" (suggested: {suggestion[:80]})" if suggestion else "")
+    why = f"{REVIEW}{problem}" + (f" (suggested: {suggestion[:80]})" if suggestion else "")
     report.attention.append((item["label"], why))
     run_log.log("REVIEW", "flagged", field=item["label"], problem=problem, suggestion=suggestion)
 

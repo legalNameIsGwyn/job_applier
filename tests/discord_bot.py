@@ -38,9 +38,21 @@ class Channel:
     """Keeps what was posted, after making the library turn it into what it would really send."""
 
     def __init__(self):
-        self.messages, self.edits = [], []
+        self.messages, self.edits, self.texts, self.asked = [], [], [], []
 
-    async def send(self, embed, view):
+    async def send(self, content=None, embed=None, view=None, files=(), allowed_mentions=None):
+        if embed is None or files:
+            assert len(content or "") <= 2000
+            if embed is None:
+                self.texts.append(content)
+            else:
+                assert len(embed.description) <= 4096
+                view.to_components()
+                self.asked.append({"files": [f.filename for f in files], "pings": allowed_mentions.to_dict()})
+
+            async def edit(content=None, view=None):
+                pass
+            return SimpleNamespace(id=0, edit=edit)
         embed.to_dict(), view.to_components()
         self.messages.append((embed, view))
         return SimpleNamespace(id=len(self.messages))
@@ -132,6 +144,8 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
           ["country", "favourite colour", "parking space number"])
 
     await bot.refresh()
+    labels = [b.label for b in app.job_message(db_remote.parked(job_id)[0], inbox.questions(db_remote.parked(job_id)[0]))[1].children]
+    check("with every answer in, it offers to fill the form", "Fill it and show me" in labels, True)
     check("the channel message is brought up to date", (len(channel.messages), "Everything you can answer" in channel.edits[-1][2].description), (1, True))
     old = ident("pick", 0, 0)
     again = app.Bot(OWNER, CHANNEL, folder=folder)
@@ -152,6 +166,74 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = Click()
     await bot.list_parked(c)
     check("/parked lists all of them", c.text().splitlines()[0], "4 parked job(s)")
+
+    # approving: a stand-in for remote/send_one.py waits for the reply, like the real one
+    tokens, replies = iter(["aaaa", "bbbb", "cccc"]), []
+    here = lambda app_id: folder / "remote" / str(app_id)
+    app.folder_for = here
+
+    class Filler:
+        returncode = None
+
+        def __init__(self, app_id, code=0):
+            self.folder, self.token, self.code, self.rounds = here(app_id), next(tokens) if not code else "", code, 0
+            if not code:
+                app.settings.write("state.json", {"token": self.token, "state": "waiting", "shots": [], "doubts": [["Why?", "drafted"]], "until": 1e10,
+                                   "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)]}, self.folder)
+
+        async def wait(self):
+            if self.code:
+                self.returncode = self.code
+                return
+            while True:
+                await asyncio.sleep(0.01)
+                self.rounds += 1
+                reply = app.settings.read("reply.json", self.folder)
+                if reply.get("token") == self.token:
+                    replies.append(reply["approve"])
+                    app.settings.write("state.json", {"token": "", "state": "done", "result": "applied" if reply["approve"] else "not-sent", "detail": ""}, self.folder)
+                    self.returncode = 0
+                    return
+
+    codes = iter([2, 0, 0])   # first apply.py is in the way
+
+    async def start_fill(job):
+        return Filler(job["id"], next(codes))
+    bot.start_fill, app.LOCKED_WAIT_SECONDS = start_fill, 0
+
+    async def until(ready):
+        for _ in range(500):
+            if ready():
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("it never happened")
+
+    c = Click()
+    unanswered = {**db_remote.parked(job_id)[0], "questions": [{"label": "Something new", "kind": "text", "options": []}]}
+    await bot.ask_fill(c, unanswered, inbox.questions(unanswered))
+    check("nothing is filled while a question is open", ("Answer its questions first" in c.text(), bot.queue), (True, []))
+    c = await click(ident("fill"), private=False)
+    check("with every question answered, it starts", "Filling it now" in c.text(), True)
+    c = await click(ident("fill"), private=False)
+    check("a second tap doesn't fill it twice", "already being filled" in c.text(), True)
+    await until(lambda: channel.asked)
+    check("it waits while apply.py has the browser, and says so once", sum("using the browser" in t for t in channel.texts), 1)
+    check("you are asked with the answers in a file", (channel.asked[0]["files"], len(channel.asked)), (["answers.txt"], 1))
+    c = await click(f"hanap:yes:{job_id}:aaaa:0", user=99)
+    check("a stranger can't approve", ("only works for its owner" in c.text(), replies), (True, []))
+    c = await click(f"hanap:yes:{job_id}:zzzz:0")
+    check("another form's button approves nothing", ("isn't waiting" in c.text(), replies), (True, []))
+    c = await click(f"hanap:no:{job_id}:aaaa:0")
+    await until(lambda: bot.worker.done())
+    check("Don't submit is passed on", (replies, "Not submitted" in channel.texts[-1]), ([False], True))
+    c = await click(f"hanap:yes:{job_id}:aaaa:0")
+    check("approving afterwards is too late", ("isn't waiting" in c.text(), replies), (True, [False]))
+    await click(ident("fill"), private=False)
+    await until(lambda: len(channel.asked) == 2)
+    c = await click(f"hanap:yes:{job_id}:bbbb:0")
+    again_tap = await click(f"hanap:yes:{job_id}:bbbb:0")
+    await until(lambda: bot.worker.done())
+    check("Approve is passed on once", (replies, "isn't waiting" in again_tap.text(), "Submitted" in channel.texts[-1]), ([False, True], True, True))
 
     c = await click(ident("skip"), private=False)
     check("skipping asks first", (db_remote.parked(job_id)[0]["status"], "Skip" in c.text()), ("parked", True))

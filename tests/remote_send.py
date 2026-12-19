@@ -1,0 +1,167 @@
+"""Checks remote/send_one.py on made-up forms: Submit is clicked only after that very form was approved. Run it:  python -m tests.remote_send
+
+Nothing is sent: the pages are written here, the model is never called and the database is a temporary one.
+"""
+
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+import applying.one_job as one_job
+import applying.sites.standard_form as standard_form
+import remote.send_one as send_one
+from applying.answers.engine import Answerer
+from db import remote as db_remote
+from db.apply_queries import parked_jobs
+from db.engine import get_engine, session_scope
+from db.models import Job
+from db.writes import init_db, record_application, record_parked
+from remote import settings
+from runtime.run_mode import set_approving, set_full_auto, set_parking
+from tests.form_filling import RESUME, _documents
+
+URL = "https://jobs.example.test/"
+FORM = """<label for=n>Full Name *</label><input type=text id=n><label for=e>Email *</label><input type=email id=e>
+<label for=w>Why this job? *</label><textarea id=w></textarea><label for=p>Parking space number *</label><input type=text id=p>"""
+DONE = "document.body.innerHTML = '<h1>Thank you for applying</h1><p>Your application has been received.</p>'"
+PAGES = {
+    "one": FORM + f"<div style='height:5000px'></div><button onclick=\"fetch('/sent'); {DONE}\">Submit application</button>",
+    "two": f"""<div id=app>{FORM}<button onclick="app.innerHTML = document.getElementById('second').innerHTML">Next</button></div>
+        <template id=second><label for=z>Zip code *</label><input type=text id=z><label for=c>City *</label><input type=text id=c><label for=m>Email *</label>
+        <input type=email id=m><button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
+    "silent": FORM + "<button onclick=\"fetch('/sent')\">Submit application</button>",
+    "nobutton": FORM + "<button>Save draft</button>",
+    "twobuttons": FORM + "<button>Submit</button><button>Submit application</button>",
+}
+
+
+def check(label: str, got, wanted) -> None:
+    assert got == wanted, f"{label}: got {got!r}, wanted {wanted!r}"
+    print(f"ok  {label}")
+
+
+def main() -> None:
+    only = sys.argv[1:]   # names of checks to run; none = all
+    standard_form.review_page = lambda frame, answerer, report: report.attention.append(("Email", "review: is this right?"))
+    set_full_auto(True)
+    set_approving(True)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name, sync_playwright() as p:
+        base, db = Path(name), str(Path(name) / "jobs.sqlite")
+        init_db(db)
+        files = _documents(name)
+        one_job.load_resume, one_job.document_files = lambda: RESUME, lambda job: files
+        one_job.job_folder = send_one.job_folder = lambda job: base / "job"
+        import applying.submit.submit_flow as submit_flow
+        import applying.submit.click as click
+        submit_flow.job_folder = lambda job: base / "job"
+        submit_flow.SUBMIT_CONFIRM_WAIT_SECONDS = 2
+        (base / "job").mkdir()
+        send_one.CHECK_STILL_OPEN = False
+        send_one.target_for = lambda job: (job["job_url"], job["ats"], None)
+        send_one.parked = lambda app_id: db_remote.parked(app_id, db)
+        send_one.parked_jobs = lambda url: parked_jobs(url, db)
+        send_one.record_parked = lambda *a, **k: record_parked(*a, **k, db_path=db)
+        send_one.record_application = click.record_application = lambda *a, **k: record_application(*a, **k, db_path=db)
+        send_one.daily_limits.record_apply = lambda *a: None
+        tracked = []
+        send_one.tracking.log_applied = lambda url, **more: tracked.append(url)
+        one_job.Answerer = lambda resume, job, ask: Answerer(resume, job, ask=ask, learned_file=base / "learned.json", ask_unknown=True,
+                                                             drafter=lambda q: "A long draft. " * 12)
+        browser = p.chromium.launch(headless=True)
+        number = [0]
+
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4):
+            """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
+            number[0] += 1
+            url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
+            with session_scope(db) as s:
+                s.add(Job(job_url=url, title="Tester", company="Acme"))
+            record_parked(url, "unknown required question", ats=ats, db_path=db)
+            app_id = next(j["id"] for j in db_remote.parked(db_path=db) if j["job_url"] == url)
+            if given:
+                db_remote.save_given(app_id, "parking space number", "12", db)
+            context = browser.new_context()
+            context.route("**/*", lambda route: (sent.append(1) if route.request.url.endswith("/sent") else None,
+                                                 route.fulfill(body=PAGES[kind], content_type="text/html")))
+
+            def bot() -> None:
+                end = time.time() + 60
+                while time.time() < end and not seen.get("over"):
+                    state = settings.read("state.json", folder)
+                    if state.get("state") == "waiting":
+                        seen.update(state)
+                        return reply(state, folder, url)
+                    time.sleep(0.05)
+            thread = threading.Thread(target=bot)
+            thread.start()
+            result = send_one.send(app_id, lambda: context, folder, minutes)
+            seen["over"] = True
+            thread.join()
+            return result, db_remote.parked(app_id, db)[0], len(sent), seen, folder
+
+        def say(approve, token=None):
+            return lambda state, folder, url: settings.write("reply.json", {"token": token or state["token"], "approve": approve}, folder)
+
+        def approved() -> None:
+            for kind, ats in (("one", "greenhouse"), ("two", "adp")):
+                result, job, sent, seen, folder = attempt(kind, say(True), ats=ats)
+                check(f"{kind}: approved, so it is submitted once and recorded", (result["result"], job["status"], sent), ("applied", "applied", 1))
+                answers = {a["label"]: a["value"] for a in seen["answers"]}
+                check(f"{kind}: you saw your answer and the whole draft", (answers["Parking space number"], answers["Why this job?"]), ("12", ("A long draft. " * 12).strip()
+                      if not answers["Why this job?"].endswith(" ") else "A long draft. " * 12))
+                check(f"{kind}: and what to look at", [why.split(":")[0] for _l, why in seen["doubts"]][:2], ["drafted by the model", "review"])
+                check(f"{kind}: and pictures of every page", (all((folder / s).stat().st_size > 1000 for s in seen["shots"]), len(seen["shots"])), (True, 3 if kind == "one" else 2))
+                check(f"{kind}: the page after Submit is kept", bool(result["after"]), True)
+            check("both are tracked", len(tracked), 2)
+
+        def refused() -> None:
+            result, job, sent, _seen, _f = attempt("one", say(False))
+            check("not approved: nothing is submitted, it stays parked", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
+            result, job, sent, _seen, _f = attempt("one", say("yes"))
+            check("only a real yes counts", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
+
+        def silence() -> None:
+            result, job, sent, _seen, _f = attempt("one", lambda *a: None, minutes=0.03)
+            check("no answer in time: nothing is submitted", (result["result"], "no answer" in result["detail"], job["status"], sent), ("not-sent", True, "parked", 0))
+            result, job, sent, _seen, _f = attempt("one", say(True, "an-older-token"), minutes=0.03)
+            check("an approval of another try doesn't count", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
+
+        def elsewhere() -> None:
+            def skip_then_approve(state, folder, url):
+                record_application(url, "applied", db_path=db)
+                say(True)(state, folder, url)
+            result, job, sent, _seen, _f = attempt("one", skip_then_approve)
+            check("already applied to meanwhile: not sent twice", (result["result"], job["status"], sent), ("not-sent", "applied", 0))
+
+        def unfinished() -> None:
+            result, job, sent, seen, _f = attempt("one", say(True), given=False)
+            check("a question without an answer: you aren't asked to approve, it parks with the question",
+                  (result["result"], "token" in seen, [q["label"] for q in job["questions"]][0], sent), ("parked", False, "Parking space number", 0))
+            for kind in ("nobutton", "twobuttons"):
+                result, job, sent, seen, _f = attempt(kind, say(True), ats="greenhouse")
+                check(f"{kind}: you aren't asked, nothing is clicked", (result["result"], "token" in seen, job["reason"], sent), ("parked", False, "Submit button not found", 0))
+
+        def unconfirmed() -> None:
+            result, job, sent, _seen, _f = attempt("silent", say(True))
+            check("no confirmation page: recorded as unverified, never as applied", (result["result"], job["status"], sent), ("submitted-unverified", "submitted-unverified", 1))
+
+        checks = [approved, refused, silence, elsewhere, unfinished, unconfirmed]
+        try:
+            for one in checks:
+                if not only or one.__name__ in only:
+                    one()
+        finally:
+            browser.close()
+            set_approving(False)
+            set_full_auto(False)
+            set_parking(None)
+            get_engine(db).dispose()
+    print("\nAll remote send checks passed.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,10 +1,11 @@
 """Answer parked jobs from your phone, through your own Discord bot. It runs on this computer until you press Ctrl-C.
 
-    python -m tools.discord_bot                                run it: posts jobs that need you, saves your answers
+    python -m tools.discord_bot                                run it: jobs that need you, your answers, approving
     python -m tools.discord_bot --setup USER_ID CHANNEL_ID     who may use it, and the channel it posts in
     python -m tools.discord_bot --check                        sign in, check the channel, stop (posts nothing)
 
-It only listens to that one person in that one channel. It never opens a browser and never submits an application.
+It only listens to that one person in that one channel. It fills a form again when you ask, shows it to you, and submits it only
+after you tap Approve under it.
 The token is read from data\\discord_token.txt and is never printed or logged.
 """
 

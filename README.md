@@ -6,7 +6,7 @@ Finds jobs, scores how well each one fits your resume using a **local** LLM (Oll
 you are with each posting, writes a tailored resume and cover letter for the ones worth applying to (including jobs
 outside your usual field), and lists them in a spreadsheet you can click through. If you want, it also fills in the
 applications in visible browser windows for you to review and submit. Everything runs on your own machine. Nothing
-is sent to a cloud model. If you use the Discord bot, the questions and answers it shows you go through Discord.
+is sent to a cloud model. If you use the Discord bot, the questions, answers and pictures of forms it shows you go through Discord.
 
 ```
 python find.py                       (semi-auto: this is all you need)
@@ -25,7 +25,7 @@ python find.py                       (semi-auto: this is all you need)
 
 python apply.py                      (a separate command you run on purpose)
    -> find the employer's application link, check the posting is still open
-   -> fill the form with your documents attached, then STOP (it clicks Submit only when you ask: --submit, or SUBMIT_MODE = "safe-sites" / "all-sites" in --full-auto)
+   -> fill the form with your documents attached, then STOP (it clicks Submit only when you ask: --submit, Approve in the Discord bot, or SUBMIT_MODE = "safe-sites" / "all-sites" in --full-auto)
    -> add --full-auto to run it as an unattended loop that parks what needs you
 ```
 
@@ -189,7 +189,8 @@ python apply.py --url <job link> --submit   # fill one job, review it, then answ
 
 ## Answering from your phone
 
-A job that needs you is parked. Your own Discord bot, running on this computer, shows you its questions and saves your answers:
+A job that needs you is parked. Your own Discord bot, running on this computer, shows you its questions, fills
+the form with your answers, sends you pictures of it, and submits it only after you tap Approve:
 
 ```powershell
 python -m tools.discord_bot
@@ -297,7 +298,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and
   `tools.stats`, and `apply.py`: which sites it fills, how it finds the employer's link, the checks before a job is
   offered, and how questions get answered.
-- **[Discord bot](docs/discord-bot.md)**: set it up, and answer the questions of parked jobs from your phone.
+- **[Discord bot](docs/discord-bot.md)**: set it up, answer the questions of parked jobs from your phone, and approve each form before it is sent.
 - **[Settings](docs/settings.md)**: what is in each `config/` file, how profile overrides work, and how to change the
   console colors.
 - **[Reference](docs/reference.md)**: project layout, the `resume.json` fields, the database tables, and what isn't built yet.

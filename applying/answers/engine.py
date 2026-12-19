@@ -25,7 +25,7 @@ from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.run.notify import ping
 from config.answers import ANSWER_RULES, NEVER_ANSWER
 from config.apply_settings import ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRAFT_FREE_TEXT, LEARNED_ANSWERS_FILE
-from runtime.run_mode import full_auto, parking_enabled
+from runtime.run_mode import approving, full_auto, parking_enabled
 from scoring.resume_loader import resume_values
 from views import ui
 
@@ -101,8 +101,8 @@ class Answerer:
 
         if self.ask_unknown:
             if parking_enabled():
-                # --full-auto: you may be at the terminal, so wait a while for an answer; otherwise park the job
-                value = wait_for_answer(self.job, label, kind, options) if full_auto() and not self.nobody_here else None
+                # --full-auto: you may be at the terminal, so wait a while for an answer (not when Discord started this); otherwise park the job
+                value = wait_for_answer(self.job, label, kind, options) if full_auto() and not approving() and not self.nobody_here else None
                 if value is None:
                     self.nobody_here = True
                     raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])

@@ -1,0 +1,190 @@
+"""Fills one parked job again, shows it to you in Discord, and clicks Submit only after you approve that exact try.
+
+The Discord bot starts it as a program of its own:  python -m remote.send_one APPLICATION_ID --profile NAME
+They talk through two small files in data/remote/APPLICATION_ID/:
+
+    state.json    written here: "filling", then "waiting" (with the screenshots and answers), then "done" (with the result)
+    reply.json    written by the bot when you tap a button: {"token", "approve"}
+
+Every try has a new random token, so a tap on an older message can't approve a newer form. No reply within
+REMOTE_APPROVAL_MINUTES, a reply with another token, or a crash all mean the same: nothing is submitted.
+"""
+
+import argparse
+import secrets
+import shutil
+import time
+from pathlib import Path
+
+import config.apply_settings as _cfg
+import db.tracking as tracking
+from applying.browser import open_profile
+from applying.links.employer_links import target_for
+from applying.one_job import apply_to_job, check_open
+from applying.park_reasons import Blocked, FILL_ERROR
+from config.apply_settings import CHECK_STILL_OPEN
+from db.active_profile import active_profile_name, select_profile
+from db.apply_queries import parked_jobs
+from db.remote import parked
+from db.writes import init_db, record_application, record_parked
+from documents.naming import job_folder
+from remote import settings
+from runtime import daily_limits, run_lock, run_log
+from runtime.exit_codes import EXIT_LOCKED
+from runtime.run_mode import set_approving, set_full_auto
+from sheet.auto_sync import auto_sync
+
+FOLDER = settings.DATA / "remote"
+SLICE, TALLEST, MOST_SHOTS = 2000, 12000, 8   # a long page becomes several pictures
+
+
+def folder_for(app_id: int) -> Path:
+    return FOLDER / str(app_id)
+
+
+def take_shots(page, folder: Path, name: str) -> list[str]:
+    """Pictures of the whole page, top to bottom. Empty if the page can't be pictured (the answers are still listed)."""
+    files = []
+    try:
+        width, height = page.evaluate("() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]")
+        for part, top in enumerate(range(0, min(max(height, 1), TALLEST), SLICE), 1):
+            path = folder / f"{name}_{part}.jpg"
+            page.screenshot(path=str(path), full_page=True, type="jpeg", quality=70, timeout=15000,
+                            clip={"x": 0, "y": top, "width": max(width, 1), "height": min(SLICE, height - top)})
+            files.append(path.name)
+    except Exception as e:
+        run_log.log("REMOTE", "no screenshot", error=type(e).__name__)
+    return files
+
+
+def answer_list(pages: list) -> list[dict]:
+    """Every answer on every page, in full."""
+    found = []
+    for number, report in enumerate(pages, 1):
+        full = {e["label"]: e["value"] for e in report.entries}
+        found += [dict(page=number, label=label, value=full.get(label, value), source=source) for label, value, source in report.filled]
+        found += [dict(page=number, label="File attached", value=name, source="file") for name in report.uploaded]
+    return found
+
+
+class Approval:
+    """Shows a filled form to you and waits for your answer. apply_to_job calls it just before the Submit click."""
+
+    def __init__(self, app_id: int, folder: Path, minutes: float):
+        self.app_id, self.folder, self.minutes = app_id, folder, minutes
+        self.token, self.shots, self.why_not = secrets.token_hex(8), [], "you didn't approve it"
+
+    def state(self, state: str, **more) -> None:
+        settings.write("state.json", {"token": self.token, "state": state, **more}, self.folder)
+
+    def page_filled(self, page, number: int) -> None:
+        self.shots.append(take_shots(page, self.folder, f"page{number}"))
+
+    def __call__(self, page, pages: list) -> bool:
+        if self.shots:
+            self.shots[-1] = take_shots(page, self.folder, f"page{len(self.shots)}") or self.shots[-1]   # as it is right now
+        shots = [name for group in self.shots for name in group]
+        until = time.time() + self.minutes * 60
+        self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages),
+                   doubts=[[label, why] for report in pages for label, why in report.doubts], until=until)
+        run_log.log("REMOTE", "waiting for approval", application=self.app_id, minutes=self.minutes)
+        while time.time() < until:
+            reply = settings.read("reply.json", self.folder)
+            if reply.get("token") == self.token:
+                run_log.log("REMOTE", "approved" if reply.get("approve") is True else "not approved", application=self.app_id)
+                if reply.get("approve") is not True:
+                    return False
+                if next((j["status"] for j in parked(self.app_id)), None) != "parked":
+                    self.why_not = "the job was handled somewhere else meanwhile"
+                    return False
+                return True
+            page.wait_for_timeout(500)
+        self.why_not = f"no answer within {self.minutes:g} minutes"
+        run_log.log("REMOTE", "approval timed out", application=self.app_id)
+        return False
+
+
+def send(app_id: int, open_context, folder: Path, minutes: float) -> dict:
+    """Fill, ask, submit. Returns {"result", "detail"}; result is applied | submitted-unverified | parked | closed | not-sent | error.
+    open_context() gives a browser context manager-free: it is closed here."""
+    approval = Approval(app_id, folder, minutes)
+    approval.state("filling")
+    found = next(iter(parked(app_id)), None)
+    job = next(iter(parked_jobs(found["job_url"])), None) if found and found["status"] == "parked" else None
+    if job is None:
+        return dict(result="not-sent", detail="it isn't on the parked list any more")
+    link, ats, reason = target_for(job)
+    if reason:
+        return dict(result="not-sent", detail=reason)
+    if CHECK_STILL_OPEN and check_open(link) == "closed":
+        record_application(job["job_url"], "closed", apply_url=link, ats=ats)
+        return dict(result="closed", detail="the posting is no longer open")
+    started, context = time.time(), open_context()
+    try:
+        count = [0]
+
+        def filled(_report) -> None:
+            count[0] += 1
+            approval.page_filled(context.pages[-1], count[0])
+        try:
+            status = apply_to_job(context, job, link, ats, ask=lambda prompt="": "", show_report=filled, approve=approval)
+        except Blocked as blocked:
+            record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats, questions=blocked.questions)
+            return dict(result="parked", detail=str(blocked))
+        except Exception as e:
+            now = next(iter(parked(app_id)))["status"]
+            run_log.log("ERROR", "remote send failed", job=job["job_url"], status=now, message=str(e)[:300])
+            if now != "parked":   # it broke after the click: never offer it again by itself
+                return dict(result="error", detail=f"it stopped after Submit was pressed ({type(e).__name__}). Check your email or the employer's site before applying again")
+            record_parked(job["job_url"], FILL_ERROR, " ".join(str(e).split())[:120], apply_url=link, ats=ats)
+            return dict(result="parked", detail=f"{FILL_ERROR}: {type(e).__name__}")
+    finally:
+        context.close()
+    if status not in ("applied", "submitted-unverified"):
+        return dict(result="not-sent", detail=approval.why_not)
+    record_application(job["job_url"], status, apply_url=link, ats=ats, note="approved from Discord")
+    daily_limits.record_apply(active_profile_name(), ats)
+    if status == "applied":
+        try:
+            tracking.log_applied(job["job_url"], ats=ats, folder=job_folder(job).name)
+        except Exception as e:   # tracking must never break applying
+            run_log.log("ERROR", "tracking not started", message=str(e))
+    after = sorted(p for p in job_folder(job).glob("submit_*.png") if p.stat().st_mtime >= started - 2)
+    return dict(result=status, detail="the site confirmed it" if status == "applied" else "Submit was clicked, but the page didn't confirm it: check it by hand",
+                after=str(after[-1]) if after else None)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Fill one parked job and submit it if it is approved in Discord (started by tools.discord_bot).")
+    parser.add_argument("app_id", type=int)
+    parser.add_argument("--profile")
+    args = parser.parse_args()
+    select_profile(args.profile)
+    run_log.start("remote send", profile=active_profile_name())
+    try:
+        run_lock.acquire(run_lock.FULL_AUTO, f"remote send {args.app_id}")   # alone: it needs the browser profile
+    except run_lock.Held as held:
+        print(f"Not starting: {held}")
+        raise SystemExit(EXIT_LOCKED) from None
+    folder = folder_for(args.app_id)
+    shutil.rmtree(folder, ignore_errors=True)   # only this job's last try: pictures of your answers shouldn't pile up
+    folder.mkdir(parents=True, exist_ok=True)
+    init_db()
+    set_full_auto(True)    # ask nothing in the terminal; what needs you parks the job
+    set_approving(True)    # drafts and doubts don't park it: you see them before you approve
+    from playwright.sync_api import sync_playwright
+    result = dict(result="error", detail="it stopped early")
+    try:
+        with sync_playwright() as p:
+            result = send(args.app_id, lambda: open_profile(p), folder, float(getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15)))
+    except Exception as e:
+        result = dict(result="error", detail=f"{type(e).__name__}: {' '.join(str(e).split())[:200]}")
+        raise
+    finally:
+        settings.write("state.json", {"token": "", "state": "done", **result}, folder)
+        run_log.log("REMOTE", "done", application=args.app_id, result=result["result"], detail=result["detail"])
+    auto_sync()
+
+
+if __name__ == "__main__":
+    main()
