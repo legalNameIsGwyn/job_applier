@@ -72,6 +72,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 if path and path.exists() and (is_letter or not resume_done or re.search(r"resume|cv", lowered)):
                     loc(f["id"]).set_input_files(str(path))
                     report.uploaded.append(path.name)
+                    report.documents.append(path)
                     run_log.log("FORM", "upload", field=label, file=path.name)
                     resume_done = resume_done or not is_letter
                 elif f["required"]:
@@ -106,6 +107,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             if kind == "textarea" and re.search(r"cover letter", label, re.IGNORECASE) and letter_text:
                 loc(f["id"]).fill(letter_text)
                 report.filled.append((label, "(your cover letter)", "file"))
+                report.documents.append(letter_file)
                 run_log.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
                 return
 

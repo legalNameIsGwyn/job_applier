@@ -28,6 +28,7 @@ class Report:
     filled: list = field(default_factory=list)       # (label, shown value, source)
     attention: list = field(default_factory=list)    # (label, why)
     uploaded: list = field(default_factory=list)     # file names
+    documents: list = field(default_factory=list)    # where those files are (Path), and the cover letter that was typed into a box
     entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answers/review.py
     blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
     doubts: list = field(default_factory=list)       # (label, why): remarks of the answer review, and drafts when you approve the form yourself. They don't stop the form

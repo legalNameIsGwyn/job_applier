@@ -90,7 +90,8 @@ model then writes an answer from your resume, the posting and your note. This ca
 
 When everything is answered, tap **Fill it and show me**. Nothing is filled before that tap. The form is filled
 again with your answers in a terminal window of its own, where you can watch it, and you get pictures of it
-and the full list of answers as `answers.txt`.
+and the full list of answers as `answers.txt`. The message above it has the resume and cover letter that were attached, as the files the site got
+and as text you can read in Discord.
 
 > **Approve and submit really sends the application**, also when `SUBMIT_MODE` is `"dry-run"` or `"off"`. Those settings are
 > for `--full-auto` runs, where nobody looks at the form. Here you decide about one form.

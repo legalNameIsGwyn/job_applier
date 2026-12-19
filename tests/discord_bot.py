@@ -17,7 +17,9 @@ from db import remote as db_remote
 from db.engine import get_engine, session_scope
 from db.models import Job
 from db.writes import init_db, record_application, record_parked
+from docx import Document
 from remote import inbox, program
+from remote.documents import words as text_of
 from remote.messages import button_id
 from applying import question_pictures
 
@@ -204,6 +206,13 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
 
     # ---- filling: a stand-in for remote/send_one.py goes through `steps`, waiting for your tap at each one
     here = lambda app_id: folder / "remote" / str(app_id)
+    doc = Document()
+    doc.add_paragraph("Jane Doe")
+    doc.add_paragraph("Fixed things", style="List Bullet")
+    doc.add_table(1, 2).rows[0].cells[1].text = "2024"
+    doc.save(str(folder / "Jane_Resume.docx"))
+    check("the text of a resume", text_of(folder / "Jane_Resume.docx"), "Jane Doe\n• Fixed things\n | 2024")
+    check("a file that can't be read is only sent", text_of(folder / "jobs.sqlite"), "")
     app.folder_for, app.BUSY_SECONDS, replies, plans = here, 0.01, [], []
 
     class Filler:
@@ -215,7 +224,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
         async def wait(self):
             for token, state, _last in self.steps:
                 app.settings.write("state.json", {"token": token, "shots": [], "until": 1e10, "doubts": [["Why?", "drafted"]], "sent": False, "reason": "sign-in needed", "detail": "x", "buttons": [{"n": 1, "text": "Save", "enabled": True}, {"n": 2, "text": "Send", "enabled": True}, {"n": 3, "text": "Grey", "enabled": False}],
-                                   "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)], "state": state}, self.folder)
+                                   "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)], "state": state, "documents": [str(folder / "Jane_Resume.docx"), str(folder / "gone.docx")]}, self.folder)
                 while app.settings.read("reply.json", self.folder).get("token") != token:
                     await asyncio.sleep(0.01)
                 replies.append(app.settings.read("reply.json", self.folder)["say"])
@@ -281,6 +290,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = await click(channel.last.buttons["2. Send"])
     await until(lambda: "Approve and submit" in channel.last.buttons)
     check("then it shows the form, with every answer in a file", (replies, channel.last.files), (["go", "2"], ["answers.txt"]))
+    check("and above it the resume, as the file and as text, without a ping", (channel.messages[-2].files, channel.messages[-2].pings), (["Jane_Resume.docx", "Jane_Resume.txt"], None))
     replies.pop()
     c = await click(f"hanap:yes:{job_id}:zzzz:0")
     check("another form's button approves nothing", ("isn't waiting" in c.text(), replies), (True, ["go"]))

@@ -22,6 +22,7 @@ from applying.park_reasons import PAGE_CLOSED
 from db.models import utcnow
 from db.remote import parked, skip_parked
 from remote import inbox, program, settings
+from remote.documents import attachments
 from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE
 from remote.send_one import folder_for
 from runtime import last_run, run_lock, run_log
@@ -575,10 +576,20 @@ class Bot(discord.Client):
         elif state["state"] == "choose":
             embed, view = choose_message(job, state)
         else:
+            await self.show_documents(job, state)
             embed, view, full = approval_message(job, state)
             files.append(discord.File(io.BytesIO(full.encode("utf-8")), filename="answers.txt"))
         run_log.log("DISCORD", {"help": "asked for help", "choose": "asked which button"}.get(state["state"], "asked for approval"), job=job["job_url"], pictures=len(state["shots"]))
         return await self.ping(embed=embed, view=view, files=files)
+
+    async def show_documents(self, job: dict, state: dict) -> None:
+        """What was attached to the form, above the message you approve: the files, and their text to read right here."""
+        try:
+            files = attachments(state.get("documents") or [])
+            if files:
+                await self.channel.send(f"📎 Attached to the form for {name_of(job)}:", files=files)
+        except Exception as e:   # you can still approve: the names are in the list of answers
+            run_log.log("ERROR", "documents not shown", job=job["job_url"], error=type(e).__name__)
 
     async def reply_to_form(self, interaction, app_id: int, token: str, say: str, number: int = 0) -> None:
         """Your tap under a form. It counts only for the question it was shown for, once."""

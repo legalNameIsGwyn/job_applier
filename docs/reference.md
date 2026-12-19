@@ -36,7 +36,7 @@ hanapply\
 
   remote\             the Discord bot: discord_app, messages, program (starting and stopping runs),
                       inbox (questions and answers), settings (token and IDs),
-                      send_one (fills one job and submits it once you approve), button_pictures, draft_one,
+                      send_one (fills one job and submits it once you approve), button_pictures, documents, draft_one,
                       window (its own terminal)
 
   tools\              one file per command: profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,

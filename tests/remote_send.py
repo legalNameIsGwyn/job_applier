@@ -218,6 +218,7 @@ def main() -> None:
 
         def missing() -> None:
             result, job, sent, seen, _f = attempt("upload", say("no"), helper=lambda *a: "go")
+            check("the attached file is there for you to open", [Path(d).name for d in seen["documents"]], ["resume.docx"])
             check("a field it can't fill: you fix it, then see the form", ([h[0] for h in seen["help"]], any("you said it is done" in why for _l, why in seen["doubts"]), sent),
                   (["fields need you"], True, 0))
             check("Don't submit is told apart from no answer", (result["result"], result["declined"]), ("not-sent", True))

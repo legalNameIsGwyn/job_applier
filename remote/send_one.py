@@ -185,6 +185,7 @@ class Approval:
         self.token = secrets.token_hex(8)
         until = time.time() + self.minutes * 60
         self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages), button=self.picked,
+                   documents=list(dict.fromkeys(str(Path(d).resolve()) for report in pages for d in report.documents)),
                    doubts=[[label, why] for report in pages for label, why in report.doubts], until=until)
         run_log.log("REMOTE", "waiting for approval", application=self.app_id, minutes=self.minutes)
         say = self.wait(self.minutes)
