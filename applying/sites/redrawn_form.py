@@ -5,7 +5,10 @@ gone, and what was typed into them may be gone too. When that happens the form i
 wiped are put back, and filling goes on with the fields that are left.
 """
 
+from collections import Counter
+
 from applying.answers.education import mark_education
+from applying.answers.matching import question_key
 from applying.sites.dropdowns import set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code
@@ -18,6 +21,21 @@ SETTLE_MAX_MS = 8000
 
 class Redrawn(Exception):
     """A field disappeared while it was being filled."""
+
+
+def scan(frame) -> list[dict]:
+    """The form's fields. A question that is there more than once gets a number (nth) and the ids of all of them (same),
+    so each one can have its own answer."""
+    fields = mark_education(frame.evaluate(SCAN_JS))
+    asked = [f for f in fields if f["kind"] != "file" and f["label"]]
+    times, seen = Counter(question_key(f["label"]) for f in asked), Counter()
+    for f in asked:
+        key = question_key(f["label"])
+        if times[key] > 1:
+            seen[key] += 1
+            f["nth"] = seen[key]
+            f["same"] = [o["id"] for o in asked if question_key(o["label"]) == key]
+    return fields
 
 
 def is_gone(frame, f: dict) -> bool:
@@ -108,7 +126,7 @@ def fill_all(frame, fields: list[dict], fill_one, report) -> None:
                     report.attention.append((f["label"] or "(unlabeled field)", "the form kept changing while it was being filled"))
             break
         _settle(frame)
-        keyed = _with_keys(mark_education(frame.evaluate(SCAN_JS)))
+        keyed = _with_keys(scan(frame))
         run_log.log("FORM", "the site redrew the form: listed again", fields=len(keyed), time=redraws)
         _refresh(frame, keyed, done, unlisted, uploads, report)
 

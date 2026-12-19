@@ -92,7 +92,7 @@ TRAVEL_MAX_PERCENT = None   # most travel to say yes to, e.g. 50 (None = leave t
 ONSITE_DAYS_MAX = 5        # most onsite days a week to say yes to (0 = leave those questions for you)
 DRAFT_FREE_TEXT = True     # True = the local model drafts answers to long "why us?" style questions
 FREE_TEXT_MAX_WORDS = 120  # length limit for those drafts
-ANSWER_REVIEW = "flag"        # the model re-reads every answer the filler chose and spots wrong ones: "off", "flag" (list them under NEEDS YOUR ATTENTION; --full-auto parks the job), "replace" (use the model's suggestion), "ask" (you pick: keep, suggestion or your own)
+ANSWER_REVIEW = "flag"        # the model re-reads every answer the filler chose and spots wrong ones: "off", "flag" (show them as remarks with the form; they never stop or park a job), "replace" (use the model's suggestion), "ask" (you pick: keep, suggestion or your own)
 ANSWER_REVIEW_MAX_FIELDS = 40   # most answers sent to the review per page
 DRAFT_SELF_CHECK = True    # True = the model checks each draft against your resume and removes claims the resume does not support
 

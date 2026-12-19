@@ -7,7 +7,7 @@ from pathlib import Path
 
 from applying.answers.education import unclear_date
 from applying.answers.learned import load_learned, remember
-from applying.answers.matching import fit, label_key
+from applying.answers.matching import fit, question_key
 from applying.report import is_doubt
 from config.apply_settings import LEARNED_ANSWERS_FILE
 from config.settings import DB_PATH
@@ -24,7 +24,7 @@ def version(job: dict) -> str:
 
 def _for_every_job(item: dict) -> bool:
     """A plain question, whose answer also serves other jobs. A draft, a box or a job's dates belong to this one only."""
-    return item["kind"] != "checkbox" and not item.get("draft") and not unclear_date(item["label"], None)
+    return item["kind"] != "checkbox" and not item.get("nth") and not item.get("draft") and not unclear_date(item["label"], None)
 
 
 def questions(job: dict, learned_file: Path = LEARNED_ANSWERS_FILE) -> list[dict]:
@@ -32,10 +32,10 @@ def questions(job: dict, learned_file: Path = LEARNED_ANSWERS_FILE) -> list[dict
     it can't be answered from Discord: a file, a legal statement, or a question that is on the form twice).
     "doubt" = a remark of the answer review: nothing to answer, you see it again before you approve."""
     learned = load_learned(Path(learned_file))
-    times = Counter(label_key(q.get("label", "")) for q in job["questions"])
+    times = Counter(question_key(q.get("label", ""), q.get("nth")) for q in job["questions"])
     found = []
     for q in job["questions"]:
-        key, kind = label_key(q.get("label", "")), q.get("kind", "note")
+        key, kind = question_key(q.get("label", ""), q.get("nth")), q.get("kind", "note")
         here = kind != "note" and bool(key) and times[key] == 1
         item = {**q, "key": key, "kind": kind, "here": here, "doubt": kind == "note" and is_doubt(q.get("why") or ""), "choices": BOX_CHOICES if kind == "checkbox" else q.get("options") or []}
         item["answer"] = job["given"].get(key) if here else None

@@ -57,7 +57,7 @@ hanapply\
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
                       parked_questions, discord_bot, remote_send,
-                      remote_window (run one with python -m tests.form_filling)
+                      remote_window, missed_questions (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
@@ -69,11 +69,11 @@ Only `find.py` and `apply.py` run as scripts. Everything else runs as a module f
 ### `resume.json`
 
 ```
-name, contact contact {email, phone, location, address, zip, linkedin, github}, work_authorization, availability,
+name, contact contact {email, phone, location, address, zip, county, linkedin, github}, work_authorization, availability,
 self_identification {gender, race_ethnicity, veteran_status, disability_status, nationality, sexual_orientation, transgender},
 summary,
 skills [...], certifications [{name, date, credential_id | url}], education [{degree, school, years}],
-experience [{role, company, years, bullets [...], description}],
+experience [{role, company, years, bullets [...], description, reason_for_leaving}],
 projects [{name, url, bullets [...], description, skills [...]}],
 licenses [{name, state, expires}]
 ```
@@ -84,6 +84,9 @@ Optional: `legal_name` (used for "legal name" fields); `interests` and `transfer
 phrases; bridge lines may use them, and anything written there is treated as a true fact about you). Use a location
 like `Norfolk, VA` (city, then state): a form's state field is filled from the second part. Only list things that are
 true; documents and form answers are built only from this file.
+
+`contact.county` ("Orange") and `reason_for_leaving` of a job you left are optional. They only answer form questions about them; without
+them, such a question is left for you.
 
 `contact.linkedin` and `self_identification` are optional. `self_identification` is private: it only answers
 voluntary self-identification questions on forms and is never put in a resume or cover letter. Write each value close

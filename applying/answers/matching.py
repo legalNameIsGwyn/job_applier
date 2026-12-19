@@ -52,6 +52,11 @@ def label_key(label: str) -> str:
     return normalize(label)
 
 
+def question_key(label: str, nth: int | None = None) -> str:
+    """The key of a question of one job. nth: it is on the page more than once, and this is the nth."""
+    return label_key(label) + (f" #{nth}" if nth else "")
+
+
 def fit(text: str, kind: str, options: list[str]) -> str | None:
     """For choice fields the answer must be one of the options; text fields take it as is."""
     if kind in CHOICE_KINDS and options:

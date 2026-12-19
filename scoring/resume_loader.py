@@ -71,6 +71,7 @@ def contact_for(resume: dict, place: str | None = None) -> dict:
         listed = [listed]
     first = next((a for a in listed or [] if isinstance(a, dict)), None)
     if first:
+        contact.pop("county", None)   # it belongs to the contact's own address
         contact.update({k: v for k, v in first.items() if not k.startswith("_")})
         contact["location"] = first.get("location") or place
     return contact
@@ -108,6 +109,7 @@ def resume_values(resume: dict, place: str | None = None) -> dict:
         "location": location,
         "city": city,
         "state": state,
+        "county": contact.get("county", ""),
         "address": contact.get("address", ""),
         "zip": contact.get("zip", ""),
         "recent_title": recent.get("role", ""),

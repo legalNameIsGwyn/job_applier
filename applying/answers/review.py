@@ -6,7 +6,7 @@ a value that contradicts your resume, a claim the resume doesn't support, or a r
 answers. ANSWER_REVIEW (config/apply_settings.py) says what happens to each one:
 
     "off"      no review
-    "flag"     list it under NEEDS YOUR ATTENTION and change nothing (in --full-auto the job is then parked, like any field that needs you)
+    "flag"     show it as a remark with the form and change nothing (it never stops or parks the job)
     "replace"  put the model's suggestion in the field (flagged instead when there is no usable suggestion)
     "ask"      show it and let you keep the answer, accept the suggestion or type your own (--full-auto: same as "flag")
 
@@ -100,7 +100,7 @@ def find_problems(job: dict, resume: dict, values: dict, items: list[dict], ask_
 
 def _flag(report, item: dict, problem: str, suggestion: str | None) -> None:
     why = f"{REVIEW}{problem}" + (f" (suggested: {suggestion[:80]})" if suggestion else "")
-    report.attention.append((item["label"], why))
+    report.doubts.append((item["label"], why))   # a remark: it is shown with the form, and never stops or parks the job
     run_log.log("REVIEW", "flagged", field=item["label"], problem=problem, suggestion=suggestion)
 
 

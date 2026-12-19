@@ -50,7 +50,7 @@ def check(label: str, got, wanted) -> None:
 
 def main() -> None:
     only = sys.argv[1:]   # names of checks to run; none = all
-    standard_form.review_page = lambda frame, answerer, report: report.attention.append(("Email", "review: is this right?"))
+    standard_form.review_page = lambda frame, answerer, report: report.doubts.append(("Email", "review: is this right?"))
     set_full_auto(True)
     set_approving(True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name, sync_playwright() as p:

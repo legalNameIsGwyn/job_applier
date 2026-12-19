@@ -353,7 +353,7 @@ filled only when a rule or a learned answer exists, and with `False` every optio
 The one exception is a phone box that already holds only a country code (`+1`): your number is always added.
 
 **Required marks, Yes / No buttons and city lookups.** A question counts as required when its `*` is text or is drawn by
-the page's styling (Ashby). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
+the page's styling (Ashby), or when the label says so in words ("First Name (required)"). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
 when no rule covers them. One question answered by ticking one of several boxes (Ashby's "How did you hear about us?") is read
 as one question too, and the box that fits is ticked. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
 
@@ -385,6 +385,18 @@ yours. Self-test: `python -m tests.job_answers`
 `SALARY_IF_NOT_POSTED` and `TRAVEL_MAX_PERCENT` start as `None`, which leaves those questions for you. Set yours in your `profile.py`, which
 stays out of git.
 
+**The same question more than once.** When a form asks one question several times (for each job, say), each one is a question of its
+own. Your answer to one isn't used for the others, and isn't remembered for other jobs.
+
+**Reason for leaving** comes from `reason_for_leaving` of that job in `resume.json`. Which job is meant is read from the question or
+from what is filled in next to it. A job you still have, a job without a reason, or an unclear one is left for you. No reason is
+ever made up.
+
+**Address boxes that suggest addresses.** Your own address is picked only when a suggestion is exactly that. Otherwise it stays as
+typed, and if the site refuses that, the box is yours.
+
+Self-test for these: `python -m tests.missed_questions`
+
 **School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
 it picks "Other"; with no "Other" either, the question is yours.
@@ -409,7 +421,7 @@ field that no rule can fill is listed under "NEEDS YOUR ATTENTION".
 
 After each job, the tool adds what it filled in to `fill_report.txt` in that job's application folder: every field, the value typed, where the answer came from (rule, learned, draft or asked), and the fields that still needed you. Each run adds a dated section at the bottom. The file holds your real answers, so it stays in the private applications folder.
 
-Street address and zip come from `contact.address` and `contact.zip`; "recent job title" and "recent employer" come from the first entry in `experience` (put the newest job first). Long free-text drafts are checked against your resume by a second model pass, which removes claims the resume doesn't support; `DRAFT_SELF_CHECK` in `config\apply_settings.py` turns that off.
+Street address, zip and county come from `contact.address`, `contact.zip` and `contact.county`; "recent job title" and "recent employer" come from the first entry in `experience` (put the newest job first). Long free-text drafts are checked against your resume by a second model pass, which removes claims the resume doesn't support; `DRAFT_SELF_CHECK` in `config\apply_settings.py` turns that off.
 
 ### The answer review (`ANSWER_REVIEW`)
 After each form page is filled, the local model re-reads every answer the filler chose (from a rule, a learned answer or a draft)
@@ -420,7 +432,7 @@ form carries on without it. `ANSWER_REVIEW` in `config\apply_settings.py` says w
 
 | Value | What happens |
 |---|---|
-| `"flag"` (default) | Listed under NEEDS YOUR ATTENTION as `review: ...`, with the suggestion; nothing is changed. With `--full-auto` the job is parked, like any field that needs you. |
+| `"flag"` (default) | Shown under REMARKS as `review: ...`, with the suggestion; nothing is changed. A remark never stops or parks a job, also with `--full-auto`. |
 | `"replace"` | The model's suggestion is put in the field (shown as source `review`). A problem with no usable suggestion is flagged instead. |
 | `"ask"` | You are asked for each one: Enter keeps the answer, `y` uses the suggestion, or type your own. With `--full-auto` it behaves like `"flag"`. |
 | `"off"` | No review. |

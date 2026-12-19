@@ -30,7 +30,7 @@ class Report:
     uploaded: list = field(default_factory=list)     # file names
     entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answers/review.py
     blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
-    doubts: list = field(default_factory=list)       # (label, why): drafts and review remarks, when you approve the form yourself
+    doubts: list = field(default_factory=list)       # (label, why): remarks of the answer review, and drafts when you approve the form yourself. They don't stop the form
     questions: list = field(default_factory=list)    # required questions nothing could answer (label, kind, options): the job parks
 
 
@@ -39,7 +39,7 @@ def open_questions(pages: list) -> list[dict]:
       {"label", "kind", "options"}            a question nothing could answer
       {"label", "kind", "options", "draft"}   an answer the model wrote, in full, for you to read
       {"label", "kind": "checkbox", "why"}    a required box that is only ticked when you say so
-      {"label", "kind": "note", "why"}        anything else (a file, an answer the review doubts)"""
+      {"label", "kind": "note", "why"}        anything else (a file, a field that couldn't be filled)"""
     found = []
     for report in pages:
         mine = [dict(q) for q in report.questions]
@@ -53,7 +53,7 @@ def open_questions(pages: list) -> list[dict]:
 
 def set_doubts_aside(report: Report) -> None:
     """You will see the whole form before it is sent: drafts and remarks are shown there instead of stopping it."""
-    report.doubts += [a for a in report.attention if is_doubt(a[1])]
+    report.doubts[:0] = [a for a in report.attention if is_doubt(a[1])]   # first: a draft matters more than a remark
     report.attention[:] = [a for a in report.attention if not is_doubt(a[1])]
 
 
@@ -100,6 +100,10 @@ def render_section(job: dict, url: str, ats: str, pages: list, result: str, when
         if report.attention:
             lines.append("  NEEDS YOUR ATTENTION:")
             for label, why in report.attention:
+                lines.append(f"    - {label[:80]}: {why}")
+        if report.doubts:
+            lines.append("  REMARKS (they don't stop the form):")
+            for label, why in report.doubts:
                 lines.append(f"    - {label[:80]}: {why}")
     return "\n".join(lines) + "\n"
 

@@ -74,6 +74,8 @@ def print_report(report) -> None:
         run_log.log("FILL", label, source=source, value=value)
     for label, why in report.attention:
         run_log.log("ATTENTION", label, why=why)
+    for label, why in report.doubts:
+        run_log.log("REMARK", label, why=why)
 
     if report.uploaded:
         ui.say("upload", ", ".join(report.uploaded), color="mint")
@@ -88,6 +90,10 @@ def print_report(report) -> None:
         ui.heading("NEEDS YOUR ATTENTION")
         for label, why in report.attention:
             ui.decision("warn", f"{label[:60]}: {why}")
+    if report.doubts:
+        ui.heading("REMARKS (they don't stop the form)")
+        for label, why in report.doubts:
+            ui.decision("skip", f"{label[:60]}: {why}")
 
 
 def show_banner(mode: str, min_score) -> None:

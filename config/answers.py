@@ -6,7 +6,7 @@ against the question's label. The FIRST rule that matches wins, so specific rule
 An answer can be:
   "text"            used as is. These placeholders are filled from resume.json:
                     {first} {last} {full} {legal_name} {email} {phone} {phone_national}
-                    {city} {state} {address} {zip} {location} {linkedin_url} {github_url} {gitlab_url} {availability} {work_authorization}
+                    {city} {county} {state} {address} {zip} {location} {linkedin_url} {github_url} {gitlab_url} {availability} {work_authorization}
                     {recent_title} {recent_employer} {school}
                     {gender} {race_ethnicity} {veteran_status} {disability_status} {nationality}
                     {sexual_orientation} {transgender}
@@ -18,6 +18,7 @@ An answer can be:
   "@SALARY"         the lowest pay in the posting, or SALARY_IF_NOT_POSTED (config/apply_settings.py) when it gives none
   "@WORKED_HERE"    No, or Yes when the company is in your resume's experience
   "@ONSITE"         Yes up to ONSITE_DAYS_MAX days a week; a question that names a place is left for you
+  "@LEFT"           reason_for_leaving of the job it is about, from resume.json; a job you still have is left for you
   "@TRAVEL"         Yes up to TRAVEL_MAX_PERCENT; "@TRAVEL_PERCENT" answers with the number itself
   "@US_PERSON"      Yes when work_authorization in resume.json says citizen, permanent resident or green card
   ""                leave the field blank (no question asked)
@@ -28,6 +29,7 @@ Long free-text questions ("Why do you want to work here?") are drafted by the lo
 """
 
 ANSWER_RULES = [
+    (r"\breasons?\b.*\bleav(ing|e(?! of))\b|\bwhy (did|are|have) you (leav|left)", "@LEFT"),   # before "previous employer", which would answer No
     # ---- pay, travel, onsite work and past employers. First, because these questions often mention a state, location or employer.
     (r"^(?!.*\b(current|present|previous|prior|history|last)\b).*(\b(desired|expected|anticipated|minimum|target|preferred|starting|required)\b.*"
      r"\b(salary|pay|compensation|wages?)\b|\b(salary|pay|compensation|wages?)\b.*(expect|require|desire|\brange\b))", "@SALARY"),
@@ -64,6 +66,7 @@ ANSWER_RULES = [
     (r"github", "{github_url}"),
     (r"gitlab", "{gitlab_url}"),
     (r"website|portfolio|personal site", "{github_url}"),
+    (r"^\W*(your |current |home )?county( of residence)?\W*$", "{county}"),
     (r"\bcity\b", "{city}"),
     (r"address (line )?2|\bapt\b|apartment|\bsuite\b", ""),     # second address line: left blank
     (r"street|address", "{address}"),                          # "email address" is caught by the e-mail rule above
@@ -77,7 +80,7 @@ ANSWER_RULES = [
     # ---- work authorization (order matters: "without sponsorship" means Yes)
     (r"(authorized|eligible|legally|right) .*(work|employment).*(without|not (require|need)).*sponsor", ["Yes"]),
     (r"(require|need).*sponsor|sponsor.*(now or|future|visa|require)|\bvisa\b", ["No"]),
-    (r"authorized to work|legally (authorized|permitted|able)|eligible to work|right to work", ["Yes"]),
+    (r"authorized to work|legally (authorized|permitted|able|eligible)|eligible (to work|for (work|employment))|right to work", ["Yes"]),
     (r"18 years|over 18|at least 18", ["Yes"]),
     (r"work authorization|citizenship status", "{work_authorization}"),
 

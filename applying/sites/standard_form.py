@@ -8,16 +8,15 @@ fills it. Fields it can't answer are left empty and reported so you can finish t
 import re
 from pathlib import Path
 
-from applying.answers.education import mark_education
 from applying.answers.engine import Answerer
-from applying.answers.matching import label_key
+from applying.answers.matching import question_key
 from applying.answers.review import review_page
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.report import BOX_LEFT, DRAFTED, Report, set_doubts_aside
-from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
-from applying.sites.form_scan_js import SCAN_JS
+from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field, tick as tick_box
+from applying.sites.form_scan_js import BESIDE_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
-from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file
+from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file, scan
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
 from runtime.run_mode import approving, full_auto
@@ -36,12 +35,17 @@ def _letter_text(path: Path | None) -> str:
         return ""
 
 
+def _which_one(f: dict) -> dict:
+    """For a question that is there more than once: its number, and what is next to it."""
+    return dict(nth=f["nth"], beside=(f.get("beside") or "")[:200]) if f.get("nth") else {}
+
+
 def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: Path | None) -> Report:
     """Fill every field we can. Returns what was filled and what needs you."""
     report = Report()
     resume_done = False
     letter_text = _letter_text(letter_file)
-    fields = mark_education(frame.evaluate(SCAN_JS))
+    fields = scan(frame)
     run_log.log("FORM", "scan", fields=len(fields), resume=resume_file.name if resume_file else None,
                cover_letter=letter_file.name if letter_file else None)
 
@@ -79,18 +83,12 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                         run_log.log("FORM", "skip", field=label, why="already ticked")
                         return
                     box_kind, tick = checkbox_rules.checkbox_decision(label)   # --full-auto and AUTO_TICK_BOXES decide
-                    tick = tick or (answerer.job.get("given") or {}).get(label_key(label)) == "Yes"   # you said to, from Discord
+                    tick = tick or (answerer.job.get("given") or {}).get(question_key(label, f.get("nth"))) == "Yes"   # you said to, from Discord
                     if not tick:
                         need(label, BOX_LEFT)
                         return
                     try:
-                        box = loc(f["id"])
-                        try:
-                            box.check(force=True, timeout=2000)
-                        except Exception:
-                            box.locator("xpath=ancestor::label[1]").click(timeout=2000)
-                        if not box.is_checked():
-                            raise RuntimeError("it did not stay ticked")
+                        tick_box(frame, loc(f["id"]))
                     except Exception as e:
                         need(label, f"could not tick it ({type(e).__name__})")
                         return
@@ -110,15 +108,20 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 run_log.log("FORM", "filled", field=label, kind=kind, source="file", value="(your cover letter)")
                 return
 
+            if f.get("nth") or re.search(r"\bleav", label, re.IGNORECASE):   # which job, or which of them, is it about?
+                f["beside"] = frame.evaluate(BESIDE_JS, {"id": f["id"], "same": f.get("same") or []})
             options, search = f["options"], None
             if kind == "combobox":
                 options = open_combobox_options(frame, loc(f["id"]))
-                search = lambda text: search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
+                searched = []
+                search = lambda text: searched.append(text) or search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
             value, source = answerer.answer({"label": label, "kind": kind, "options": options, "search": search,
-                                             "section": f.get("section"), "number": f.get("number"),
+                                             "section": f.get("section"), "nth": f.get("nth"), "beside": f.get("beside") or "", "number": f.get("number"),
                                              "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):
+                if searched:
+                    search_combobox(frame, loc(f["id"]), "")   # don't leave what was typed to search in the box
                 close_dropdown(frame)  # we opened it to read the choices; leave it closed
             if value is None:
                 if f["required"] or source == "never":
@@ -157,7 +160,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             if kind == "combobox":
                 close_dropdown(frame)
             need(label, "required, no answer")   # go on: the job parks after this page, with every question on it
-            report.questions.append(dict(label=label, kind=kind, options=list(options)))
+            report.questions.append(dict(label=label, kind=kind, options=list(options), **_which_one(f)))
         except Exception as e:  # one bad field must not stop the rest
             if is_gone(frame, f):
                 raise Redrawn() from e

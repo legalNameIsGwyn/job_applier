@@ -41,6 +41,8 @@ def _question(view, job: dict, items: list[dict], number: int) -> list[str]:
     """One question and the buttons that answer it (rows 0 and 1)."""
     item = items[number]
     parts = [f"❔ **{plain(item['label'], 1200)}**"]
+    if item.get("nth"):
+        parts.append(f"The form asks this more than once. This is number {item['nth']}." + (f"\nNext to it: {plain(item['beside'], 200)}" if item.get("beside") else ""))
     if item["kind"] == "checkbox":
         parts.append("A required box on the form. Yes ticks it for you, No leaves it.")
     if item["answer"] is not None:

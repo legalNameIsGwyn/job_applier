@@ -18,7 +18,7 @@ from applying.answers.ask_you import ask_user, wait_for_answer
 from applying.answers.draft import draft_answer
 from applying.answers.education import date_answer, degree_answer, major_answer, unclear_date
 from applying.answers.learned import load_learned, remember
-from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline
+from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline, question_key
 from applying.answers.place import choose_place
 from applying.answers.school import choose_school
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
@@ -28,6 +28,11 @@ from config.apply_settings import ANSWER_OPTIONAL_FIELDS, ASK_ABOUT_UNKNOWN, DRA
 from runtime.run_mode import approving, full_auto, parking_enabled
 from scoring.resume_loader import resume_values
 from views import ui
+
+
+def _saved(answers: dict, key: str) -> str | None:
+    """A saved answer. Older ones can have the word "required" at the end of the question, which labels no longer keep."""
+    return answers.get(key, answers.get(f"{key} required"))
 
 
 class Answerer:
@@ -63,7 +68,7 @@ class Answerer:
         required = field.get("required", True)
         if re.search(NEVER_ANSWER, label, re.IGNORECASE):
             return None, "never"
-        given = (self.job.get("given") or {}).get(label_key(label))   # you answered this one for this job, from Discord
+        given = _saved(self.job.get("given") or {}, question_key(label, field.get("nth")))   # you answered this one for this job, from Discord
         if given is not None:
             value = fit(given, kind, options)
             if value is not None:
@@ -76,25 +81,29 @@ class Answerer:
             return date, "rule"
         unclear = unclear_date(label, field.get("section"))   # "End date year" of a job: no rule or saved answer fits
 
+        left = False
         for pattern, answer in [] if unclear else ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
-                result = self._from_rule(answer, kind, options, field.get("search"), label, bool(field.get("number")))
+                result = self._from_rule(answer, kind, options, field.get("search"), label, bool(field.get("number")), field)
                 if result is not None:
                     return result
+                if answer == "@LEFT":   # not clear which job, or one you still have: ask, never reuse or make up a reason
+                    unclear = left = True
                 break  # the rule matched but its answer isn't one of this question's options
 
         key = label_key(label)
         if not unclear and unclear_date(label, None):
             key = f"education {key}"   # in an education block: kept apart from the same question about a job
-        if key in self.learned and not unclear:
-            value = fit(self.learned[key], kind, options)
+        learned = None if unclear else _saved(self.learned, key)
+        if learned is not None:
+            value = fit(learned, kind, options)
             if value is not None:
                 return value, "learned"
 
         if not required:
             return None, "unknown"      # optional and nothing answers it: left blank, never asked or drafted
 
-        if kind == "textarea" and self.draft_free_text:
+        if kind == "textarea" and self.draft_free_text and not left:
             text = self.drafter(label)
             if text:
                 return text, "draft"
@@ -110,14 +119,14 @@ class Answerer:
                 ping()   # --url / --parked: a question is waiting for you
                 value = ask_user(self.ask, label, kind, options)
             if value is not None:
-                if not unclear:
+                if not unclear and not field.get("nth"):   # asked more than once on the page: each has its own answer
                     self.learned = remember(self.learned_file, key, value)
                 return value, "asked"
         return None, "unknown"
 
-    def _from_rule(self, answer, kind: str, options: list[str], search=None, label: str = "", number: bool = False):
-        if answer in ("@SALARY", "@WORKED_HERE", "@ONSITE", "@TRAVEL", "@TRAVEL_PERCENT", "@US_PERSON"):
-            value = (about_job.salary_answer(label, self.job, number) if answer == "@SALARY"
+    def _from_rule(self, answer, kind: str, options: list[str], search=None, label: str = "", number: bool = False, field: dict | None = None):
+        if answer in ("@SALARY", "@WORKED_HERE", "@ONSITE", "@TRAVEL", "@TRAVEL_PERCENT", "@US_PERSON", "@LEFT"):
+            value = (about_job.why_left(label, field or {}, self.resume) if answer == "@LEFT" else about_job.salary_answer(label, self.job, number) if answer == "@SALARY"
                      else about_job.worked_here(label, self.job, self.resume) if answer == "@WORKED_HERE"
                      else about_job.onsite_ok(label, self.job) if answer == "@ONSITE" else about_job.travel_ok(label) if answer == "@TRAVEL"
                      else about_job.travel_percent(options) if answer == "@TRAVEL_PERCENT" else about_job.us_person(self.resume))
@@ -157,6 +166,8 @@ class Answerer:
                     continue   # an unset placeholder in a list of candidates: try the next one
                 return "", "blank"
             fitted = fit(text, kind, options)
+            if fitted is None and kind == "combobox" and options and search:   # a list that shows only part of itself until you type
+                fitted = fit(text, kind, search(text) or options)
             if fitted is not None:
                 return fitted, "rule"
         return None

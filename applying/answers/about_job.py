@@ -87,6 +87,22 @@ def onsite_ok(label: str, job: dict) -> str | None:
     return "Yes"
 
 
+def why_left(label: str, field: dict, resume: dict) -> str | None:
+    """"Reason for leaving": the reason_for_leaving of that job in resume.json. Which job is read from the question or from
+    what is filled in next to it. None (you are asked) for a job you still have, or when it isn't clear which one is meant."""
+    jobs = [e for e in resume.get("experience") or [] if isinstance(e, dict) and _company(e.get("company", ""))]
+    for text in (label, field.get("beside") or ""):
+        words = normalize(text)
+        named = [e for e in jobs if _mentions(_company(e["company"]), words)]
+        if len(named) == 1:
+            return named[0].get("reason_for_leaving") or None
+    last = re.search(r"\b(last|previous|most recent|former|prior)\b", label, re.IGNORECASE)
+    if not last or field.get("nth") or re.search(r"\b(current|present)\b", label, re.IGNORECASE):
+        return None
+    ended = [e for e in jobs if not re.search(r"\b(present|current|now)\b", str(e.get("years", "")), re.IGNORECASE)]   # newest first
+    return (ended[0].get("reason_for_leaving") or None) if ended else None
+
+
 def travel_ok(label: str) -> str | None:
     """Yes to travelling up to TRAVEL_MAX_PERCENT of the time."""
     most = getattr(_cfg, "TRAVEL_MAX_PERCENT", None)

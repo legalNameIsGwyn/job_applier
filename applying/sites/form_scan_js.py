@@ -25,6 +25,21 @@ SCAN_JS = r"""
     if (/(^|[\s_-])(is-?)?required(?![a-z])/i.test(label.className) && !/(not|non|un)[-_]?required|required[-_]?(false|no)\b/i.test(label.className)) return true;
     return [label, ...label.querySelectorAll('*')].some(e => ['::before', '::after'].some(side => /[*✱]/.test(getComputedStyle(e, side).content)));
   };
+  // Required, written in words: "First Name (required)", or a label that ends in "Required". Not "Is a visa required?".
+  const REQUIRED_WORD = /\s*[(\[]\s*required\s*[)\]]|(?<!\b(not|Not|NOT))\s+(Required|REQUIRED)\s*$/;
+  const clean = text => text.replace(/[*✱]/g, '').replace(REQUIRED_WORD, '').replace(/\s+/g, ' ').trim();
+  // A label that says nothing ("Question", "multiQuestionAnswer1995340"): the text around the box, if that is its alone.
+  const aroundLabel = (members, label) => {
+    const machine = label === clean(members[0].name || '') && /^\S*(\d|[a-z][A-Z]|[.\[_])\S*$/.test(label);
+    if (label && !machine && !/^(question|answer)$/i.test(label)) return label;
+    for (let p = members[0].parentElement, i = 0; p && i < 6; p = p.parentElement, i++) {
+      if ([...p.querySelectorAll('input, select, textarea')].some(x => x.type !== 'hidden' && !members.includes(x))) break;
+      let around = clean(txt(p));
+      if (members[0].type === 'radio') for (const m of members) around = clean(around.replace(optionLabel(m), ''));   // the question, not its choices
+      if (around.length > 12 && around.length < 600 && !/^(question|answer)( required)?$/i.test(around)) return around.slice(0, 300);
+    }
+    return label;
+  };
   let labelElement = null;   // the element groupLabel took its text from
   const groupLabel = members => {
     labelElement = null;
@@ -58,7 +73,7 @@ SCAN_JS = r"""
     const members = [...box.querySelectorAll('input, select, textarea')].filter(x => x.type !== 'hidden');
     if (members.length < 2 || members.some(m => m.type !== 'checkbox')) return null;
     const title = [...box.querySelectorAll('legend, label')].find(l => txt(l) && !members.some(m => l.contains(m) || (m.id && l.htmlFor === m.id)));
-    const marked = l => !!l && (/[*✱]/.test(txt(l)) || styledRequired(l));
+    const marked = l => !!l && (/[*✱]/.test(txt(l)) || REQUIRED_WORD.test(txt(l)) || styledRequired(l));
     if (!marked(title) || members.some(m => m.required || m.getAttribute('aria-required') === 'true' || marked(labelOf(m)))) return null;
     return { box, title };
   };
@@ -91,9 +106,9 @@ SCAN_JS = r"""
     labelElement = null;
     const own = ownLabel(c);
     const raw = own || groupLabel([c]) || c.getAttribute('placeholder') || c.name || '';
-    const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw)
+    const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw) || REQUIRED_WORD.test(raw)
       || styledRequired(own ? labelOf(c) : labelElement);
-    const label = raw.replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim();
+    let label = boxy || t === 'file' ? clean(raw) : aroundLabel([c], clean(raw));
 
     if (isList) {
       const shown = txt(c);
@@ -116,7 +131,7 @@ SCAN_JS = r"""
     if (group) {
       let f = groups.get(group.box);
       if (!f) {
-        f = { id, kind: 'checkboxes', label: txt(group.title).replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim(), required: true,
+        f = { id, kind: 'checkboxes', label: clean(txt(group.title)), required: true,
               options: [], option_ids: [], value: '' };
         groups.set(group.box, f);
         out.push(f);
@@ -134,19 +149,40 @@ SCAN_JS = r"""
       out.push({ id, kind: 'select', label, required, options, value: cur });
       continue;
     }
-    const combo = c.getAttribute('role') === 'combobox' || c.getAttribute('aria-haspopup') === 'listbox';
+    const combo = c.getAttribute('role') === 'combobox' || c.getAttribute('aria-haspopup') === 'listbox'
+      || (c.tagName === 'INPUT' && c.getAttribute('aria-autocomplete') === 'list');
+    const chosen = combo && !c.value ? shownChoice(c) : '';
+    if (chosen && label.length > chosen.length && label.endsWith(chosen)) label = label.slice(0, -chosen.length).trim();   // "Country United States"
     out.push({ id, kind: c.tagName === 'TEXTAREA' ? 'textarea' : (combo ? 'combobox' : 'text'),
-               label, required, options: [], number: t === 'number', value: c.value || (combo ? shownChoice(c) : '') });
+               label, required, options: [], number: t === 'number', value: c.value || (/^(select|choose|please select)\b/i.test(chosen) ? '' : chosen) });
   }
   for (const key in radios) {
     const members = radios[key];
     const raw = groupLabel(members) || members[0].getAttribute('aria-label') || key;
     out.push({ id: members[0].getAttribute('data-aj'), kind: 'radio',
-      label: raw.replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim(),
-      required: members.some(m => m.required) || /[*✱]/.test(raw) || styledRequired(labelElement),
+      label: aroundLabel(members, clean(raw)),
+      required: members.some(m => m.required) || /[*✱]/.test(raw) || REQUIRED_WORD.test(raw) || styledRequired(labelElement),
       options: members.map(m => optionLabel(m)), option_ids: members.map(m => m.getAttribute('data-aj')),
       value: members.some(m => m.checked) ? 'on' : '' });
   }
   return out;
+}
+"""
+
+# What is filled in or written next to a field, to tell "Reason for leaving" of one job from that of another.
+# It stops before it reaches another field with the same question. Argument: {id, same: [ids with that question]}.
+BESIDE_JS = r"""
+({id, same}) => {
+  const find = i => document.querySelector('[data-aj="' + i + '"]');
+  const c = find(id), others = same.filter(i => i !== id).map(find).filter(Boolean);
+  let best = '';
+  for (let p = c && c.parentElement, i = 0; p && i < 10; p = p.parentElement, i++) {
+    if (others.some(x => p.contains(x))) break;
+    const filled = [...p.querySelectorAll('input, select, textarea')]
+      .filter(x => x !== c && !['hidden', 'password', 'radio', 'checkbox', 'file'].includes(x.type) && x.value)
+      .map(x => x.tagName === 'SELECT' ? (x.options[x.selectedIndex] || {}).text || '' : x.value);
+    best = [...filled, (p.innerText || '').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' | ');
+  }
+  return best.slice(0, 600);
 }
 """
