@@ -77,6 +77,20 @@ ASHBY_FORM = """
 </script>""".replace("BUTTONS", "<button aria-pressed=false>Yes</button><button aria-pressed=false>No</button>")
 
 
+def _boxes(name: str, title: tuple[str, str], options: list[str], own_mark: str = "") -> str:
+    return (f"<fieldset><label class='{title[0]}' for={name}>{title[1]}</label>" + "".join(
+        f"<div><span><input type=checkbox id={name}{i}></span><label for={name}{i}>{o}{own_mark}</label></div>"
+        for i, o in enumerate(options)) + "</fieldset>")
+
+
+# Like Ashby: the question's title is marked as required, and its boxes are not.
+CHECKBOX_FORM = ("<style>._required_1::after { content: '*' }</style>"
+    + _boxes("hear", ("_required_1", "How did you hear about Acme?"), ["Company Website", "LinkedIn", "Other Job Boards"])
+    + _boxes("langs", ("_required_1", "Which of these tools have you used at work?"), ["Foo", "Bar"])
+    + _boxes("opt", ("_heading_1", "How did you hear about our podcast?"), ["LinkedIn", "Other"])
+    + _boxes("own", ("_required_1", "Agreements"), ["I agree to the privacy policy", "I am at least 18"], " *"))
+
+
 def _list(box_id: str, label: str, options: list[str]) -> str:
     return (f"<label for={box_id}>{label} *</label><select id={box_id}><option value=''>Select"
             + "".join(f"<option>{o}" for o in options) + "</select>")
@@ -212,6 +226,14 @@ def test_ashby(page) -> None:
     _check("a city in another state is never picked", (page.input_value("#city"), "Location" in dict(report.attention)), ("", True))
 
 
+def test_checkbox_groups(page) -> None:
+    report = _fill(page, CHECKBOX_FORM)
+    ticked = page.evaluate("[...document.querySelectorAll('input:checked')].map(b => b.id)")
+    _check("a required group gets the one box that fits", ticked, ["hear1"])
+    _check("an unknown group and boxes required on their own are left for you", [label for label, _why in report.attention],
+           ["Which of these tools have you used at work?", "I agree to the privacy policy", "I am at least 18"])
+
+
 def test_never_settles(page) -> None:
     with tempfile.TemporaryDirectory() as folder:
         report = _fill(page, REDRAW_FORM.replace("WHEN", "setInterval(draw, 15)").replace("START", ""), *_documents(folder))
@@ -223,7 +245,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_ashby, test_school, test_education, test_degrees, test_clearance, test_redraw, test_never_settles):
+        for test in (test_phone, test_ashby, test_checkbox_groups, test_school, test_education, test_degrees, test_clearance, test_redraw, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

@@ -346,7 +346,8 @@ The one exception is a phone box that already holds only a country code (`+1`): 
 
 **Required marks, Yes / No buttons and city lookups.** A question counts as required when its `*` is text or is drawn by
 the page's styling (Ashby). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
-when no rule covers them. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
+when no rule covers them. One question answered by ticking one of several boxes (Ashby's "How did you hear about us?") is read
+as one question too, and the box that fits is ticked. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
 
 **Popups.** When a popup covers the page in a `--parked` or `--url` run, you see its text and buttons and pick the one to
 press. Answer `y` to "Always press" and it is pressed for you from then on, on that site, also in `--full-auto`. Be sure

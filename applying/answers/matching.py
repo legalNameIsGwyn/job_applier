@@ -14,7 +14,7 @@ STATES = {
     "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
     "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
 }
-CHOICE_KINDS = {"select", "radio", "combobox", "buttons"}   # buttons: Yes / No drawn as two buttons
+CHOICE_KINDS = {"select", "radio", "combobox", "buttons", "checkboxes"}   # buttons: Yes / No drawn as two buttons; checkboxes: one question, several boxes
 DECLINE_RE = re.compile(
     r"decline|prefer not|do not wish|don.?t wish|not to (say|answer|disclose|identify|specify)|choose not|rather not|(do not|don.?t) want to (answer|say|disclose|identify)",
     re.IGNORECASE,

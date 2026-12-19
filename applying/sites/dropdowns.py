@@ -25,6 +25,14 @@ def set_field(frame, f: dict, value: str) -> None:
             target.check(force=True, timeout=2000)
         except Exception:
             target.locator("xpath=ancestor::label[1]").click(timeout=2000)
+    elif kind == "checkboxes":   # one question, several boxes: tick the one that fits
+        box = loc(f["option_ids"][f["options"].index(value)])
+        try:
+            box.check(force=True, timeout=2000)
+        except Exception:
+            box.locator("xpath=ancestor::label[1]").click(timeout=2000)
+        if not box.is_checked():
+            raise ValueError("the box did not stay ticked")
     elif kind == "buttons":
         button = loc(f["option_ids"][f["options"].index(value)])
         button.click(timeout=FIELD_TIMEOUT_MS)

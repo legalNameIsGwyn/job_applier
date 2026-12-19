@@ -50,6 +50,19 @@ SCAN_JS = r"""
     return found.length === 2 && found.every(b => /^(yes|no)$/i.test(txt(b))) ? found : null;
   };
 
+  // A required question answered by ticking boxes (Ashby's "How did you hear about us?"): the title is marked as required,
+  // the boxes are not. Returns {box, title}, or null for boxes that stand on their own.
+  const checkboxGroup = c => {
+    const box = c.closest('fieldset, [role=group]');
+    if (!box) return null;
+    const members = [...box.querySelectorAll('input, select, textarea')].filter(x => x.type !== 'hidden');
+    if (members.length < 2 || members.some(m => m.type !== 'checkbox')) return null;
+    const title = [...box.querySelectorAll('legend, label')].find(l => txt(l) && !members.some(m => l.contains(m) || (m.id && l.htmlFor === m.id)));
+    const marked = l => !!l && (/[*✱]/.test(txt(l)) || styledRequired(l));
+    if (!marked(title) || members.some(m => m.required || m.getAttribute('aria-required') === 'true' || marked(labelOf(m)))) return null;
+    return { box, title };
+  };
+
   // What a dropdown widget shows as chosen. Many (react-select) empty their box and draw the choice beside it.
   const shownChoice = c => {
     for (let e = c.parentElement, i = 0; e && i < 5 && e.querySelectorAll('input:not([type=hidden]), select, textarea').length <= 1; e = e.parentElement, i++) {
@@ -60,7 +73,7 @@ SCAN_JS = r"""
   };
 
   document.querySelectorAll('[data-aj]').forEach(e => e.removeAttribute('data-aj'));  // ids from an earlier scan
-  const out = [], radios = {};
+  const out = [], radios = {}, groups = new Map();
   let n = 0;
   for (const c of document.querySelectorAll('input, select, textarea, button[aria-haspopup="listbox"]')) {
     const isList = c.tagName === 'BUTTON';
@@ -97,6 +110,20 @@ SCAN_JS = r"""
       const pressed = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
       const ids = buttons.map(b => { b.setAttribute('data-aj', String(n)); return String(n++); });
       out.push({ id, kind: 'buttons', label, required, options: buttons.map(txt), option_ids: ids, value: pressed ? txt(pressed) : '' });
+      continue;
+    }
+    const group = t === 'checkbox' ? checkboxGroup(c) : null;
+    if (group) {
+      let f = groups.get(group.box);
+      if (!f) {
+        f = { id, kind: 'checkboxes', label: txt(group.title).replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim(), required: true,
+              options: [], option_ids: [], value: '' };
+        groups.set(group.box, f);
+        out.push(f);
+      }
+      f.options.push(optionLabel(c));
+      f.option_ids.push(id);
+      if (c.checked) f.value = 'on';
       continue;
     }
     if (t === 'checkbox') { out.push({ id, kind: 'checkbox', label, required, options: [], value: c.checked ? 'on' : '' }); continue; }
