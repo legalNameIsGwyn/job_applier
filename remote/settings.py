@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from pathlib import Path
 
 from config.settings import PROJECT_DIR
@@ -33,7 +34,13 @@ def write(name: str, value: dict, folder: Path = DATA) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     tmp = folder / f"{name}.{os.getpid()}.tmp"
     tmp.write_text(json.dumps(value, indent=2), encoding="utf-8")
-    os.replace(tmp, folder / name)
+    for attempt in range(100):   # Windows refuses while the other program is just reading the file: try again, for up to 2 s
+        try:
+            return os.replace(tmp, folder / name)
+        except PermissionError:
+            if attempt == 99:
+                raise
+            time.sleep(0.02)
 
 
 def bot_running() -> bool:
