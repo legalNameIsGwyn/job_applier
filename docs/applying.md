@@ -313,6 +313,9 @@ Enter = not yet (it stays parked). Ctrl+C stops and leaves the rest parked.
 | Job boards (ZipRecruiter, Glassdoor...) | Skipped: not application pages. Use `--set-url` with the employer's link |
 | LinkedIn Easy Apply, Indeed's own forms | Not supported |
 
+**Getting to the form.** If the page shows only the job description, its Apply button is pressed: one that says "Apply", "Apply now",
+"Apply for this position" or the like, also when the site builds it from other tags or puts it in a frame. A new tab it opens is followed.
+
 Every filler pauses when a page has fields that need you instead of moving on. Each site type is a switch in
 `ENABLED_SITES`. `linkedin` (Easy Apply) and `indeed` have no filler yet, so those jobs are listed as "can't be filled" whichever way they are set.
 

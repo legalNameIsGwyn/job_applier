@@ -234,6 +234,23 @@ def test_checkbox_groups(page) -> None:
            ["Which of these tools have you used at work?", "I agree to the privacy policy", "I am at least 18"])
 
 
+def test_apply_button(page) -> None:
+    """Getting from a job description to its form: other kinds of Apply buttons, a new tab, and boxes without a type."""
+    from applying.sites.find_form import open_generic_form, open_standard_form
+    site = "https://apply.example.test/"
+    form = "<form><label for=a>Name</label><input id=a><label for=b>Email</label><input id=b><label for=c>Phone</label><input id=c></form>"
+    go = "location.href='/form'"
+    pages = {"tag": f"<my-button onclick=\"{go}\" style='display:block'>Apply now</my-button><button>Apply filters</button>",
+             "input": f"<input type=submit value='Apply Now' onclick=\"{go}\">", "tab": "<a href='/form' target=_blank>Apply Now</a>",
+             "div": f"<div onclick=\"{go}\">Apply for this position</div>", "old": f"<button onclick=\"{go}\">Apply on company site</button>", "none": "<p>Nothing here</p>"}
+    page.context.route(site + "**", lambda route: route.fulfill(body=pages.get(route.request.url.rsplit("/", 1)[1], form), content_type="text/html"))
+    _check("a form whose boxes have no type is found", open_generic_form(page, site + "form") is not None, True)
+    for name in pages:
+        for opener in (open_generic_form, open_standard_form):
+            found = opener(page, site + name)
+            _check(f"Apply button ({name}, {opener.__name__})", (found is not None, len(page.context.pages)), (name != "none", 1))
+
+
 def test_never_settles(page) -> None:
     with tempfile.TemporaryDirectory() as folder:
         report = _fill(page, REDRAW_FORM.replace("WHEN", "setInterval(draw, 15)").replace("START", ""), *_documents(folder))
@@ -245,7 +262,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_ashby, test_checkbox_groups, test_school, test_education, test_degrees, test_clearance, test_redraw, test_never_settles):
+        for test in (test_phone, test_ashby, test_checkbox_groups, test_school, test_education, test_degrees, test_clearance, test_redraw, test_apply_button, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

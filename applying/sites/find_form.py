@@ -1,10 +1,60 @@
 """Getting to the application form: opening the link, pressing Apply, and finding the frame that holds the form."""
 
+import re
+
 from applying.sites.popups import clear_popups
 from applying.sites.steps import visible
 from runtime import run_log
 
-FORM_FIELDS = "input[type=file], textarea, input[type=text], input[type=email], input[type=tel]"
+FORM_FIELDS = "input[type=file], textarea, input[type=text], input:not([type]), input[type=email], input[type=tel]"   # no type = a text box
+APPLY_WORDS = re.compile(r"^\s*(apply(\s+(now|today|online|here|for\s+(this|the)\s+(job|position|role|opening)))?|start\s+(my\s+|your\s+)?application)\s*$", re.I)
+BUTTON_TAGS = "a, button, [role=button]"
+
+
+def apply_button(page):
+    """What to press to get from a job description to its form, or None. First a button or link that says just "Apply" or
+    "Apply now", then anything else that says so (some sites build buttons out of other tags, or put them in a frame), then
+    a button with "Apply" somewhere in its text."""
+    tries = [f.locator(BUTTON_TAGS).filter(has_text=APPLY_WORDS) for f in page.frames]
+    tries += [f.get_by_text(APPLY_WORDS) for f in page.frames]   # also finds <input type=submit value="Apply now">
+    tries.append(page.locator('a:has-text("Apply"), button:has-text("Apply"), [role=button]:has-text("Apply")'))
+    for found in tries:
+        try:
+            found = found.filter(visible=True)
+            if found.count():
+                return found.first
+        except Exception:   # a frame that went away
+            continue
+    return None
+
+
+def press_apply(page, log_name: str) -> bool:
+    """Press Apply. When that opens a new tab, its address is opened in this one, so the filler stays on one page."""
+    button, tabs = apply_button(page), []
+
+    def new_tab(tab) -> None:
+        tabs.append(tab)
+    page.on("popup", new_tab)
+    try:
+        if button is None:
+            run_log.log(log_name, "no Apply button to click", url=page.url)
+            return False
+        run_log.log(log_name, "click", target="Apply button", url=page.url)
+        button.click(timeout=3000)
+        page.wait_for_timeout(1500)
+        for tab in tabs[-1:]:
+            tab.wait_for_load_state("domcontentloaded", timeout=15000)
+            address = tab.url
+            tab.close()
+            if address.startswith(("http://", "https://")):
+                run_log.log(log_name, "followed a new tab", url=address)
+                page.goto(address, timeout=30000, wait_until="domcontentloaded")
+        return True
+    except Exception as e:
+        run_log.log(log_name, "Apply not pressed", url=page.url, error=type(e).__name__)
+        return False
+    finally:
+        page.remove_listener("popup", new_tab)
 
 
 def find_form_frame(page, visible_only: bool = False):
@@ -35,12 +85,7 @@ def open_standard_form(page, url: str, timeout_ms: int = 30000):
                 return frame
             page.wait_for_timeout(500)
         if attempt == 0:  # a job description page: click its Apply button and look again
-            button = page.locator('a:has-text("Apply"), button:has-text("Apply")').filter(visible=True).first
-            try:
-                run_log.log("FORM", "click", target="Apply button", url=page.url)
-                button.click(timeout=3000)
-            except Exception as e:
-                run_log.log("FORM", "no Apply button to click", url=page.url, error=type(e).__name__)
+            if not press_apply(page, "FORM"):
                 break
             page.wait_for_load_state("domcontentloaded")
     run_log.log("FORM", "no form found", url=page.url)
@@ -59,15 +104,8 @@ def open_generic_form(page, url, timeout_ms=30000):
                 run_log.log("GENERIC", "form found" if frame else "sign-in page found", url=page.url, attempt=attempt + 1)
                 return frame
             page.wait_for_timeout(500)
-        button = page.locator('a:has-text("Apply"), button:has-text("Apply"), [role=button]:has-text("Apply")') \
-            .filter(visible=True).first
-        try:
-            run_log.log("GENERIC", "click", target="Apply button", url=page.url)
-            button.click(timeout=3000)
-        except Exception as e:
-            run_log.log("GENERIC", "no Apply button to click", url=page.url, error=type(e).__name__)
+        if not press_apply(page, "GENERIC"):
             break
-        page.wait_for_timeout(1500)
     run_log.log("GENERIC", "no form found", url=page.url)
     return None
 
