@@ -353,7 +353,8 @@ filled only when a rule or a learned answer exists, and with `False` every optio
 The one exception is a phone box that already holds only a country code (`+1`): your number is always added.
 
 **Required marks, Yes / No buttons and city lookups.** A question counts as required when its `*` is text or is drawn by
-the page's styling (Ashby), or when the label says so in words ("First Name (required)"). Yes / No questions shown as two buttons are answered like any other choice, and you are asked
+the page's styling (Ashby), or when the label says so in words ("First Name (required)"). Boxes that only say "First" and "Last"
+under the title "Name" get your name; under another title, such as a reference's, you are asked. Yes / No questions shown as two buttons are answered like any other choice, and you are asked
 when no rule covers them. One question answered by ticking one of several boxes (Ashby's "How did you hear about us?") is read
 as one question too, and the box that fits is ticked. In a city lookup only your city in your own state is picked; if it isn't offered, you are asked.
 

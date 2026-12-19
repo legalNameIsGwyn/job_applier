@@ -1,4 +1,5 @@
 """Checks the questions the form filler used to miss: required in words, repeated, reasons for leaving, county, address boxes,
+First and Last under the title Name,
 choices that don't take a click, and review remarks that must not stop a form. A made-up page and person; nothing is sent.
 Run it:  python -m tests.missed_questions
 """
@@ -57,6 +58,29 @@ def reasons() -> None:
     check("current or last job: you are asked", why_left("Reason for leaving current or last job", {}, RESUME), None)
 
 
+def names(page) -> None:
+    pair = lambda title, n, more="": (f"<fieldset>{title}<span><label for=f{n}>First</label><input type=text id=f{n} aria-required=true {more}></span>"
+                                      f"<span><label for=l{n}>Last</label><input type=text id=l{n} aria-required=true></span></fieldset>")
+    legend = lambda text: f"<legend>{text}<span>*</span></legend>"
+
+    def labels(html: str) -> list[str]:
+        page.set_content(html)
+        return [f["label"] for f in scan(page)]
+    yours = ["First Name", "Last Name"]
+    check("First and Last under the title Name", labels(pair(legend("Name"), 1)), yours)
+    check("under Your Full Name", labels(pair(legend("Your Full Name"), 1)), yours)
+    check("with a label as the title", labels(pair("<label>Name</label>", 1).replace("fieldset", "div class=gfield")), yours)
+    check("no title, but the box says it is for your own name", labels("<label for=a>First</label><input type=text id=a autocomplete=given-name>"), ["First Name"])
+    check("someone else's name stays a question", labels(pair(legend("Name of reference"), 1) + pair(legend("Emergency Contact Name"), 2)), ["First", "Last"] * 2)
+    check("a second Name on the page too", labels(pair(legend("Name"), 1) + pair(legend("Name"), 2)), yours + ["First", "Last"])
+    check("First with no title", labels("<label for=a>First</label><input type=text id=a>"), ["First"])
+    page.set_content(pair(legend("Name"), 1) + pair(legend("Name of reference"), 2))
+    answerer = Answerer(RESUME, {"title": "Tester", "company": "Acme"}, learned_file=Path("none.json"), ask_unknown=True, answer_optional=False, drafter=lambda q: "")
+    report = standard_form.fill_form(page, answerer, None, None)
+    check("yours is filled, the reference isn't", [page.input_value(i) for i in ("#f1", "#l1", "#f2", "#l2")], ["Ana", "Reyes", "", ""])
+    check("and you are asked for the reference", [q["label"] for q in open_questions([report])], ["First", "Last"])
+
+
 def form(page, learned: Path) -> None:
     def fill(given=None):
         page.set_content(PAGE)
@@ -93,6 +117,7 @@ def main() -> None:
     set_parking(True)
     with tempfile.TemporaryDirectory() as name, sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
+        names(browser.new_page())
         form(browser.new_page(), Path(name) / "learned.json")
         browser.close()
     print("\nAll missed question checks passed.")

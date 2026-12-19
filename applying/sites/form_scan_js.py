@@ -58,6 +58,21 @@ SCAN_JS = r"""
     return '';
   };
 
+  // "First" and "Last" under the title "Name" (Gravity Forms): your first and last name. Under any other title, such as
+  // "Name of reference", or a second time on the page, the label stays as it is and you are asked.
+  const named = new Set();
+  const nameLabel = (c, label) => {
+    const part = /^(first|last|middle)$/i.test(label) ? label[0].toUpperCase() + label.slice(1).toLowerCase() : '';
+    if (!part || (c.tagName !== 'INPUT')) return label;
+    const box = c.closest('fieldset, [role=group], .gfield');
+    const title = box && [...box.querySelectorAll('legend, label, .gfield_label')].find(l => txt(l) && !l.htmlFor && !l.contains(c));
+    const yours = title ? /^((your|applicant|candidate|full|legal)('?s)? )*name$/i.test(clean(txt(title)))
+      : /(^|\s)(given|family|additional)-name$/.test(c.getAttribute('autocomplete') || '');
+    if (!yours || named.has(part)) return label;
+    named.add(part);
+    return part + ' Name';
+  };
+
   const labelOf = c => (c.id && document.querySelector('label[for="' + CSS.escape(c.id) + '"]')) || c.closest('label');
   // Yes / No drawn as two buttons around a hidden checkbox (Ashby). Returns the buttons, or null.
   const choiceButtons = c => {
@@ -108,7 +123,7 @@ SCAN_JS = r"""
     const raw = own || groupLabel([c]) || c.getAttribute('placeholder') || c.name || '';
     const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw) || REQUIRED_WORD.test(raw)
       || styledRequired(own ? labelOf(c) : labelElement);
-    let label = boxy || t === 'file' ? clean(raw) : aroundLabel([c], clean(raw));
+    let label = boxy || t === 'file' ? clean(raw) : nameLabel(c, aroundLabel([c], clean(raw)));
 
     if (isList) {
       const shown = txt(c);
