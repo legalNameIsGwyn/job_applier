@@ -128,6 +128,7 @@ class Application(Base):
     # Only for status "parked" (a job that needed you and was set aside; see applying/park_reasons.py)
     park_reason: Mapped[str | None] = mapped_column(String)
     park_detail: Mapped[str | None] = mapped_column(Text)
+    park_questions: Mapped[str | None] = mapped_column(Text)          # JSON list: everything that needed you (applying.report.open_questions)
     park_tries: Mapped[int] = mapped_column(Integer, default=0)
     parked_at: Mapped[datetime | None] = mapped_column(DateTime)       # when it was FIRST parked
 

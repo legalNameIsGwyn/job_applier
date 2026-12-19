@@ -11,7 +11,7 @@ from pathlib import Path
 from applying.answers.education import mark_education
 from applying.answers.engine import Answerer
 from applying.answers.review import review_page
-from applying.park_reasons import Blocked
+from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.report import Report
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
 from applying.sites.form_scan_js import SCAN_JS
@@ -149,8 +149,13 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             pacing.field_pause(frame, full_auto())
             if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto
                 need(label, "drafted by the model: read it before sending")
-        except Blocked:
-            raise   # the job needs you: let the run park it instead of listing this as a field problem
+        except Blocked as blocked:
+            if blocked.reason != UNKNOWN_QUESTION:
+                raise   # the job needs you: let the run park it instead of listing this as a field problem
+            if kind == "combobox":
+                close_dropdown(frame)
+            need(label, "required, no answer")   # go on: the job parks after this page, with every question on it
+            report.questions.append(dict(label=label, kind=kind, options=list(options)))
         except Exception as e:  # one bad field must not stop the rest
             if is_gone(frame, f):
                 raise Redrawn() from e

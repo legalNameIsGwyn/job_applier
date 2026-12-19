@@ -18,7 +18,7 @@ form stays open in the browser.
 import re
 from urllib.parse import urlsplit
 
-from applying.park_reasons import NO_FORM, SIGN_IN, stop_or_ask
+from applying.park_reasons import NO_FORM, SIGN_IN, stop_for_questions, stop_or_ask
 from applying.run.notify import ping
 from applying.sites.carry_on import pick_button
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
@@ -126,6 +126,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         run_log.log("GENERIC", "page filled", step=step, filled=len(report.filled), needs_you=len(report.attention))
         if show_report:
             show_report(report)
+        stop_for_questions(report)
 
         clear_popups(page, ask)
         next_button, final = forward_buttons(page)

@@ -20,6 +20,23 @@ class Report:
     uploaded: list = field(default_factory=list)     # file names
     entries: list = field(default_factory=list)      # what was typed or chosen, in full, for applying/answers/review.py
     blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
+    questions: list = field(default_factory=list)    # required questions nothing could answer (label, kind, options): the job parks
+
+
+def open_questions(pages: list) -> list[dict]:
+    """Everything on the filled pages that needs you, saved with a parked job:
+      {"label", "kind", "options"}            a question nothing could answer
+      {"label", "kind", "options", "draft"}   an answer the model wrote, in full, for you to read
+      {"label", "kind": "note", "why"}        anything else (a box to tick, a file, an answer the review doubts)"""
+    found = []
+    for report in pages:
+        mine = [dict(q) for q in report.questions]
+        needed = {label for label, _why in report.attention}
+        mine += [dict(label=e["label"], kind=e["kind"], options=e["options"], draft=e["value"])
+                 for e in report.entries if e["source"] == "draft" and e["label"] in needed]
+        covered = {q["label"] for q in mine}
+        found += mine + [dict(label=label, kind="note", why=why) for label, why in report.attention if label not in covered]
+    return found
 
 
 REPORT_NAME = "fill_report.txt"
@@ -52,7 +69,9 @@ def render_section(job: dict, url: str, ats: str, pages: list, result: str, when
         lines.append(f"\nPage {number}")
         if report.uploaded:
             lines.append(f"  Uploaded: {', '.join(report.uploaded)}")
+        drafts = {e["label"]: e["value"] for e in report.entries if e["source"] == "draft"}   # in full: you want to read these
         for label, value, source in report.filled:
+            value = drafts.get(label, value) if source == "draft" else value
             lines.append(f"  [{source:>7}] {label[:80]}: {value}")
         if report.attention:
             lines.append("  NEEDS YOUR ATTENTION:")

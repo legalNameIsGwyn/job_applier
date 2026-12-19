@@ -38,16 +38,25 @@ SUBMIT_REJECTED = "the site rejected the submission"
 
 class Blocked(Exception):
     """The job can't go on without you. `reason` is one of the constants above; `detail` adds specifics
-    (for example the text of the question that had no answer)."""
+    (for example the text of the question that had no answer). `questions` is everything on the filled pages that
+    needs you (applying.report.open_questions); it is saved with the parked job."""
 
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", questions: list | None = None):
         self.reason = reason
         self.detail = detail
+        self.questions = questions or []
         _log("BLOCKED", reason, detail=detail or None)
         super().__init__(f"{reason}: {detail}" if detail else reason)
 
     def __str__(self) -> str:
         return f"{self.reason}: {self.detail}" if self.detail else self.reason
+
+
+def stop_for_questions(report) -> None:
+    """After a page was filled: raise Blocked when it has required questions nothing could answer, naming all of them.
+    (fill_form only collects them in a run that parks jobs; when you are present you were asked.)"""
+    if report.questions:
+        raise Blocked(UNKNOWN_QUESTION, "; ".join(" ".join(q["label"].split())[:120] for q in report.questions)[:400])
 
 
 def stop_or_ask(reason: str, prompt: str, ask, detail: str = "") -> str:

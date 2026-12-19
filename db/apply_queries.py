@@ -8,7 +8,7 @@ from config.settings import DB_PATH
 from db.active_profile import current_profile_id
 from db.engine import session_scope
 from db.models import Application, Job, JobScore
-from db.query_helpers import days_ago, on_score, status_handled
+from db.query_helpers import days_ago, json_list, on_score, status_handled
 
 
 def application_statuses(statuses=("applied", "closed"), db_path: str = DB_PATH) -> dict[str, str]:
@@ -70,7 +70,7 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
             q = q.where(Job.job_url == url)
         return [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
                      description=j.description, salary=j.salary, apply_url=a.apply_url or j.apply_url, ats=a.ats,
-                     match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "",
+                     match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "", questions=json_list(a.park_questions),
                      tries=a.park_tries or 0, parked_at=a.parked_at, search_location=place or "")
                 for j, a, score, place in s.execute(q).all()]
 

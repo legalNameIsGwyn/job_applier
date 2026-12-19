@@ -48,6 +48,7 @@ class Answerer:
         self.answer_optional = answer_optional
         self.drafter = drafter or (lambda question: draft_answer(question, self.resume, self.job))
         self.learned = load_learned(self.learned_file)
+        self.nobody_here = False   # --full-auto: a question got no answer, so the next ones don't wait for one
 
     def answer(self, field: dict) -> tuple[str | None, str]:
         """(value, source) for one field. value None = left for you; "" = deliberately blank.
@@ -96,8 +97,9 @@ class Answerer:
         if self.ask_unknown:
             if parking_enabled():
                 # --full-auto: you may be at the terminal, so wait a while for an answer; otherwise park the job
-                value = wait_for_answer(self.job, label, kind, options) if full_auto() else None
+                value = wait_for_answer(self.job, label, kind, options) if full_auto() and not self.nobody_here else None
                 if value is None:
+                    self.nobody_here = True
                     raise Blocked(UNKNOWN_QUESTION, " ".join(label.split())[:120])
             else:
                 ping()   # --url / --parked: a question is waiting for you

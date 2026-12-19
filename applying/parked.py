@@ -30,7 +30,7 @@ PARKED_AFTER_RUN = getattr(_cfg, "PARKED_AFTER_RUN", "ask")
 def park_job(job: dict, link: str, ats: str, blocked: Blocked, number: int, total: int, parked: list) -> None:
     """Put a job that needs you on the parked list, tell you (a terminal line, no beep), and remember it for this run's summary."""
     try:
-        record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats)
+        record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats, questions=blocked.questions)
     except Exception as e:   # a database hiccup must not stop the run; the job is simply offered again next time
         ui.note(f"(couldn't save it to the parked list: {e})")
     parked.append(dict(title=job["title"], company=job["company"], reason=blocked.reason, detail=blocked.detail, job_url=job["job_url"]))
@@ -148,6 +148,8 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
         ui.job_head(f"{fmt_score(job['match_score'])}  {job['title']}", job["company"], job["apply_url"] or job["job_url"])
         why = job["reason"] + (f" ({job['detail'][:80]})" if job["detail"] else "")
         ui.decision("warn", f"{why}; parked {job['tries']} time(s)")
+        for q in job["questions"]:
+            ui.note(f"- {' '.join(q['label'].split())[:100]}" + (" (drafted: read it)" if q.get("draft") else f" ({q['why'][:60]})" if q.get("why") else ""))
     ui.show()
     ui.tag("APPLY", f"{len(jobs)} job(s) on the parked list.")
     if list_only or limit <= 0:

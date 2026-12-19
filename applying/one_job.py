@@ -7,9 +7,9 @@ from applying.submit import policy
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions
 from runtime.run_mode import parking_enabled
-from applying.report import save_fill_report
+from applying.report import open_questions, save_fill_report
 from applying.sites.carry_on import AGAIN, keep_filling, wants_again
 from applying.sites.find_form import open_standard_form
 from applying.sites.standard_form import fill_form
@@ -131,7 +131,9 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 if closed_in_text(body[:3000]):
                     warn("The page mentions the job being closed or unavailable. Check before filling in more.")
                 form_found = True
-                capture(fill_form(frame, answerer, resume_file, letter_file))
+                report = fill_form(frame, answerer, resume_file, letter_file)
+                capture(report)
+                stop_for_questions(report)
         if full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
             problem = unattended_block(outcome, pages_filled)
             if problem:
@@ -167,8 +169,9 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                     outcome = "stopped"
                     warn(f"Couldn't keep filling ({type(e).__name__}). The page is still open in the browser.")
                 form_found = outcome == "review"
-    except Blocked:
+    except Blocked as blocked:
         result = "parked"
+        blocked.questions = open_questions(pages_filled)
         raise
     finally:
         page.close()

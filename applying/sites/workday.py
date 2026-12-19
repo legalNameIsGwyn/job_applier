@@ -14,7 +14,7 @@ or to applying/submit/.
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from applying.park_reasons import NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, stop_or_ask
+from applying.park_reasons import NO_APPLY_BUTTON, NO_CONTINUE, PAGE_ERRORS, SIGN_IN, stop_for_questions, stop_or_ask
 from applying.sites.steps import body_text, park_or_stop_here, pause_reason, run_and_log, visible
 from applying.sites.popups import clear_popups
 from applying.sites.standard_form import fill_form
@@ -195,6 +195,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         run_log.log("WORKDAY", "page filled", title=title or "(untitled)", filled=len(report.filled), needs_you=len(report.attention))
         if show_report:
             show_report(report)
+        stop_for_questions(report)
 
         if _at_review(page):
             show("  Reached the Review page. Check everything, then submit it yourself.")

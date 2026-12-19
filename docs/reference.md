@@ -51,8 +51,8 @@ hanapply\
   views\              ui (the one place that will decide how things are shown and asked)
 
   devtools\model_test\   compares how different models score and write
-  tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers
-                      (run one with python -m tests.form_filling)
+  tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
+                      parked_questions (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
@@ -92,7 +92,7 @@ to the form's wording (for example "Asian" or "I am not a protected veteran"); e
 | `jobs` | the scraped posting, stored once (`job_url` is unique), with `apply_url`, `salary`, `is_duplicate`, `last_checked` (when the posting was last confirmed open or closed) |
 | `job_scores` | one row per job and profile: status (`scored`, `scoring_failed`, `filtered`, `blocked`, `closed`, `duplicate`), final `match_score` (`-1` = failed, `0` = rejected), `model_score`, `keyword_score`, `compat_pct`, `compat_detail_pct`, `compat_missing`, `compat_capped`, `matched_skills`, `gaps` |
 | `ratings`, `calibrations` | your hand ratings and every fit of the score blend, per profile |
-| `applications` | one row per job you opened to apply: `applied`, `skipped`, `opened`, `filled`, or `closed` |
+| `applications` | one row per job you opened to apply: `applied`, `skipped`, `opened`, `filled`, `closed` or `parked` (with the reason and the questions that need you) |
 | `tracking`, `tracking_events` | application stage, contact, dates and notes, and the history behind `tools.stats` |
 
 Older databases are upgraded automatically (new columns are added on start). `python -m tools.legacy.migrate_old_db` copies a database

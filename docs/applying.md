@@ -278,6 +278,10 @@ When a job can't go on without you (no Apply button, a sign-in page, a required 
 tool parks it, prints `[PARKED 3/12] Job title - Company: reason`, and moves on to the next job. A parked job makes no sound.
 It never tries to get past a bot check.
 
+**Its questions are saved too.** The page is filled to the end first, so a parked job keeps every question that needs you on it, not
+only the first. Answers the model drafted are kept in full for you to read. `--parked` lists them before it opens the
+job. Self-test: `python -m tests.parked_questions`
+
 
 | Setting (`config/apply_settings.py`) | What it does |
 |---|---|

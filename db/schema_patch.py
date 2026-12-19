@@ -14,6 +14,7 @@ _NEW_COLUMNS = {
     "applications": {
         "park_reason": "TEXT",
         "park_detail": "TEXT",
+        "park_questions": "TEXT",
         "park_tries": "INTEGER DEFAULT 0",
         "parked_at": "DATETIME",
     },
