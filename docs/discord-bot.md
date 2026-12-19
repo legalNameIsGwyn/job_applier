@@ -42,13 +42,17 @@ Only the user you named in `--setup`, and only in that channel. Anyone else is t
 
 ## Answering questions
 
-Each job that parked with questions is posted once. Pick an answer, or tap **Type the answer**.
+You are asked about **one job at a time**, and it waits for you: jobs with questions come first, then newly parked ones, then the best
+score. Pick an answer, or tap **Type the answer**. The next question follows.
 
 - An answer is used the next time that job is filled. A plain question is also remembered for other jobs
   (`data\learned_answers.json`). A required box, a date or an answer the model drafted counts for this job only.
 - **Yes** on a required box ticks it for you. **No** leaves it.
 - Files, signatures and legal statements can't be answered here.
+- **Change an answer** goes back to a question, once all of them are answered.
+- **Later** goes on with the next job. `/next` brings back the ones you set to Later.
 - **Skip this job** takes it off the parked list for good.
+- A job that is stuck without a question has **Open it and fix it with me**: see [When a page needs you](#when-a-page-needs-you).
 
 ## Filling and approving
 
@@ -65,15 +69,42 @@ and the full list of answers as `answers.txt`.
   was received: check your email before you apply again.
 - Forms are filled one at a time, and never while `apply.py` is running: both need the browser.
 
+## When a page needs you
+
+A sign-in, a missing Apply button or a field it can't fill doesn't end the try. The bot sends a picture of the page and waits up
+to `REMOTE_HELP_MINUTES` (30); without an answer the job stays parked. Fix the page in the browser window on your computer, then tap:
+
+| Button | What happens |
+|---|---|
+| **Done, go on** | It fills the rest, from the page that is open now |
+| **I submitted it myself** | The job is recorded as applied |
+| **Stop, do it later** | The job stays parked |
+
+Don't press Submit there yourself unless you want to send it: the bot shows you the filled form first.
+Sometimes a site asks for a code or a bot check after Submit. Finish that in the browser, then tap **It went through** or
+**It didn't, keep it for later**. Passwords, codes and bot checks are always yours to do, on the computer. Never send a password in Discord.
+
+## Starting and stopping a run
+
+`/start` runs `apply.py --full-auto`, with the profile you pick. `jobs` is the most it opens per round. With `scrape` on it also looks
+for new jobs and repeats until you stop it; with `scrape` off it ends once the jobs it has are done. A run follows `SUBMIT_MODE`,
+and jobs that need you come to the channel. `/stop` lets it finish the job it is on.
+
 ## Commands
 
-`/parked` lists every parked job and what it waits for.
+| In Discord | What it does |
+|---|---|
+| `/next` | Shows the current job again, or brings back the ones you set to Later |
+| `/parked` | Every parked job, and what it waits for |
+| `/start` | Starts a run |
+| `/stop` | The run finishes the job it is on, then ends |
+| `/status` | What is running, today's counts, and whether runs may submit |
 
 ## If something is wrong
 
 - **It says the token is refused:** reset it in the Developer Portal and save the new one.
 - **It can't open the channel, or isn't allowed to post:** add the bot to the private channel and check its permissions there.
-- **"That message is out of date":** the job was tried again since. Use the newest message.
+- **"That message is out of date":** the job was tried again since. Use the newest message, or `/next`.
 
 ## Its files
 

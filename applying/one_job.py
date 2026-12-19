@@ -8,9 +8,9 @@ from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, can_help, get_help
 from runtime.run_mode import parking_enabled
-from applying.report import open_questions, save_fill_report
+from applying.report import open_questions, save_fill_report, set_fixed_aside
 from applying.sites.carry_on import AGAIN, keep_filling, wants_again
 from applying.sites.find_form import open_standard_form
 from applying.sites.standard_form import fill_form
@@ -99,6 +99,12 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
     verdict = None                       # --full-auto: would this filled job be submitted? (applying/submit/policy.py)
     outcome = "review"                   # what the filler reports; only "closed" and the unfinished kinds change it
     form_found = False                   # the form is filled and the page is at its last step, so Submit can be clicked
+    def refill() -> str:
+        """Go on from the page that is showing, after you fixed something in the browser."""
+        return keep_filling(page, ats, answerer, resume_file, letter_file, ask, show_line, capture, {
+            "auto_advance": GENERIC_AUTO_ADVANCE, "max_steps": GENERIC_MAX_STEPS,
+            "workday_auto_advance": WORKDAY_AUTO_ADVANCE, "workday_max_steps": WORKDAY_MAX_STEPS}, here=False)
+
     try:
         if ats == "workday":
             import applying.sites.workday as workday
@@ -126,7 +132,11 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             if closed:
                 outcome = "closed"
                 warn(CLOSED_TEXT)
-            if frame is None:
+            if frame is None and not closed and can_help():
+                get_help(NO_FORM)
+                outcome = refill()
+                form_found = outcome == "review"
+            elif frame is None:
                 if parking_enabled() and not closed:
                     raise Blocked(NO_FORM)
                 warn("Couldn't find the application form on that page. It's open in the browser for you.")
@@ -138,17 +148,31 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 capture(report)
                 stop_for_questions(report)
         if approve is not None:
-            problem = unattended_block(outcome, pages_filled)
-            if problem:
-                raise problem
-            if not form_found:
-                raise Blocked(FILLER_STOPPED, "the form is not at its last page")
-            find_submit_button(page)   # raises Blocked when there is nothing to press: don't ask you for nothing
+            while True:
+                try:
+                    problem = unattended_block(outcome, pages_filled)
+                    if problem:
+                        raise problem
+                    if not form_found:
+                        raise Blocked(FILLER_STOPPED, "the form is not at its last page")
+                    find_submit_button(page)   # raises Blocked when there is nothing to press: don't ask you for nothing
+                    break
+                except Blocked as blocked:
+                    if not can_help() or blocked.reason == PAGE_CLOSED:
+                        raise
+                    get_help(blocked.reason, blocked.detail)   # raises Blocked when you stop
+                    for report in pages_filled:
+                        set_fixed_aside(report)
+                    if blocked.reason != FIELDS_NEED_YOU:
+                        outcome = refill()
+                        form_found = outcome == "review"
             result = "opened"
             if approve(page, pages_filled) is True:
                 result = "error"       # until the page says what happened
                 status, seen = click_submit(page, job, url, ats)
                 if status is None:
+                    if can_help():   # a code to type or a bot check: you can finish it in the browser
+                        get_help(seen.reason, seen.detail, sent=True)
                     raise Blocked(seen.reason, seen.detail)
                 result = status
         elif full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
@@ -186,6 +210,9 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                     outcome = "stopped"
                     warn(f"Couldn't keep filling ({type(e).__name__}). The page is still open in the browser.")
                 form_found = outcome == "review"
+    except SentByYou:
+        result = "applied"
+        raise
     except Blocked as blocked:
         result = "parked"
         blocked.questions = open_questions(pages_filled)

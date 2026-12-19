@@ -1,0 +1,138 @@
+"""What the bot's messages look like: a parked job with its question, a page that needs you, and a filled form to approve.
+
+Every button carries what it is for in its id (hanap:ACTION:job:version or token:question[:choice]), so buttons keep working
+after the bot is restarted.
+"""
+
+import discord
+
+from applying.park_reasons import NO_FORM, SIGN_IN
+from remote import inbox
+
+BLUE, AMBER, GREEN, GREY = 0x5865F2, 0xE0A030, 0x3BA55D, 0x808080
+STYLE = discord.ButtonStyle
+
+
+def plain(text: str, limit: int) -> str:
+    """Text from a job page, made harmless: no formatting, no pings, not too long."""
+    text = " ".join(str(text or "").split())
+    text = text if len(text) <= limit else text[:limit - 3] + "..."
+    return discord.utils.escape_mentions(discord.utils.escape_markdown(text))
+
+
+def button_id(action: str, job: dict, number: int = 0, choice: int | None = None) -> str:
+    return f"hanap:{action}:{job['id']}:{inbox.version(job)}:{number}" + ("" if choice is None else f":{choice}")
+
+
+def add_button(view, label: str, style, custom_id: str, row: int | None = None) -> None:
+    view.add_item(discord.ui.Button(label=label, style=style, custom_id=custom_id, row=row))
+
+
+def add_link(view, job: dict, row: int | None = None) -> None:
+    if str(job["link"]).startswith(("http://", "https://")) and len(job["link"]) <= 512:
+        view.add_item(discord.ui.Button(label="Open the posting", url=job["link"], row=row))
+
+
+def name_of(job: dict) -> str:
+    return f"{plain(job['title'], 150)} - {plain(job['company'], 100)}"
+
+
+def _question(view, job: dict, items: list[dict], number: int) -> list[str]:
+    """One question and the buttons that answer it (rows 0 and 1)."""
+    item = items[number]
+    parts = [f"❔ **{plain(item['label'], 1200)}**"]
+    if item["kind"] == "checkbox":
+        parts.append("A required box on the form. Yes ticks it for you, No leaves it.")
+    if item["answer"] is not None:
+        parts.append(f"Your answer now: {plain(item['answer'], 500)}")
+    if item.get("draft"):
+        parts.append(f"The model's draft:\n>>> {plain(item['draft'], 1500)}")
+        add_button(view, "Use the draft", STYLE.success, button_id("draft", job, number), 0)
+    if not inbox.can_pick(item):
+        add_button(view, "Write my own" if item.get("draft") else "Type the answer", STYLE.primary, button_id("type", job, number), 0)
+    elif len(item["choices"]) <= 5 and all(0 < len(c) <= 80 for c in item["choices"]):
+        for i, choice in enumerate(item["choices"]):
+            add_button(view, choice, STYLE.primary, button_id("pick", job, number, i), 0)
+    else:
+        view.add_item(discord.ui.Select(custom_id=button_id("menu", job, number), placeholder="Choose one", row=1,
+                      options=[discord.SelectOption(label=(c or "(blank)")[:100], value=str(i)) for i, c in enumerate(item["choices"])]))
+    return parts
+
+
+def job_message(job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> tuple[discord.Embed, discord.ui.View]:
+    """The one job you are asked about. number = the question to show; None = the first without an answer, if there is one."""
+    view = discord.ui.View(timeout=None)
+    number = inbox.next_open(items) if number is None else number
+    here = [n for n, i in enumerate(items) if i["here"]]
+    parts = [f"**{plain(job['company'], 100)}** · score {job['score']:g} · {job['profile']}"] + ([note] if note else [])
+    if number is not None:
+        parts.append(f"Question {here.index(number) + 1} of {len(here)}")
+        parts += _question(view, job, items, number)
+    elif here:
+        lines = [f"✅ {plain(items[n]['label'], 120)}: {plain(items[n]['answer'], 120)}" for n in here[:15]]
+        parts += ["\n".join(lines), "Everything is answered. I can fill the form and show it to you. Nothing is submitted until you approve it."]
+        view.add_item(discord.ui.Select(custom_id=button_id("change", job), placeholder="Change an answer", row=1,
+                      options=[discord.SelectOption(label=" ".join(items[n]["label"].split())[:100] or "?", value=str(n)) for n in here[:25]]))
+        add_button(view, "Fill it and show me", STYLE.success, button_id("fill", job), 0)
+    else:
+        parts.append(f"Stuck: {plain(job['reason'], 100)}" + (f" ({plain(job['detail'], 200)})" if job["detail"] else ""))
+        parts.append("I can open it in the browser on your computer and go on from there. Where a page needs you, I wait and you tell me here when it's done.")
+        add_button(view, "Open it and fix it with me", STYLE.success, button_id("fill", job), 0)
+    add_button(view, "Later", STYLE.secondary, button_id("later", job), 2)
+    add_button(view, "Skip this job", STYLE.secondary, button_id("skip", job), 2)
+    add_link(view, job, 2)
+    embed = discord.Embed(title=plain(job["title"], 200), description="\n\n".join(parts)[:4096], colour=BLUE if number is not None else AMBER if not here else GREEN)
+    if waiting:
+        embed.set_footer(text=f"{waiting} more waiting after this one")
+    return embed, view
+
+
+WHAT_TO_DO = {
+    SIGN_IN: "Sign in there, or create the account. The browser remembers it for next time. **Never send a password here.**",
+    NO_FORM: "Go to the page with the application form there (press its Apply button, close what is in the way).",
+}
+
+
+def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View]:
+    """A page needs you while the form is being filled. The browser window is open on the computer."""
+    view, key = discord.ui.View(timeout=None), f"{job['id']}:{state['token']}:0"
+    parts = [f"**{plain(state['reason'], 100)}**" + (f": {plain(state['detail'], 400)}" if state["detail"] else "")]
+    if state["sent"]:
+        parts.append("Submit was pressed, but the site wants something more. Finish it in the browser window on your computer, then tell me how it went.")
+        add_button(view, "It went through", STYLE.success, f"hanap:sent:{key}")
+        add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}")
+    else:
+        parts.append("The browser window is open on your computer. " + WHAT_TO_DO.get(state["reason"], "Fix this page there. Don't press Submit: I show you the form first."))
+        parts.append("Then tap **Done, go on**, and I fill the rest.")
+        add_button(view, "Done, go on", STYLE.success, f"hanap:go:{key}")
+        add_button(view, "I submitted it myself", STYLE.secondary, f"hanap:sent:{key}")
+        add_button(view, "Stop, do it later", STYLE.secondary, f"hanap:stop:{key}")
+    parts.append(f"I wait until <t:{int(state['until'])}:t>.")
+    return discord.Embed(title=f"I need you: {plain(job['title'], 180)}", description="\n\n".join(parts)[:4096], colour=AMBER), view
+
+
+def approval_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View, str]:
+    """The filled form, for you to approve: a short list of the answers, the buttons, and the full list as text."""
+    full = [f"{job['title']} - {job['company']}", job["link"], ""]
+    full += [f"[page {a['page']}] {a['label']}\n    {a['value']}   ({a['source']})" for a in state["answers"]]
+    lines = [f"**{plain(job['company'], 100)}** · {plain(job['link'], 200)}"]
+    if state["doubts"]:
+        full += ["", "LOOK AT THESE"] + [f"{label}\n    {why}" for label, why in state["doubts"]]
+        lines += ["⚠️ **Look at these:**"] + [f"• {plain(label, 100)}: {plain(why, 200)}" for label, why in state["doubts"][:8]]
+    lines.append(f"**{len(state['answers'])} answers** (all of them, in full, are in answers.txt)")
+    for a in state["answers"]:
+        line = f"• {plain(a['label'], 90)}: {plain(a['value'], 110)}" + (" *(drafted)*" if a["source"] == "draft" else "")
+        if sum(len(x) + 1 for x in lines) + len(line) > 3500:
+            lines.append("• ...")
+            break
+        lines.append(line)
+    if state.get("left_out"):
+        lines.append(f"{state['left_out']} more picture(s) didn't fit.")
+    if not state["shots"]:
+        lines.append("⚠️ The page couldn't be pictured: check the answers in the file.")
+    lines.append(f"No answer by <t:{int(state['until'])}:t> = nothing is submitted.")
+    embed = discord.Embed(title=f"Submit this? {plain(job['title'], 180)}", description="\n".join(lines)[:4096], colour=AMBER)
+    view = discord.ui.View(timeout=None)
+    add_button(view, "Approve and submit", STYLE.success, f"hanap:yes:{job['id']}:{state['token']}:0")
+    add_button(view, "Don't submit", STYLE.danger, f"hanap:no:{job['id']}:{state['token']}:0")
+    return embed, view, "\n".join(full)

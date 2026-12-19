@@ -103,6 +103,8 @@ PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" =
 
 REMOTE_APPROVAL_MINUTES = 15   # Discord bot: how long a filled form waits for your Approve; no answer = nothing is submitted and the job stays parked
 
+REMOTE_HELP_MINUTES = 30       # Discord bot: how long a form waits while you fix something in the browser (a sign-in, a missing field)
+
 # --------------------------------------------------- unattended mode (apply.py --full-auto)
 QUESTION_WAIT_SECONDS = 300   # --full-auto: how long a required question waits for your answer in the terminal; no answer = the job is parked (0 = park at once)
 CONTROL_FILE = PROJECT_DIR / "data" / "control.txt"   # one word: run | pause | stop (python -m tools.control)

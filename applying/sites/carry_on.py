@@ -5,6 +5,7 @@ program doesn't recognise the button that goes to the next page, it shows you th
 """
 
 import re
+from contextlib import nullcontext
 
 from applying.run.notify import ping
 from applying.sites.popup_list import NEVER_PRESS
@@ -23,9 +24,10 @@ def wants_again(reply: str) -> bool:
     return reply.strip().lower().startswith("r")
 
 
-def keep_filling(page, ats: str, answerer, resume_file, letter_file, ask, show, show_report, settings: dict) -> str:
+def keep_filling(page, ats: str, answerer, resume_file, letter_file, ask, show, show_report, settings: dict,
+                 here: bool = True) -> str:
     """Fill from the page that is showing. Returns the filler's outcome ("review", "stopped" or "noform"). You are here,
-    so it asks instead of parking the job."""
+    so it asks instead of parking the job (here=False: you are on Discord, so a question still parks it)."""
     run_log.log("APPLY", "filling again from this page", ats=ats, url=page.url)
     if ats == "workday":
         from applying.sites.workday import run_application
@@ -33,7 +35,7 @@ def keep_filling(page, ats: str, answerer, resume_file, letter_file, ask, show, 
     else:
         from applying.sites.generic_site import run_application
         options = {"auto_advance": settings["auto_advance"], "max_steps": settings["max_steps"]}
-    with asking_you():
+    with asking_you() if here else nullcontext():
         return run_application(page, page.url, answerer, resume_file, letter_file, ask=ask, show=show,
                                show_report=show_report, carry_on=True, **options)
 

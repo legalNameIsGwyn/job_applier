@@ -3,10 +3,10 @@
 The Discord bot starts it as a program of its own:  python -m remote.send_one APPLICATION_ID --profile NAME
 They talk through two small files in data/remote/APPLICATION_ID/:
 
-    state.json    written here: "filling", then "waiting" (with the screenshots and answers), then "done" (with the result)
-    reply.json    written by the bot when you tap a button: {"token", "approve"}
+    state.json    written here: "filling", "help" (a page needs you), "waiting" (with the screenshots and answers), "done"
+    reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent for help
 
-Every try has a new random token, so a tap on an older message can't approve a newer form. No reply within
+Every question to you has a new random token, so a tap on an older message can't approve a newer form. No reply within
 REMOTE_APPROVAL_MINUTES, a reply with another token, or a crash all mean the same: nothing is submitted.
 """
 
@@ -15,13 +15,14 @@ import secrets
 import shutil
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import config.apply_settings as _cfg
 import db.tracking as tracking
 from applying.browser import open_profile
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FILL_ERROR
+from applying.park_reasons import Blocked, FILL_ERROR, SentByYou, set_helper
 from config.apply_settings import CHECK_STILL_OPEN
 from db.active_profile import active_profile_name, select_profile
 from db.apply_queries import parked_jobs
@@ -67,12 +68,65 @@ def answer_list(pages: list) -> list[dict]:
     return found
 
 
-class Approval:
-    """Shows a filled form to you and waits for your answer. apply_to_job calls it just before the Submit click."""
+def show_window(page) -> None:
+    """Bring the browser window to the front: it may have started minimized."""
+    try:
+        cdp = page.context.new_cdp_session(page)
+        window = cdp.send("Browser.getWindowForTarget")["windowId"]
+        cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "normal"}})
+        page.bring_to_front()
+    except Exception as e:
+        run_log.log("REMOTE", "window not shown", error=type(e).__name__)
 
-    def __init__(self, app_id: int, folder: Path, minutes: float):
-        self.app_id, self.folder, self.minutes = app_id, folder, minutes
-        self.token, self.shots, self.why_not = secrets.token_hex(8), [], "you didn't approve it"
+
+class Approval:
+    """Shows a form to you and waits for your answer: before the Submit click (called by apply_to_job), and where a page
+    needs you (help, called through applying.park_reasons.get_help)."""
+
+    def __init__(self, app_id: int, folder: Path, minutes: float, help_minutes: float = 30):
+        self.app_id, self.folder, self.minutes, self.help_minutes = app_id, folder, minutes, help_minutes
+        self.token, self.shots, self.why_not, self.declined = "", [], "you didn't approve it", False
+        self.page = None    # the tab the filler works in
+
+    def wait(self, minutes: float) -> str | None:
+        """Your reply to the question with the current token, or None when the time is up."""
+        until = time.time() + minutes * 60
+        while time.time() < until:
+            reply = settings.read("reply.json", self.folder)
+            if reply.get("token") == self.token:
+                return str(reply.get("say"))
+            self.page.wait_for_timeout(500)
+        return None
+
+    def new_page(self, context):
+        self.page = context.new_page()
+        return self.page
+
+    def help(self, reason: str, detail: str, sent: bool) -> bool:
+        """A page needs you: show it here and on Discord, and wait. True = go on from what is in the browser now."""
+        show_window(self.page)
+        picture = self.folder / f"help_{secrets.token_hex(3)}.jpg"
+        try:
+            self.page.screenshot(path=str(picture), type="jpeg", quality=70, timeout=15000)
+        except Exception as e:
+            run_log.log("REMOTE", "no screenshot", error=type(e).__name__)
+        self.token = secrets.token_hex(8)
+        self.state("help", reason=reason, detail=detail, sent=sent, shots=[picture.name] if picture.exists() else [],
+                   until=time.time() + self.help_minutes * 60)
+        say = self.wait(self.help_minutes)
+        run_log.log("REMOTE", "help answered", application=self.app_id, say=say)
+        self.token = ""
+        self.state("filling")
+        if say == "sent":
+            raise SentByYou()
+        if say != "go" or sent:
+            return False
+        newest = self.page.context.pages[-1]
+        if newest is not self.page and newest.url.startswith(("http://", "https://")):   # you ended up in another tab: follow it
+            address = newest.url
+            newest.close()
+            self.page.goto(address, wait_until="domcontentloaded")
+        return True
 
     def state(self, state: str, **more) -> None:
         settings.write("state.json", {"token": self.token, "state": state, **more}, self.folder)
@@ -84,30 +138,30 @@ class Approval:
         if self.shots:
             self.shots[-1] = take_shots(page, self.folder, f"page{len(self.shots)}") or self.shots[-1]   # as it is right now
         shots = [name for group in self.shots for name in group]
+        self.token = secrets.token_hex(8)
         until = time.time() + self.minutes * 60
         self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages),
                    doubts=[[label, why] for report in pages for label, why in report.doubts], until=until)
         run_log.log("REMOTE", "waiting for approval", application=self.app_id, minutes=self.minutes)
-        while time.time() < until:
-            reply = settings.read("reply.json", self.folder)
-            if reply.get("token") == self.token:
-                run_log.log("REMOTE", "approved" if reply.get("approve") is True else "not approved", application=self.app_id)
-                if reply.get("approve") is not True:
-                    return False
-                if next((j["status"] for j in parked(self.app_id)), None) != "parked":
-                    self.why_not = "the job was handled somewhere else meanwhile"
-                    return False
-                return True
-            page.wait_for_timeout(500)
-        self.why_not = f"no answer within {self.minutes:g} minutes"
-        run_log.log("REMOTE", "approval timed out", application=self.app_id)
+        say = self.wait(self.minutes)
+        self.token = ""
+        self.state("submitting" if say == "yes" else "filling")
+        run_log.log("REMOTE", "approval", application=self.app_id, say=say)
+        if say is None:
+            self.why_not = f"no answer within {self.minutes:g} minutes"
+        elif say != "yes":
+            self.declined = True
+        elif next((j["status"] for j in parked(self.app_id)), None) != "parked":
+            self.why_not = "the job was handled somewhere else meanwhile"
+        else:
+            return True
         return False
 
 
-def send(app_id: int, open_context, folder: Path, minutes: float) -> dict:
+def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: float = 30) -> dict:
     """Fill, ask, submit. Returns {"result", "detail"}; result is applied | submitted-unverified | parked | closed | not-sent | error.
     open_context() gives a browser context manager-free: it is closed here."""
-    approval = Approval(app_id, folder, minutes)
+    approval = Approval(app_id, folder, minutes, help_minutes)
     approval.state("filling")
     found = next(iter(parked(app_id)), None)
     job = next(iter(parked_jobs(found["job_url"])), None) if found and found["status"] == "parked" else None
@@ -125,9 +179,13 @@ def send(app_id: int, open_context, folder: Path, minutes: float) -> dict:
 
         def filled(_report) -> None:
             count[0] += 1
-            approval.page_filled(context.pages[-1], count[0])
+            approval.page_filled(approval.page, count[0])
+        tabs = SimpleNamespace(new_page=lambda: approval.new_page(context))
+        set_helper(approval.help)
         try:
-            status = apply_to_job(context, job, link, ats, ask=lambda prompt="": "", show_report=filled, approve=approval)
+            status = apply_to_job(tabs, job, link, ats, ask=lambda prompt="": "", show_report=filled, approve=approval)
+        except SentByYou:
+            status = "applied"
         except Blocked as blocked:
             record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats, questions=blocked.questions)
             return dict(result="parked", detail=str(blocked))
@@ -139,9 +197,10 @@ def send(app_id: int, open_context, folder: Path, minutes: float) -> dict:
             record_parked(job["job_url"], FILL_ERROR, " ".join(str(e).split())[:120], apply_url=link, ats=ats)
             return dict(result="parked", detail=f"{FILL_ERROR}: {type(e).__name__}")
     finally:
+        set_helper(None)
         context.close()
     if status not in ("applied", "submitted-unverified"):
-        return dict(result="not-sent", detail=approval.why_not)
+        return dict(result="not-sent", detail=approval.why_not, declined=approval.declined)
     record_application(job["job_url"], status, apply_url=link, ats=ats, note="approved from Discord")
     daily_limits.record_apply(active_profile_name(), ats)
     if status == "applied":
@@ -150,7 +209,7 @@ def send(app_id: int, open_context, folder: Path, minutes: float) -> dict:
         except Exception as e:   # tracking must never break applying
             run_log.log("ERROR", "tracking not started", message=str(e))
     after = sorted(p for p in job_folder(job).glob("submit_*.png") if p.stat().st_mtime >= started - 2)
-    return dict(result=status, detail="the site confirmed it" if status == "applied" else "Submit was clicked, but the page didn't confirm it: check it by hand",
+    return dict(result=status, detail="" if status == "applied" else "Submit was clicked, but the page didn't confirm it: check it by hand",
                 after=str(after[-1]) if after else None)
 
 
@@ -176,7 +235,8 @@ def main() -> None:
     result = dict(result="error", detail="it stopped early")
     try:
         with sync_playwright() as p:
-            result = send(args.app_id, lambda: open_profile(p), folder, float(getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15)))
+            result = send(args.app_id, lambda: open_profile(p), folder, float(getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15)),
+                          float(getattr(_cfg, "REMOTE_HELP_MINUTES", 30)))
     except Exception as e:
         result = dict(result="error", detail=f"{type(e).__name__}: {' '.join(str(e).split())[:200]}")
         raise

@@ -5,6 +5,7 @@ from applying.answers.matching import CHOICE_KINDS, pick_option
 from applying.run.notify import notify
 from console.colors import paint
 from console.layout import INDENT
+from remote.settings import bot_running
 from runtime import run_log
 from runtime.ask import has_terminal, timed_input
 from views import ui
@@ -32,8 +33,9 @@ def wait_for_answer(job: dict, label: str, kind: str, options: list[str]) -> str
     None = nobody answered (no terminal, the time ran out, a stop, or you pressed Enter to skip)."""
     seconds = float(getattr(_cfg, "QUESTION_WAIT_SECONDS", 300))
     question = " ".join(label.split())[:120]
-    if seconds <= 0 or not has_terminal():
-        run_log.log("ASK", "not asked", question=question, why="no terminal" if not has_terminal() else "wait is 0")
+    if seconds <= 0 or not has_terminal() or bot_running():
+        run_log.log("ASK", "not asked", question=question,
+                    why="no terminal" if not has_terminal() else "wait is 0" if seconds <= 0 else "the Discord bot asks you")
         return None
     notify(dict(state="question", title=job.get("title"), company=job.get("company"),
                 reason=f"needs your answer within {seconds / 60:g} min: {question}"))

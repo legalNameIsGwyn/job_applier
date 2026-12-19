@@ -2,7 +2,8 @@
 logging a run.
 """
 
-from applying.park_reasons import Blocked, STUCK
+from applying.park_reasons import Blocked, can_help, FIELDS_NEED_YOU, get_help, STUCK
+from applying.report import set_fixed_aside
 from runtime import run_log
 from runtime.run_mode import parking_enabled
 
@@ -24,6 +25,10 @@ def body_text(page) -> str:
 def park_or_stop_here(report, stuck: bool, where: str, show) -> bool:
     """A page that needs you, in a run that parks jobs. Raises Blocked when the page did not change; True means stop on
     this page (its fields need you). False = nothing to do here, or you are present: ask."""
+    if can_help():
+        get_help(FIELDS_NEED_YOU if report.attention else STUCK, "; ".join(" ".join(label.split())[:60] for label, _why in report.attention)[:300] or where)
+        set_fixed_aside(report)
+        return False
     if not parking_enabled():
         return False
     if stuck:

@@ -1,10 +1,8 @@
-"""The Discord side: posts parked jobs to one channel and takes answers from one person.
+"""The Discord side: works through your parked jobs with you, one at a time, and starts or stops apply.py.
 
-"Fill it and show me" starts remote/send_one.py, one job at a time. That program fills the form and waits; only your tap on
-Approve, under the pictures of that very form, lets it click Submit. The bot itself never opens a browser.
-
-Every button carries what it is for in its id (hanap:ACTION:job:version:question[:choice]), so buttons keep working after
-the bot is restarted. Anyone but the owner, or any other channel, is turned away before anything is read.
+It asks a job's questions, then starts remote/send_one.py, which fills the form. That program waits for you where a page needs
+you, and clicks Submit only after your tap on Approve under the pictures of that very form. The bot itself never opens a
+browser. Anyone but the owner, or any other channel, is turned away before anything is read.
 """
 
 import asyncio
@@ -17,131 +15,25 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
-import config.apply_settings as _cfg
+from applying.park_reasons import PAGE_CLOSED
 from config.settings import PROJECT_DIR
-
 from db.models import utcnow
 from db.remote import parked, skip_parked
-from remote import inbox, settings
+from remote import inbox, program, settings
+from remote.messages import add_button, approval_message, help_message, job_message, name_of, plain, STYLE
 from remote.send_one import folder_for
 from runtime import run_log
-from runtime.exit_codes import EXIT_LOCKED
+from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
 
-STATE = "discord_messages.json"     # which message shows which job
-POLL_SECONDS, POSTS_PER_ROUND = 20, 5
-QUIET_REASONS = {"held by a filter"}   # parked by a rule, not waiting for an answer
+STATE = "discord_messages.json"     # the job you are asked about, its message, and the jobs you set to Later
+POLL_SECONDS = 10
+BUSY_SECONDS = 3                    # how often to look whether apply.py has let go of the browser
+QUIET_REASONS = {"held by a filter", PAGE_CLOSED}   # nothing for you to fix: only /parked lists them
 NEEDED_RIGHTS = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
-LOCKED_WAIT_SECONDS = 60    # apply.py is using the browser: try again after this long
-OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Parked again",
+OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked",
             "not-sent": "Not submitted", "error": "⚠️ Something went wrong"}
-
-
-def plain(text: str, limit: int) -> str:
-    """Text from a job page, made harmless: no formatting, no pings, not too long."""
-    text = " ".join(str(text or "").split())
-    text = text if len(text) <= limit else text[:limit - 3] + "..."
-    return discord.utils.escape_mentions(discord.utils.escape_markdown(text))
-
-
-def button_id(action: str, job: dict, number: int = 0, choice: int | None = None) -> str:
-    return f"hanap:{action}:{job['id']}:{inbox.version(job)}:{number}" + ("" if choice is None else f":{choice}")
-
-
-def _button(view, label: str, style, custom_id: str) -> None:
-    view.add_item(discord.ui.Button(label=label, style=style, custom_id=custom_id))
-
-
-def job_message(job: dict, items: list[dict]) -> tuple[discord.Embed, discord.ui.View]:
-    """The message in the channel: the job, its questions and your answers so far."""
-    open_count = sum(i["here"] and i["answer"] is None for i in items)
-    lines = [f"**{plain(job['company'], 100)}** · score {job['score']:g} · {job['profile']}",
-             f"Waiting because: {plain(job['reason'], 100)}" + (f" ({plain(job['detail'], 150)})" if job["detail"] and not items else "")]
-    for n, item in enumerate(items, 1):
-        mark = "⚠️" if item["doubt"] else "🖥️" if not item["here"] else "❔" if item["answer"] is None else "✅"
-        line = f"{mark} {n}. {plain(item['label'], 160)}"
-        if item["answer"] is not None:
-            line += f"\n> {plain(item['answer'], 120)}"
-        elif item.get("draft"):
-            line += "  *(draft to read)*"
-        if sum(len(x) + 1 for x in lines) + len(line) > 3600:
-            lines.append("...")
-            break
-        lines.append(line)
-    if any(not i["here"] and not i["doubt"] for i in items):
-        lines.append("🖥️ = has to be done at the computer.")
-    if any(i["here"] for i in items) and not open_count:
-        lines.append("**Everything you can answer here is answered.** Tap the green button: nothing is submitted until you approve it.")
-    embed = discord.Embed(title=plain(job["title"], 200), description="\n".join(lines)[:4096],
-                          colour=0xE0A030 if open_count else 0x3BA55D if items else 0x808080)
-    view = discord.ui.View(timeout=None)
-    if any(i["here"] for i in items):
-        first = inbox.next_open(items)
-        _button(view, f"Answer ({open_count} left)" if open_count else "Change an answer", discord.ButtonStyle.primary,
-                button_id("show", job, first if first is not None else next(n for n, i in enumerate(items) if i["here"])))
-    if not open_count:
-        _button(view, "Fill it and show me" if items else "Try it again", discord.ButtonStyle.success, button_id("fill", job))
-    _button(view, "Skip this job", discord.ButtonStyle.secondary, button_id("skip", job))
-    if str(job["link"]).startswith(("http://", "https://")) and len(job["link"]) <= 512:
-        view.add_item(discord.ui.Button(label="Open the posting", url=job["link"]))
-    return embed, view
-
-
-def question_message(job: dict, items: list[dict], number: int, note: str = "") -> tuple[discord.Embed, discord.ui.View]:
-    """One question, shown only to you, with the ways to answer it."""
-    item, style, view = items[number], discord.ButtonStyle, discord.ui.View(timeout=None)
-    parts = [note] if note else []
-    parts.append(f"**{plain(item['label'], 1500)}**")
-    if item["kind"] == "checkbox":
-        parts.append("A required box on the form. Yes ticks it for you, No leaves it.")
-    if item["answer"] is not None:
-        parts.append(f"Your answer: {plain(item['answer'], 800)}")
-    if item["doubt"]:
-        parts.append(f"{plain(item['why'], 400)}\n\nNothing to answer: you see the filled form before you approve it.")
-    elif not item["here"]:
-        parts.append(f"This one has to be done at the computer ({plain(item.get('why') or 'it is on the form more than once', 150)}).")
-    elif item.get("draft"):
-        parts.append(f"The model's draft:\n>>> {plain(item['draft'], 1500)}")
-        _button(view, "Use the draft", style.success, button_id("draft", job, number))
-    if item["here"] and inbox.can_pick(item):
-        if len(item["choices"]) <= 5 and all(0 < len(c) <= 80 for c in item["choices"]):
-            for i, choice in enumerate(item["choices"]):
-                _button(view, choice, style.primary, button_id("pick", job, number, i))
-        else:
-            view.add_item(discord.ui.Select(custom_id=button_id("menu", job, number), placeholder="Choose one",
-                          options=[discord.SelectOption(label=(c or "(blank)")[:100], value=str(i)) for i, c in enumerate(item["choices"])]))
-    elif item["here"]:
-        _button(view, "Write my own" if item.get("draft") else "Type the answer", style.primary, button_id("type", job, number))
-    if len(items) > 1:
-        _button(view, "Next question", style.secondary, button_id("show", job, (number + 1) % len(items)))
-    embed = discord.Embed(title=f"Question {number + 1} of {len(items)}", description="\n\n".join(parts)[:4096], colour=0x5865F2)
-    return embed, view
-
-
-def approval_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View, str]:
-    """The filled form, for you to approve: a short list of the answers, the buttons, and the full list as text."""
-    full = [f"{job['title']} - {job['company']}", job["link"], ""]
-    full += [f"[page {a['page']}] {a['label']}\n    {a['value']}   ({a['source']})" for a in state["answers"]]
-    lines = [f"**{plain(job['company'], 100)}** · {plain(job['link'], 200)}"]
-    if state["doubts"]:
-        full += ["", "LOOK AT THESE"] + [f"{label}\n    {why}" for label, why in state["doubts"]]
-        lines += ["⚠️ **Look at these:**"] + [f"• {plain(label, 100)}: {plain(why, 200)}" for label, why in state["doubts"][:8]]
-    lines.append(f"**{len(state['answers'])} answers** (all of them, in full, are in answers.txt)")
-    for a in state["answers"]:
-        line = f"• {plain(a['label'], 90)}: {plain(a['value'], 110)}" + (" *(drafted)*" if a["source"] == "draft" else "")
-        if sum(len(x) + 1 for x in lines) + len(line) > 3500:
-            lines.append("• ...")
-            break
-        lines.append(line)
-    if state.get("left_out"):
-        lines.append(f"{state['left_out']} more picture(s) didn't fit.")
-    if not state["shots"]:
-        lines.append("⚠️ The page couldn't be pictured: check the answers in the file.")
-    lines.append(f"No answer by <t:{int(state['until'])}:t> = nothing is submitted.")
-    embed = discord.Embed(title=f"Submit this? {plain(job['title'], 180)}", description="\n".join(lines)[:4096], colour=0xE0A030)
-    view = discord.ui.View(timeout=None)
-    _button(view, "Approve and submit", discord.ButtonStyle.success, f"hanap:yes:{job['id']}:{state['token']}:0")
-    _button(view, "Don't submit", discord.ButtonStyle.danger, f"hanap:no:{job['id']}:{state['token']}:0")
-    return embed, view, "\n".join(full)
+REPLIES = {"yes": ("waiting", "Approved. Submitting..."), "no": ("waiting", "Not submitting it."), "go": ("help", "Going on..."),
+           "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it.")}
 
 
 class TypeAnswer(discord.ui.Modal):
@@ -168,17 +60,43 @@ class Bot(discord.Client):
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.owner, self.channel_id, self.folder, self.check_only = owner, channel_id, folder, check_only
         self.problem, self.channel = "", None
-        self.queue: list[int] = []            # jobs to fill, in the order you asked
+        self.filling: int | None = None       # the job whose form is being filled (or waits for the browser)
+        self.put_off = False                  # you don't want to wait for the browser after all
         self.worker: asyncio.Task | None = None
+        self.program = None                   # the run /start began
+        self.one_at_a_time = asyncio.Lock()
         self.tree = app_commands.CommandTree(self)
+        self.add_commands()
+        state = settings.read(STATE, folder)
+        self.since = datetime.fromisoformat(state["since"]) if state.get("since") else utcnow()
+        self.current: dict | None = state.get("current")       # {"id", "version", "message"}
+        self.later: dict = state.get("later") or {}            # job id -> version: not asked again until it changes, or /next
+        self.old_posts: dict = state.get("posted") or {}       # messages of the bot's first version, which posted every job
+
+    def add_commands(self) -> None:
+        names = [app_commands.Choice(name=n, value=n) for n in program.profiles()[:25]]
+
+        @self.tree.command(name="start", description="Start applying (apply.py --full-auto) on the computer")
+        @app_commands.describe(profile="Which profile to apply with", jobs="Most jobs to open per round", scrape="Also look for new jobs, and keep going until you stop it")
+        @app_commands.choices(profile=names)
+        async def start(interaction: discord.Interaction, profile: app_commands.Choice[str], jobs: app_commands.Range[int, 1, 100] | None = None, scrape: bool = True) -> None:
+            await self.start_program(interaction, profile.value, jobs, scrape)
+
+        @self.tree.command(name="stop", description="Stop the run after the job it is on")
+        async def stop(interaction: discord.Interaction) -> None:
+            await self.stop_program(interaction)
+
+        @self.tree.command(name="status", description="What is running, and today's counts")
+        async def status(interaction: discord.Interaction) -> None:
+            await self.show_status(interaction)
+
+        @self.tree.command(name="next", description="Show the current job again, or bring back the ones you set to Later")
+        async def next_job(interaction: discord.Interaction) -> None:
+            await self.show_next(interaction)
 
         @self.tree.command(name="parked", description="Every parked job, and what it waits for")
         async def parked_command(interaction: discord.Interaction) -> None:
             await self.list_parked(interaction)
-
-        state = settings.read(STATE, folder)
-        self.since = datetime.fromisoformat(state["since"]) if state.get("since") else utcnow()
-        self.posted: dict = state.get("posted") or {}    # job id -> {"message", "version", "shown"}
 
     # ---- who may use it
     def allowed(self, interaction: discord.Interaction) -> bool:
@@ -219,55 +137,71 @@ class Bot(discord.Client):
         await self.close()
 
     def save(self) -> None:
-        settings.write(STATE, {"since": self.since.isoformat(), "posted": self.posted}, self.folder)
+        settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "posted": self.old_posts}, self.folder)
 
-    # ---- posting
+    # ---- one job at a time
     @tasks.loop(seconds=POLL_SECONDS)
     async def watch(self) -> None:
-        try:
-            await self.refresh()
-        except Exception as e:   # Discord or the internet is away, or the database is busy: try again next round
-            print(f"[DISCORD] This round failed, trying again: {type(e).__name__}: {e}", flush=True)
-            run_log.log("ERROR", "discord round", error=type(e).__name__, message=str(e)[:300])
+        await self.refresh()
 
     async def refresh(self) -> None:
-        """Post newly parked jobs, and bring the messages of the others up to date."""
-        jobs, new = {str(j["id"]): j for j in parked()}, 0
-        for key in [k for k in self.posted if k not in jobs]:
-            job = next(iter(parked(int(key))), None)
-            await self.edit(key, f"{plain(job['title'], 200)} - {plain(job['company'], 100)}: {job['status']}" if job else "This job is gone from the database.")
-            del self.posted[key]
-            self.save()
-        for key, job in jobs.items():
-            seen, version, items = self.posted.get(key), inbox.version(job), inbox.questions(job)
-            shown = str([(i["answer"], i["here"]) for i in items])
-            if seen and seen["version"] == version:
-                if seen["shown"] != shown:
-                    embed, view = job_message(job, items)
-                    await self.edit(key, embed=embed, view=view)
-                    seen["shown"] = shown
-                    self.save()
-                continue
-            if not seen and not items and (job["reason"] in QUIET_REASONS or job["updated_at"] < self.since):
-                continue   # parked before the bot existed and nothing to answer: /parked lists it
-            if new >= POSTS_PER_ROUND:
-                continue
-            if seen:
-                await self.edit(key, f"{plain(job['title'], 200)}: tried again, its newer message is below.")
-            embed, view = job_message(job, items)
-            message = await self.channel.send(embed=embed, view=view)
-            self.posted[key] = {"message": message.id, "version": version, "shown": shown}
-            self.save()
-            run_log.log("DISCORD", "posted", job=job["job_url"], questions=len(items))
-            new += 1
+        """Say when a run ended, and ask about the next job once you are done with the current one."""
+        async with self.one_at_a_time:
+            try:
+                await self.tell_run_ended()
+                await self.tidy_old_posts()
+                if self.filling is None:
+                    await self.ask_next()
+            except Exception as e:   # Discord or the internet is away, or the database is busy: try again next round
+                print(f"[DISCORD] This round failed, trying again: {type(e).__name__}: {e}", flush=True)
+                run_log.log("ERROR", "discord round", error=type(e).__name__, message=str(e)[:300])
 
-    async def edit(self, key: str, content: str | None = None, embed=None, view=None) -> None:
+    def soon(self) -> None:
+        """Don't make you wait for the next round."""
+        self.hurry = asyncio.create_task(self.refresh())
+
+    def waiting(self) -> list[dict]:
+        """The jobs to ask you about, most useful first: questions, then newly parked ones, then the best score."""
+        jobs = [j for j in parked() if j["reason"] not in QUIET_REASONS and self.later.get(str(j["id"])) != inbox.version(j)]
+        return sorted(jobs, key=lambda j: (not inbox.has_open(j), not j["questions"], j["updated_at"] < self.since, -j["score"]))
+
+    async def ask_next(self) -> None:
+        jobs, stay = self.waiting(), None
+        if self.current:
+            stay = next((j for j in jobs if j["id"] == self.current["id"]), None)
+            if stay and inbox.version(stay) == self.current["version"]:
+                return   # it waits for you
+            job = stay or next(iter(parked(self.current["id"])), None)
+            await self.edit(self.current["message"], f"{name_of(job)}: {'tried again, see below' if stay else 'for later' if job['status'] == 'parked' else job['status']}" if job else "This job is gone from the database.")
+            self.current = None
+            self.save()
+        job = stay or next(iter(jobs), None)
+        if job is None:
+            return
+        embed, view = job_message(job, inbox.questions(job), waiting=len(jobs) - 1)
+        message = await self.ping(embed=embed, view=view)
+        self.current = {"id": job["id"], "version": inbox.version(job), "message": message.id}
+        self.save()
+        run_log.log("DISCORD", "asking", job=job["job_url"], questions=len(job["questions"]))
+
+    async def ping(self, **what):
+        """A message that notifies you."""
+        return await self.channel.send(f"<@{self.owner}>", allowed_mentions=discord.AllowedMentions(users=[discord.Object(self.owner)]), **what)
+
+    async def edit(self, message_id: int, content: str) -> None:
         try:
-            await self.channel.get_partial_message(self.posted[key]["message"]).edit(content=content, embed=embed, view=view)
+            await self.channel.get_partial_message(message_id).edit(content=content, embed=None, view=None)
         except discord.NotFound:
             pass   # you deleted the message
 
-    # ---- answering
+    async def tidy_old_posts(self) -> None:
+        for key in list(self.old_posts):
+            job = next(iter(parked(int(key))), None)
+            await self.edit(self.old_posts[key]["message"], f"{name_of(job) if job else 'A job'}: I now ask about one job at a time.")
+            del self.old_posts[key]
+            self.save()
+
+    # ---- your taps
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if interaction.type is not discord.InteractionType.component:
             return
@@ -277,13 +211,19 @@ class Bot(discord.Client):
         if not self.allowed(interaction):
             return await self.refuse(interaction)
         action, app_id, version, number = parts[1], int(parts[2]), parts[3], int(parts[4])
-        if action in ("yes", "no"):
-            return await self.decide(interaction, app_id, version, action == "yes")
-        job, items = await self.load(interaction, app_id, version, None if action in ("skip", "skipyes", "fill") else number)
+        if action in REPLIES:
+            return await self.reply_to_form(interaction, app_id, version, action)
+        if action == "stoprun":
+            program.stop()
+            return await interaction.response.edit_message(content="The run ends after the job it is on. Then I fill yours. `/start` starts it again afterwards.", view=None)
+        if action == "putoff":
+            self.put_off = True
+            return await interaction.response.edit_message(content="OK, for later.", view=None)
+        job, items = await self.load(interaction, app_id, version, number if action in ("pick", "menu", "draft", "type") else None)
         if job is None:
             return
-        if action == "show":
-            await self.show(interaction, job, items, number)
+        if self.filling == app_id:
+            await interaction.response.send_message("I'm filling that one right now.", ephemeral=True)
         elif action in ("pick", "menu"):
             choice = int(parts[5] if action == "pick" else interaction.data["values"][0])
             await self.answer(interaction, app_id, version, number, items[number]["choices"][choice])
@@ -291,16 +231,24 @@ class Bot(discord.Client):
             await self.answer(interaction, app_id, version, number, items[number].get("draft") or "")
         elif action == "type":
             await interaction.response.send_modal(TypeAnswer(self, job, items[number], number))
+        elif action == "change":
+            await self.show(interaction, job, items, int(interaction.data["values"][0]))
         elif action == "fill":
-            await self.ask_fill(interaction, job, items)
+            await self.fill_now(interaction, job, items)
+        elif action == "later":
+            self.later[str(app_id)] = version
+            self.save()
+            await interaction.response.defer()
+            self.soon()
         elif action == "skip":
             view = discord.ui.View(timeout=None)
-            _button(view, "Yes, skip it for good", discord.ButtonStyle.danger, button_id("skipyes", job))
-            await interaction.response.send_message(f"Skip **{plain(job['title'], 200)}** at {plain(job['company'], 100)}?", view=view, ephemeral=True)
+            add_button(view, "Yes, skip it for good", STYLE.danger, f"hanap:skipyes:{app_id}:{version}:0")
+            await interaction.response.send_message(f"Skip **{name_of(job)}**?", view=view, ephemeral=True)
         elif action == "skipyes":
             done = skip_parked(app_id)
             run_log.log("DISCORD", "skipped", job=job["job_url"], done=done)
             await interaction.response.edit_message(content="Skipped." if done else "It isn't parked any more.", view=None)
+            self.soon()
 
     async def load(self, interaction, app_id: int, version: str, number: int | None):
         """The job a button belongs to, read again from the database. (None, None) = it is out of date, and you were told."""
@@ -311,23 +259,16 @@ class Bot(discord.Client):
             return None, None
         return job, items
 
-    async def show(self, interaction, job: dict, items: list[dict], number: int, note: str = "") -> None:
-        embed, view = question_message(job, items, number, note)
-        await self.private(interaction, embed, view)
-
-    async def private(self, interaction, embed, view=None) -> None:
-        """One message only you see, that moves from question to question."""
-        if interaction.message is not None and interaction.message.flags.ephemeral:
-            await interaction.response.edit_message(content=None, embed=embed, view=view)
-        elif view is None:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-        else:
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+    async def show(self, interaction, job: dict, items: list[dict], number: int | None, note: str = "") -> None:
+        embed, view = job_message(job, items, number, max(0, len(self.waiting()) - 1), note)
+        await interaction.response.edit_message(embed=embed, view=view)
 
     async def answer(self, interaction, app_id: int, version: str, number: int, text: str) -> None:
         job, items = await self.load(interaction, app_id, version, number)
         if job is None:
             return
+        if self.filling == app_id:
+            return await interaction.response.send_message("I'm filling that one right now, so this wasn't saved.", ephemeral=True)
         if inbox.save_answer(job, items[number], text) is None:
             return await self.show(interaction, job, items, number, "⚠️ That isn't one of the choices, so nothing was saved.")
         run_log.log("DISCORD", "answered", job=job["job_url"], question=items[number]["label"])
@@ -336,30 +277,37 @@ class Bot(discord.Client):
         following = inbox.next_open(items, number)
         if following is not None:
             return await self.show(interaction, job, items, following, "✅ Saved.")
-        await self.private(interaction, discord.Embed(title="✅ All answered", description="Your answers are saved for this job.", colour=0x3BA55D))
+        await self.fill_now(interaction, job, items)   # the last answer: go on by itself, filling submits nothing
 
     # ---- filling and sending
-    async def ask_fill(self, interaction, job: dict, items: list[dict]) -> None:
+    async def fill_now(self, interaction, job: dict, items: list[dict]) -> None:
         if inbox.next_open(items) is not None:
-            return await interaction.response.send_message("Answer its questions first.", ephemeral=True)
-        if job["id"] in self.queue:
-            return await interaction.response.send_message("It is already being filled, or next in line.", ephemeral=True)
-        self.queue.append(job["id"])
-        ahead = len(self.queue) - 1
-        await interaction.response.send_message("Filling it now. The pictures come here in a few minutes." if not ahead else f"In line: {ahead} before it.", ephemeral=True)
-        if self.worker is None or self.worker.done():
-            self.worker = asyncio.create_task(self.work())
+            return await self.show(interaction, job, items, None)
+        if self.filling is not None:
+            return await interaction.response.send_message("I'm still on another form. Finish that one first.", ephemeral=True)
+        self.filling, self.put_off = job["id"], False
+        self.current = {"id": job["id"], "version": "", "message": interaction.message.id if interaction.message else 0}   # "" = ask again after it
+        self.save()
+        await interaction.response.edit_message(embed=discord.Embed(title=plain(job["title"], 200), colour=0x5865F2,
+                                                description=f"**{plain(job['company'], 100)}**\n\nFilling the form now. I ask you here when I need you, and show you the form before anything is submitted."), view=None)
+        self.worker = asyncio.create_task(self.work(job["id"]))
 
-    async def work(self) -> None:
-        """Fill the jobs in line, one after the other."""
-        while self.queue:
-            try:
-                await self.fill(self.queue[0])
-            except Exception as e:
-                print(f"[DISCORD] Filling failed: {type(e).__name__}: {e}", flush=True)
-                run_log.log("ERROR", "discord fill", application=self.queue[0], error=type(e).__name__, message=str(e)[:300])
-            finally:
-                self.queue.pop(0)
+    async def work(self, app_id: int) -> None:
+        try:
+            await self.fill(app_id)
+        except Exception as e:
+            print(f"[DISCORD] Filling failed: {type(e).__name__}: {e}", flush=True)
+            run_log.log("ERROR", "discord fill", application=app_id, error=type(e).__name__, message=str(e)[:300])
+            self.set_aside(app_id)
+        finally:
+            self.filling = None
+        await self.refresh()
+
+    def set_aside(self, app_id: int) -> None:
+        job = next(iter(parked(app_id)), None)
+        if job and job["status"] == "parked":
+            self.later[str(app_id)] = inbox.version(job)
+            self.save()
 
     async def start_fill(self, job: dict):
         """Start remote/send_one.py for this job. Its output goes to a file next to its pictures."""
@@ -369,60 +317,134 @@ class Bot(discord.Client):
             return await asyncio.create_subprocess_exec(sys.executable, "-m", "remote.send_one", str(job["id"]), "--profile", job["profile"], cwd=str(PROJECT_DIR),
                                                         stdin=asyncio.subprocess.DEVNULL, stdout=output, stderr=output, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
+    async def browser_free(self, job: dict) -> bool:
+        """Wait until no run uses the browser. False = you put the job off instead."""
+        message = None
+        while program.runs():
+            if message is None:
+                view = discord.ui.View(timeout=None)
+                add_button(view, "Stop the run and do this now", STYLE.primary, f"hanap:stoprun:{job['id']}:x:0")
+                add_button(view, "Later", STYLE.secondary, f"hanap:putoff:{job['id']}:x:0")
+                message = await self.ping(view=view, embed=discord.Embed(title="The browser is busy", colour=0xE0A030,
+                                          description=f"apply.py is running, so I can't fill **{name_of(job)}** yet. I start as soon as that run ends."))
+            if self.put_off:
+                return False
+            await asyncio.sleep(BUSY_SECONDS)
+        if message is not None:
+            await self.edit(message.id, f"The browser is free: filling {name_of(job)}.")
+        return True
+
     async def fill(self, app_id: int) -> None:
-        told = False
         while True:
             job = next(iter(parked(app_id)), None)
             if job is None or job["status"] != "parked":
                 return
+            if not await self.browser_free(job):
+                return self.set_aside(app_id)
             settings.write("state.json", {"token": "", "state": "starting"}, folder_for(app_id))   # forget the try before this one
-            process, message, token = await self.start_fill(job), None, ""
+            process, asked, token = await self.start_fill(job), [], ""
             while process.returncode is None:
                 state = settings.read("state.json", folder_for(app_id))
-                if state.get("state") == "waiting" and state["token"] != token:
+                if state.get("state") in ("waiting", "help") and state["token"] != token:
                     token = state["token"]
-                    message = await self.ask_approval(job, state)
+                    asked.append(await self.ask_about_form(job, state))
                 try:
-                    await asyncio.wait_for(process.wait(), timeout=2)
+                    await asyncio.wait_for(process.wait(), timeout=1)
                 except asyncio.TimeoutError:
                     pass
             if process.returncode != EXIT_LOCKED:
                 break
-            if not told:
-                told = True
-                await self.channel.send(f"{plain(job['title'], 150)}: apply.py is using the browser. It is filled as soon as that run ends.")
-            await asyncio.sleep(LOCKED_WAIT_SECONDS)
+            await asyncio.sleep(BUSY_SECONDS)   # a run took the browser just before us: wait for it
         state = settings.read("state.json", folder_for(app_id))
-        result, detail = (state.get("result") or "error", state.get("detail") or "") if state.get("state") == "done" else \
-            ("error", "the program that fills the form stopped. If you had approved it, check your email before trying again")
-        text = f"**{OUTCOMES.get(result, result)}**: {plain(job['title'], 150)} - {plain(job['company'], 100)}" + (f" ({plain(detail, 300)})" if detail else "")
+        if state.get("state") != "done":
+            state = {"result": "error", "detail": "the program that fills the form stopped. If you had approved it, check your email before trying again"}
+        await self.tell_result(job, state, asked)
+        after = next(iter(parked(app_id)), None)
+        if after and after["status"] == "parked" and not state.get("declined") and not inbox.has_open(after):
+            self.set_aside(app_id)   # nothing new to ask you: go on with the next job
+
+    async def tell_result(self, job: dict, state: dict, asked: list) -> None:
+        result, detail = state.get("result") or "error", state.get("detail") or ""
+        text = f"**{OUTCOMES.get(result, result)}**: {name_of(job)}" + (f" ({plain(detail, 300)})" if detail else "")
         run_log.log("DISCORD", "result", job=job["job_url"], result=result)
-        if message is not None:
+        for message in asked:   # their buttons are finished
             try:
-                await message.edit(content=text, view=None)
+                await message.edit(view=None)
             except discord.HTTPException:
                 pass
-        after = [discord.File(state["after"])] if state.get("after") and os.path.exists(state["after"]) else []
-        await self.channel.send(text, files=after)
+        picture = [discord.File(state["after"])] if state.get("after") and os.path.exists(state["after"]) else []
+        await self.channel.send(text, files=picture)
 
-    async def ask_approval(self, job: dict, state: dict):
-        embed, view, full = approval_message(job, state)
-        files = [discord.File(str(folder_for(job["id"]) / name)) for name in state["shots"] if (folder_for(job["id"]) / name).exists()]
-        files.append(discord.File(io.BytesIO(full.encode("utf-8")), filename="answers.txt"))
-        me = discord.Object(self.owner)   # it waits only REMOTE_APPROVAL_MINUTES, so this one does notify you
-        message = await self.channel.send(f"<@{self.owner}>", embed=embed, view=view, files=files, allowed_mentions=discord.AllowedMentions(users=[me]))
-        run_log.log("DISCORD", "asked for approval", job=job["job_url"], pictures=len(state["shots"]), minutes=getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15))
-        return message
+    async def ask_about_form(self, job: dict, state: dict):
+        """A page that needs you, or the filled form to approve."""
+        folder = folder_for(job["id"])
+        files = [discord.File(str(folder / name)) for name in state["shots"] if (folder / name).exists()]
+        if state["state"] == "help":
+            embed, view = help_message(job, state)
+        else:
+            embed, view, full = approval_message(job, state)
+            files.append(discord.File(io.BytesIO(full.encode("utf-8")), filename="answers.txt"))
+        run_log.log("DISCORD", "asked for help" if state["state"] == "help" else "asked for approval", job=job["job_url"], pictures=len(state["shots"]))
+        return await self.ping(embed=embed, view=view, files=files)
 
-    async def decide(self, interaction, app_id: int, token: str, approve: bool) -> None:
-        """Your tap under a filled form. It counts only for the try it was shown for, once."""
+    async def reply_to_form(self, interaction, app_id: int, token: str, say: str) -> None:
+        """Your tap under a form. It counts only for the question it was shown for, once."""
+        wanted, text = REPLIES[say]
         folder = folder_for(app_id)
         state = settings.read("state.json", folder)
-        if state.get("state") != "waiting" or not token or state.get("token") != token or settings.read("reply.json", folder).get("token") == token:
+        if state.get("state") != wanted or not token or state.get("token") != token or settings.read("reply.json", folder).get("token") == token:
             return await interaction.response.send_message("That form isn't waiting any more. Nothing was done.", ephemeral=True)
-        settings.write("reply.json", {"token": token, "approve": approve}, folder)
-        run_log.log("DISCORD", "approved" if approve else "declined", application=app_id)
-        await interaction.response.edit_message(content="Approved. Submitting..." if approve else "Not submitting it.", view=None)
+        settings.write("reply.json", {"token": token, "say": say}, folder)
+        run_log.log("DISCORD", "reply", application=app_id, say=say)
+        await interaction.response.edit_message(content=text, view=None)
+
+    # ---- the program
+    async def start_program(self, interaction, profile: str, jobs: int | None, scrape: bool) -> None:
+        if not self.allowed(interaction):
+            return await self.refuse(interaction)
+        if self.filling is not None:
+            return await interaction.response.send_message("I'm filling a form for you, and only one can use the browser. Finish that one first.", ephemeral=True)
+        going = program.runs()
+        if going:
+            return await interaction.response.send_message(f"It is already running: {plain(going[0].get('command', ''), 200)}. Use `/stop` first.", ephemeral=True)
+        self.program = program.start(profile, jobs, scrape)
+        what = "It looks for new jobs, applies, and repeats until you stop it." if scrape else "It works through the jobs it already has, then ends."
+        await interaction.response.send_message(f"▶️ Started for **{plain(profile, 50)}**" + (f", at most {jobs} job(s) per round" if jobs else "") +
+                                                f". {what} Jobs that need you come here.\n{plain(program.policy.describe(), 500)}")
+
+    async def stop_program(self, interaction) -> None:
+        if not self.allowed(interaction):
+            return await self.refuse(interaction)
+        stopped = program.stop()
+        await interaction.response.send_message("⏹️ Stopping: it finishes the job it is on first." if stopped else "Nothing is running." +
+                                                (" (I'm filling a form for you: use its buttons.)" if self.filling is not None else ""))
+
+    async def tell_run_ended(self) -> None:
+        if self.program is None or self.program.poll() is None:
+            return
+        code, self.program = self.program.returncode, None
+        why = {"ok": "it is finished", "stopped": "you stopped it", "locked": "another run was going"}.get(EXIT_NAMES.get(code, ""), "something went wrong: look at today's log in data/logs")
+        await self.channel.send(f"⏹️ The run ended: {why}.")
+
+    async def show_status(self, interaction) -> None:
+        if not self.allowed(interaction):
+            return await self.refuse(interaction)
+        lines = [plain(line, 350) for line in program.status()] + [f"{len(self.waiting())} parked job(s) to go through with you, {len(self.later)} set to Later"]
+        await interaction.response.send_message("\n".join(lines)[:2000], ephemeral=True)
+
+    async def show_next(self, interaction) -> None:
+        if not self.allowed(interaction):
+            return await self.refuse(interaction)
+        if self.filling is not None:
+            return await interaction.response.send_message("I'm filling a form for you. The next job comes after it.", ephemeral=True)
+        if self.current:
+            await self.edit(self.current["message"], "Moved down.")
+            self.current = None
+        elif not self.waiting():
+            self.later = {}
+        self.save()
+        await interaction.response.send_message("Here it is:" if self.waiting() else "No parked job needs you.", ephemeral=True)
+        self.soon()
 
     async def list_parked(self, interaction: discord.Interaction) -> None:
         if not self.allowed(interaction):

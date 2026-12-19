@@ -4,8 +4,8 @@
     python -m tools.discord_bot --setup USER_ID CHANNEL_ID     who may use it, and the channel it posts in
     python -m tools.discord_bot --check                        sign in, check the channel, stop (posts nothing)
 
-It only listens to that one person in that one channel. It fills a form again when you ask, shows it to you, and submits it only
-after you tap Approve under it.
+It only listens to that one person in that one channel. It asks about one parked job at a time, fills the form with your answers,
+waits for you where a page needs you, and submits only after you tap Approve. /start, /stop and /status control apply.py.
 The token is read from data\\discord_token.txt and is never printed or logged.
 """
 
@@ -14,10 +14,8 @@ import os
 
 from db.active_profile import select_profile
 from remote import settings
-from runtime import run_lock, run_log
+from runtime import run_log
 from runtime.process_info import process_start
-
-PID_FILE = "discord_bot.json"   # not a *.lock file: the bot may run next to apply.py
 
 
 def main() -> None:
@@ -39,10 +37,9 @@ def main() -> None:
             raise
         raise SystemExit("[DISCORD] The library isn't installed. Run:  python -m pip install discord.py") from None
     if not args.check:
-        other = settings.read(PID_FILE)
-        if other and run_lock.still_running(other):
-            raise SystemExit(f"[DISCORD] The bot is already running (process {other['pid']}).")
-        settings.write(PID_FILE, {"pid": os.getpid(), "process_started": process_start(os.getpid())})
+        if settings.bot_running():
+            raise SystemExit(f"[DISCORD] The bot is already running (process {settings.read(settings.PID_FILE)['pid']}).")
+        settings.write(settings.PID_FILE, {"pid": os.getpid(), "process_started": process_start(os.getpid())})
         select_profile(args.profile)
         run_log.start("discord bot")
     problem = run(owner, channel, token, check_only=args.check)

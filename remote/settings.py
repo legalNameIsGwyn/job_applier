@@ -7,6 +7,7 @@ from pathlib import Path
 from config.settings import PROJECT_DIR
 
 DATA = PROJECT_DIR / "data"
+PID_FILE = "discord_bot.json"   # the bot that is running; not a *.lock file: it may run next to apply.py
 TOKEN_FILES = ("discord_token.txt", "discord_token.txt.txt")   # Notepad can add a second .txt
 
 
@@ -33,6 +34,13 @@ def write(name: str, value: dict, folder: Path = DATA) -> None:
     tmp = folder / f"{name}.{os.getpid()}.tmp"
     tmp.write_text(json.dumps(value, indent=2), encoding="utf-8")
     os.replace(tmp, folder / name)
+
+
+def bot_running() -> bool:
+    """Is the Discord bot on? Then questions go there, and no run waits for an answer in its terminal."""
+    from runtime.run_lock import still_running
+    info = read(PID_FILE)
+    return bool(info) and still_running(info)
 
 
 def who_and_where(folder: Path = DATA) -> tuple[int, int]:

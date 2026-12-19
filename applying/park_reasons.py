@@ -52,6 +52,30 @@ class Blocked(Exception):
         return f"{self.reason}: {self.detail}" if self.detail else self.reason
 
 
+class SentByYou(Exception):
+    """You finished and submitted the application yourself while the filler was waiting for you."""
+
+
+_helper = None   # helper(reason, detail, sent): asks you for help and waits (remote/send_one.py); None = nobody to ask
+
+
+def set_helper(helper) -> None:
+    global _helper
+    _helper = helper
+
+
+def can_help() -> bool:
+    return _helper is not None
+
+
+def get_help(reason: str, detail: str = "", sent: bool = False) -> None:
+    """Ask you to fix something in the browser and wait. Returns when you say go on. Raises Blocked when you stop or don't
+    answer, SentByYou when you sent the application yourself. sent=True: Submit was already pressed."""
+    _log("HELP", reason, detail=detail or None)
+    if not _helper(reason, detail, sent):
+        raise Blocked(reason, detail)
+
+
 def stop_for_questions(report) -> None:
     """After a page was filled: raise Blocked when it has required questions nothing could answer, naming all of them.
     (fill_form only collects them in a run that parks jobs; when you are present you were asked.)"""
@@ -62,6 +86,9 @@ def stop_for_questions(report) -> None:
 def stop_or_ask(reason: str, prompt: str, ask, detail: str = "") -> str:
     """At a spot that needs you: raise Blocked when parking, otherwise beep, show `prompt` through `ask` and
     return your reply."""
+    if can_help():
+        get_help(reason, detail)
+        return ""
     if parking_enabled():
         raise Blocked(reason, detail)
     ping()   # sign-in, no Apply button, no form found...: the run is waiting for you

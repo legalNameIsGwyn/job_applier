@@ -34,7 +34,8 @@ hanapply\
     run\              scheduler (the --full-auto loop), loop_state, parallel_launch, parallel_worker, worker_status, notify
   add_job\            identify_link, steps, adapters, report, types; sites\ (linkedin, indeed)
 
-  remote\             the Discord bot: discord_app, inbox (questions and answers), settings (token and IDs),
+  remote\             the Discord bot: discord_app, messages, program (starting and stopping runs),
+                      inbox (questions and answers), settings (token and IDs),
                       send_one (fills one job and submits it once you approve)
 
   tools\              one file per command: profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,

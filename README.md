@@ -298,7 +298,8 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and
   `tools.stats`, and `apply.py`: which sites it fills, how it finds the employer's link, the checks before a job is
   offered, and how questions get answered.
-- **[Discord bot](docs/discord-bot.md)**: set it up, answer the questions of parked jobs from your phone, and approve each form before it is sent.
+- **[Discord bot](docs/discord-bot.md)**: set it up, answer the questions of parked jobs from your phone, approve each form before it is
+  sent, and start or stop a run.
 - **[Settings](docs/settings.md)**: what is in each `config/` file, how profile overrides work, and how to change the
   console colors.
 - **[Reference](docs/reference.md)**: project layout, the `resume.json` fields, the database tables, and what isn't built yet.

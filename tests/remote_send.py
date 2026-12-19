@@ -35,6 +35,10 @@ PAGES = {
         <input type=email id=m><button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
     "silent": FORM + "<button onclick=\"fetch('/sent')\">Submit application</button>",
     "nobutton": FORM + "<button>Save draft</button>",
+    "upload": FORM + f"<label for=r>Resume *</label><input type=file id=r required><label for=v>Photo of you *</label><input type=file id=v required><button onclick=\"fetch('/sent'); {DONE}\">Submit application</button>",
+    "code": FORM + "<button onclick=\"fetch('/sent'); document.body.innerHTML = '<p>Enter the security code we sent to your email</p><input type=text>'\">Submit application</button>",
+    "signin": f"""<div id=app><p>Welcome</p><input type=text id=u><input type=password id=pw></div>
+        <template id=second>{FORM}<button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
     "twobuttons": FORM + "<button>Submit</button><button>Submit application</button>",
 }
 
@@ -74,7 +78,7 @@ def main() -> None:
         browser = p.chromium.launch(headless=True)
         number = [0]
 
-        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4):
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser=""):
             """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
             number[0] += 1
             url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
@@ -89,26 +93,43 @@ def main() -> None:
                                                  route.fulfill(body=PAGES[kind], content_type="text/html")))
 
             def bot() -> None:
-                end = time.time() + 60
+                end, helped = time.time() + 60, set()
                 while time.time() < end and not seen.get("over"):
                     state = settings.read("state.json", folder)
-                    if state.get("state") == "waiting":
+                    if state.get("state") == "help" and state["token"] not in helped:
+                        helped.add(state["token"])
+                        seen.setdefault("help", []).append((state["reason"], state["sent"], len(state["shots"])))
+                        settings.write("reply.json", {"token": state["token"], "say": helper(state, folder)}, folder)
+                    if state.get("state") == "waiting" and state["token"] not in helped:
+                        helped.add(state["token"])
                         seen.update(state)
-                        return reply(state, folder, url)
+                        reply(state, folder, url)
                     time.sleep(0.05)
             thread = threading.Thread(target=bot)
             thread.start()
-            result = send_one.send(app_id, lambda: context, folder, minutes)
+            if in_browser:   # what you do in the window before you tap Done
+                asks, real = send_one.Approval.wait, send_one.Approval.wait
+
+                def wait(self, how_long):
+                    if self.token and settings.read("state.json", self.folder).get("state") == "help":
+                        self.page.evaluate(in_browser)
+                    return real(self, how_long)
+                send_one.Approval.wait = wait
+            try:
+                result = send_one.send(app_id, lambda: context, folder, minutes, 0.4)
+            finally:
+                if in_browser:
+                    send_one.Approval.wait = asks
             seen["over"] = True
             thread.join()
             return result, db_remote.parked(app_id, db)[0], len(sent), seen, folder
 
         def say(approve, token=None):
-            return lambda state, folder, url: settings.write("reply.json", {"token": token or state["token"], "approve": approve}, folder)
+            return lambda state, folder, url: settings.write("reply.json", {"token": token or state["token"], "say": approve}, folder)
 
         def approved() -> None:
             for kind, ats in (("one", "greenhouse"), ("two", "adp")):
-                result, job, sent, seen, folder = attempt(kind, say(True), ats=ats)
+                result, job, sent, seen, folder = attempt(kind, say("yes"), ats=ats)
                 check(f"{kind}: approved, so it is submitted once and recorded", (result["result"], job["status"], sent), ("applied", "applied", 1))
                 answers = {a["label"]: a["value"] for a in seen["answers"]}
                 check(f"{kind}: you saw your answer and the whole draft", (answers["Parking space number"], answers["Why this job?"]), ("12", ("A long draft. " * 12).strip()
@@ -119,37 +140,58 @@ def main() -> None:
             check("both are tracked", len(tracked), 2)
 
         def refused() -> None:
-            result, job, sent, _seen, _f = attempt("one", say(False))
+            result, job, sent, _seen, _f = attempt("one", say("no"))
             check("not approved: nothing is submitted, it stays parked", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
-            result, job, sent, _seen, _f = attempt("one", say("yes"))
+            result, job, sent, _seen, _f = attempt("one", say(True))
             check("only a real yes counts", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
 
         def silence() -> None:
             result, job, sent, _seen, _f = attempt("one", lambda *a: None, minutes=0.03)
             check("no answer in time: nothing is submitted", (result["result"], "no answer" in result["detail"], job["status"], sent), ("not-sent", True, "parked", 0))
-            result, job, sent, _seen, _f = attempt("one", say(True, "an-older-token"), minutes=0.03)
+            result, job, sent, _seen, _f = attempt("one", say("yes", "an-older-token"), minutes=0.03)
             check("an approval of another try doesn't count", (result["result"], job["status"], sent), ("not-sent", "parked", 0))
 
         def elsewhere() -> None:
             def skip_then_approve(state, folder, url):
                 record_application(url, "applied", db_path=db)
-                say(True)(state, folder, url)
+                say("yes")(state, folder, url)
             result, job, sent, _seen, _f = attempt("one", skip_then_approve)
             check("already applied to meanwhile: not sent twice", (result["result"], job["status"], sent), ("not-sent", "applied", 0))
 
         def unfinished() -> None:
-            result, job, sent, seen, _f = attempt("one", say(True), given=False)
+            result, job, sent, seen, _f = attempt("one", say("yes"), given=False)
             check("a question without an answer: you aren't asked to approve, it parks with the question",
                   (result["result"], "token" in seen, [q["label"] for q in job["questions"]][0], sent), ("parked", False, "Parking space number", 0))
             for kind in ("nobutton", "twobuttons"):
-                result, job, sent, seen, _f = attempt(kind, say(True), ats="greenhouse")
+                result, job, sent, seen, _f = attempt(kind, say("yes"), ats="greenhouse")
                 check(f"{kind}: you aren't asked, nothing is clicked", (result["result"], "token" in seen, job["reason"], sent), ("parked", False, "Submit button not found", 0))
 
         def unconfirmed() -> None:
-            result, job, sent, _seen, _f = attempt("silent", say(True))
+            result, job, sent, _seen, _f = attempt("silent", say("yes"))
             check("no confirmation page: recorded as unverified, never as applied", (result["result"], job["status"], sent), ("submitted-unverified", "submitted-unverified", 1))
 
-        checks = [approved, refused, silence, elsewhere, unfinished, unconfirmed]
+        def sign_in() -> None:
+            enter = "app.innerHTML = document.getElementById('second').innerHTML"
+            result, job, sent, seen, _f = attempt("signin", say("yes"), helper=lambda *a: "go", in_browser=enter)
+            check("a sign-in page: it waits for you with a picture, then fills the form and asks", (seen["help"], "token" in seen, result["result"], sent),
+                  ([("sign-in needed", False, 1)], True, "applied", 1))
+            result, job, sent, seen, _f = attempt("signin", say("yes"))
+            check("you stop: it stays parked", (result["result"], job["status"], job["reason"], "token" in seen), ("parked", "parked", "sign-in needed", False))
+            result, job, sent, seen, _f = attempt("signin", say("yes"), helper=lambda *a: "sent")
+            check("you submitted it yourself: recorded, nothing is pressed", (result["result"], job["status"], sent), ("applied", "applied", 0))
+
+        def missing() -> None:
+            result, job, sent, seen, _f = attempt("upload", say("no"), helper=lambda *a: "go")
+            check("a field it can't fill: you fix it, then see the form", ([h[0] for h in seen["help"]], any("you said it is done" in why for _l, why in seen["doubts"]), sent),
+                  (["fields need you"], True, 0))
+            check("Don't submit is told apart from no answer", (result["result"], result["declined"]), ("not-sent", True))
+
+        def code() -> None:
+            for say_after, wanted in (("sent", ("applied", "applied")), ("stop", ("parked", "parked"))):
+                result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: say_after)
+                check(f"a security code after Submit, then you say {say_after}", (result["result"], job["status"], [h[1] for h in seen["help"]], sent), (*wanted, [True], 1))
+
+        checks = [approved, refused, silence, elsewhere, unfinished, unconfirmed, sign_in, missing, code]
         try:
             for one in checks:
                 if not only or one.__name__ in only:

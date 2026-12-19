@@ -57,6 +57,12 @@ def set_doubts_aside(report: Report) -> None:
     report.attention[:] = [a for a in report.attention if not is_doubt(a[1])]
 
 
+def set_fixed_aside(report: Report) -> None:
+    """You said you fixed what the form still needed: it is shown again before you approve, but no longer stops the form."""
+    report.doubts += [(label, f"{why} (you said it is done: check it in the picture)") for label, why in report.attention]
+    report.attention[:] = []
+
+
 REPORT_NAME = "fill_report.txt"
 RESULTS = {
     "applied": "you said you submitted it",
