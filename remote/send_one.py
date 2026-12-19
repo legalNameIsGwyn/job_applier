@@ -3,8 +3,10 @@
 The Discord bot starts it as a program of its own:  python -m remote.send_one APPLICATION_ID --profile NAME
 They talk through two small files in data/remote/APPLICATION_ID/:
 
-    state.json    written here: "filling", "help" (a page needs you), "waiting" (with the screenshots and answers), "done"
-    reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent for help
+    state.json    written here: "filling", "help" (a page needs you), "choose" (which button submits?), "waiting" (with the
+                  screenshots and answers), "done"
+    reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent for help,
+                  or the number of the button you picked
 
 Every question to you has a new random token, so a tap on an older message can't approve a newer form. No reply within
 REMOTE_APPROVAL_MINUTES, a reply with another token, or a crash all mean the same: nothing is submitted.
@@ -23,7 +25,8 @@ from applying.browser import open_profile
 from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FILL_ERROR, SentByYou, set_helper
+from applying.park_reasons import Blocked, FILL_ERROR, SentByYou, set_helper, SUBMIT_NO_BUTTON
+from applying.submit.find_button import set_picked
 from config.apply_settings import CHECK_STILL_OPEN
 from db.active_profile import active_profile_name, select_profile
 from db.apply_queries import parked_jobs
@@ -31,6 +34,7 @@ from db.remote import parked
 from db.writes import init_db, record_application, record_parked
 from documents.naming import job_folder
 from remote import settings
+from remote.button_pictures import find_buttons, take_pictures
 from runtime import daily_limits, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_STOPPED
 from runtime.run_mode import set_approving, set_full_auto
@@ -89,6 +93,7 @@ class Approval:
         self.app_id, self.folder, self.minutes, self.help_minutes = app_id, folder, minutes, help_minutes
         self.token, self.shots, self.why_not, self.declined = "", [], "you didn't approve it", False
         self.page = None    # the tab the filler works in
+        self.picked = ""    # what the button you picked as Submit says
 
     def wait(self, minutes: float) -> str | None:
         """Your reply to the question with the current token, or None when the time is up."""
@@ -116,19 +121,54 @@ class Approval:
         self.token = secrets.token_hex(8)
         self.state("help", reason=reason, detail=detail, sent=sent, shots=[picture.name] if picture.exists() else [],
                    until=time.time() + self.help_minutes * 60)
+        say = self.reply_to_help()
+        if say != "go" or sent:
+            return False
+        self.follow_tab()
+        return True
+
+    def reply_to_help(self) -> str | None:
         say = self.wait(self.help_minutes)
         run_log.log("REMOTE", "help answered", application=self.app_id, say=say)
         self.token = ""
         self.state("filling")
         if say == "sent":
             raise SentByYou()
-        if say != "go" or sent:
-            return False
+        return say
+
+    def follow_tab(self) -> None:
         newest = self.page.context.pages[-1]
         if newest is not self.page and newest.url.startswith(("http://", "https://")):   # you ended up in another tab: follow it
             address = newest.url
             newest.close()
             self.page.goto(address, wait_until="domcontentloaded")
+
+    def pick_button(self, page, detail: str) -> bool:
+        """No clear Submit button: show you the page's buttons, so you can say which one it is. True = you picked one (it is
+        only pressed after you approve the form), False = look at the page again. Raises Blocked when you stop or don't answer."""
+        set_picked()
+        self.picked = ""
+        show_window(page)
+        buttons = find_buttons(page)
+        shots = take_pictures(page, buttons, self.folder, f"buttons_{secrets.token_hex(3)}")
+        ui.tag("DISCORD", f"Submit button not found ({detail}). Pick it in Discord, where you see the page's {len(buttons)} button(s).", "warn")
+        self.token = secrets.token_hex(8)
+        self.state("choose", reason=SUBMIT_NO_BUTTON, detail=detail, sent=False, shots=shots, until=time.time() + self.help_minutes * 60,
+                   buttons=[{k: b[k] for k in ("n", "text", "enabled")} for b in buttons])
+        say = self.reply_to_help()
+        if say == "go":
+            self.follow_tab()
+            return False
+        button = next((b for b in buttons if str(b["n"]) == say and b["enabled"]), None)
+        if button is None:
+            raise Blocked(SUBMIT_NO_BUTTON, detail)
+        try:
+            set_picked(page, button["element"])
+            self.picked = f"{button['text'] or '(no text)'} (number {button['n']})"   # two buttons can say the same
+        except Exception as e:   # the page drew itself again while you were choosing: you see it once more
+            run_log.log("SUBMIT", "picked button is gone", error=type(e).__name__)
+            return self.pick_button(page, "the button you picked has changed or is gone")
+        ui.tag("DISCORD", f"You picked {self.picked}. It is pressed only after you approve the form.", "ok")
         return True
 
     def state(self, state: str, **more) -> None:
@@ -144,7 +184,7 @@ class Approval:
         ui.tag("DISCORD", "The form is filled. Waiting for your approval in Discord.", "ok")
         self.token = secrets.token_hex(8)
         until = time.time() + self.minutes * 60
-        self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages),
+        self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages), button=self.picked,
                    doubts=[[label, why] for report in pages for label, why in report.doubts], until=until)
         run_log.log("REMOTE", "waiting for approval", application=self.app_id, minutes=self.minutes)
         say = self.wait(self.minutes)
@@ -166,6 +206,7 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
     """Fill, ask, submit. Returns {"result", "detail"}; result is applied | submitted-unverified | parked | closed | not-sent | error.
     open_context() gives a browser context manager-free: it is closed here."""
     approval = Approval(app_id, folder, minutes, help_minutes)
+    set_picked()
     approval.state("filling")
     found = next(iter(parked(app_id)), None)
     job = next(iter(parked_jobs(found["job_url"])), None) if found and found["status"] == "parked" else None
@@ -204,6 +245,7 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
             return dict(result="parked", detail=f"{FILL_ERROR}: {type(e).__name__}")
     finally:
         set_helper(None)
+        set_picked()
         try:
             context.close()
         except Exception as e:   # the window was closed, or Ctrl-C ended the browser too

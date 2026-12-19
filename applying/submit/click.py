@@ -4,7 +4,8 @@ Two ways lead here: apply.py --url <job> --submit, after you answered y, and --f
 policy (applying/submit/policy.py) allow it. It is the one place the tool presses a
 Submit button, so it is strict:
 
-  - it finds the button by its visible words ("Submit", "Submit application") and clicks nothing else;
+  - it finds the button by its visible words ("Submit", "Submit application") and clicks nothing else, except a button
+    you picked yourself from pictures in Discord, for this one form;
   - no button, or more than one, means it clicks nothing and the job is parked ("Submit button not found");
   - the job is recorded as "submitting" BEFORE the click, so a crash can never leave it looking untouched;
   - what happened is read from the page afterwards (applying/submit/page_evidence.py). "applied" is recorded only when the

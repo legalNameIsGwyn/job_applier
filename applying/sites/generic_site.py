@@ -18,7 +18,7 @@ form stays open in the browser.
 import re
 from urllib.parse import urlsplit
 
-from applying.park_reasons import NO_FORM, SIGN_IN, stop_for_questions, stop_or_ask
+from applying.park_reasons import can_help, NO_FORM, SIGN_IN, stop_for_questions, stop_or_ask
 from applying.run.notify import ping
 from applying.sites.carry_on import pick_button
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
@@ -132,7 +132,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         next_button, final = forward_buttons(page)
         run_log.log("GENERIC", "buttons", next=next_button is not None, final=final)
         chosen = False   # you picked the button yourself, so there is nothing to pause for
-        if next_button is None and carry_on and (step == 1 or not final):
+        if next_button is None and carry_on and not can_help() and (step == 1 or not final):   # on Discord you pick the Submit button there
             picked = pick_button(page, ask, BUTTONS, _button_text, lambda text: bool(FINAL_RE.search(text)))
             if picked == "moved":
                 continue

@@ -127,11 +127,35 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
     return discord.Embed(title=f"I need you: {plain(job['title'], 180)}", description="\n\n".join(parts)[:4096], colour=AMBER), view
 
 
+def choose_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View]:
+    """The form is filled, but which button submits it? The numbers are on the pictures."""
+    view, key = discord.ui.View(timeout=None), f"{job['id']}:{state['token']}"
+    parts = [f"**I can't tell which button submits the form** ({plain(state['detail'], 200)})."]
+    if state["buttons"]:
+        parts.append("Tap the one that sends it. Its number is on the pictures. Nothing is pressed yet: I show you the filled form first.")
+        parts.append("\n".join(f"**{b['n']}.** {plain(b['text'], 80) or '(no text)'}" + ("" if b["enabled"] else " *(greyed out: something on the form is probably missing)*") for b in state["buttons"]))
+    else:
+        parts.append("I found no buttons at all on this page.")
+    if state["buttons"] and not state["shots"]:
+        parts.append("⚠️ The buttons couldn't be pictured.")
+    parts.append("Is it only a button to the next page? Press it in the browser window on your computer, then tap **Done, look again**.")
+    for b in [b for b in state["buttons"] if b["enabled"]][:20]:
+        add_button(view, f"{b['n']}. {b['text'] or '(no text)'}"[:80], STYLE.primary, f"hanap:press:{key}:{b['n']}")
+    add_button(view, "Done, look again", STYLE.success, f"hanap:go:{key}:0", 4)
+    add_button(view, "I submitted it myself", STYLE.secondary, f"hanap:sent:{key}:0", 4)
+    add_button(view, "Stop, do it later", STYLE.secondary, f"hanap:stop:{key}:0", 4)
+    parts.append(f"I wait until <t:{int(state['until'])}:t>.")
+    return discord.Embed(title=f"Which one is Submit? {plain(job['title'], 180)}", description="\n\n".join(parts)[:4096], colour=AMBER), view
+
+
 def approval_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View, str]:
     """The filled form, for you to approve: a short list of the answers, the buttons, and the full list as text."""
     full = [f"{job['title']} - {job['company']}", job["link"], ""]
     full += [f"[page {a['page']}] {a['label']}\n    {a['value']}   ({a['source']})" for a in state["answers"]]
     lines = [f"**{plain(job['company'], 100)}** · {plain(job['link'], 200)}"]
+    if state.get("button"):
+        full.insert(2, f"Submit button you picked: {state['button']}")
+        lines.append(f"I press **{plain(state['button'], 80)}**, the button you picked.")
     if state["doubts"]:
         full += ["", "LOOK AT THESE"] + [f"{label}\n    {why}" for label, why in state["doubts"]]
         lines += ["⚠️ **Look at these:**"] + [f"• {plain(label, 100)}: {plain(why, 200)}" for label, why in state["doubts"][:8]]

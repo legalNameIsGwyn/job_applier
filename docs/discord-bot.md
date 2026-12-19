@@ -86,6 +86,15 @@ Don't press Submit there yourself unless you want to send it: the bot shows you 
 Sometimes a site asks for a code or a bot check after Submit. Finish that in the browser, then tap **It went through** or
 **It didn't, keep it for later**. Passwords, codes and bot checks are always yours to do, on the computer. Never send a password in Discord.
 
+## When it can't tell which button is Submit
+
+You get pictures of the page with a number on every button. Tap the one that sends the application. Nothing is pressed yet: you
+see the filled form first, with the name of the button you picked, and it is pressed only after you approve.
+
+- A greyed-out button can't be picked. Something on the form is probably still missing.
+- Is it only a button to the next page? Press it in the browser on your computer, then tap **Done, look again**.
+- If the button changes after you picked it, you are asked again.
+
 ## Starting and stopping a run
 
 `/start` runs `apply.py --full-auto`, with the profile you pick. `jobs` is the most it opens per round. With `scrape` on it also looks

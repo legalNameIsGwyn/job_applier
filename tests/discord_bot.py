@@ -175,7 +175,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
 
         async def wait(self):
             for token, state, _last in self.steps:
-                app.settings.write("state.json", {"token": token, "shots": [], "until": 1e10, "doubts": [["Why?", "drafted"]], "sent": False, "reason": "sign-in needed", "detail": "x",
+                app.settings.write("state.json", {"token": token, "shots": [], "until": 1e10, "doubts": [["Why?", "drafted"]], "sent": False, "reason": "sign-in needed", "detail": "x", "buttons": [{"n": 1, "text": "Save", "enabled": True}, {"n": 2, "text": "Send", "enabled": True}, {"n": 3, "text": "Grey", "enabled": False}],
                                    "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)], "state": state}, self.folder)
                 while app.settings.read("reply.json", self.folder).get("token") != token:
                     await asyncio.sleep(0.01)
@@ -206,7 +206,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
             record_application("https://x.test/1", "applied", db_path=db)
             return {"result": "applied", "detail": ""}
         return {"result": "not-sent", "detail": "you didn't approve it", "declined": True}
-    plans += [[("aaaa", "help", None), ("bbbb", "waiting", finish)], [("dddd", "waiting", finish)], [("cccc", "waiting", finish)]]
+    plans += [[("aaaa", "help", None), ("eeee", "choose", None), ("bbbb", "waiting", finish)], [("dddd", "waiting", finish)], [("cccc", "waiting", finish)]]
     runs.append({"command": "apply.py --full-auto"})
     form = app.TypeAnswer(bot, job, items[5], 5)
     form.box._value = "2025"
@@ -233,8 +233,16 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     await bot.refresh()
     check("no other job comes in between", len(channel.messages), count)
     await click(channel.last.buttons["Done, go on"])
+    await until(lambda: "2. Send" in channel.last.buttons)
+    check("no clear Submit button: it lists them, the greyed out one without a button", ("1. Save" in channel.last.buttons, "3. Grey" in channel.last.buttons, "Grey" in channel.last.embed.description), (True, False, True))
+    c = await click(f"hanap:press:{job_id}:eeee:3")
+    check("and that one can't be picked", ("isn't waiting" in c.text(), replies), (True, ["go"]))
+    c = await click(channel.last.buttons["2. Send"], user=99)
+    check("nor by a stranger", replies, ["go"])
+    c = await click(channel.last.buttons["2. Send"])
     await until(lambda: "Approve and submit" in channel.last.buttons)
-    check("then it shows the form, with every answer in a file", (replies, channel.last.files), (["go"], ["answers.txt"]))
+    check("then it shows the form, with every answer in a file", (replies, channel.last.files), (["go", "2"], ["answers.txt"]))
+    replies.pop()
     c = await click(f"hanap:yes:{job_id}:zzzz:0")
     check("another form's button approves nothing", ("isn't waiting" in c.text(), replies), (True, ["go"]))
     await click(channel.last.buttons["Don't submit"])

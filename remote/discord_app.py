@@ -19,7 +19,7 @@ from applying.park_reasons import PAGE_CLOSED
 from db.models import utcnow
 from db.remote import parked, skip_parked
 from remote import inbox, program, settings
-from remote.messages import add_button, approval_message, help_message, job_message, name_of, plain, run_view, stop_view, STYLE
+from remote.messages import add_button, approval_message, choose_message, help_message, job_message, name_of, plain, run_view, stop_view, STYLE
 from remote.send_one import folder_for
 from runtime import run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
@@ -33,7 +33,8 @@ NEEDED_RIGHTS = ("view_channel", "send_messages", "embed_links", "attach_files",
 OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked", "stopped": "⏹️ Stopped",
             "not-sent": "Not submitted", "error": "⚠️ Something went wrong"}
 REPLIES = {"yes": ("waiting", "Approved. Submitting..."), "no": ("waiting", "Not submitting it."), "go": ("help", "Going on..."),
-           "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it.")}
+           "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it."),
+           "press": ("choose", "Picked. Next I show you the filled form. Nothing is pressed before you approve it.")}
 
 
 class TypeAnswer(discord.ui.Modal):
@@ -220,7 +221,7 @@ class Bot(discord.Client):
             return await self.refuse(interaction)
         action, app_id, version, number = parts[1], int(parts[2]), parts[3], int(parts[4])
         if action in REPLIES:
-            return await self.reply_to_form(interaction, app_id, version, action)
+            return await self.reply_to_form(interaction, app_id, version, action, number)
         if action == "stoprun":
             return await interaction.response.edit_message(content=self.stop_run(), view=self.hard_stop())
         if action == "killrun":
@@ -371,7 +372,7 @@ class Bot(discord.Client):
             self.form, asked, token = program.fill(job), [], ""
             while self.form.poll() is None:
                 state = settings.read("state.json", folder_for(app_id))
-                if state.get("state") in ("waiting", "help") and state["token"] != token:
+                if state.get("state") in ("waiting", "help", "choose") and state["token"] != token:
                     token = state["token"]
                     asked.append(await self.ask_about_form(job, state))
                 await asyncio.sleep(FORM_SECONDS)
@@ -404,18 +405,24 @@ class Bot(discord.Client):
         files = [discord.File(str(folder / name)) for name in state["shots"] if (folder / name).exists()]
         if state["state"] == "help":
             embed, view = help_message(job, state)
+        elif state["state"] == "choose":
+            embed, view = choose_message(job, state)
         else:
             embed, view, full = approval_message(job, state)
             files.append(discord.File(io.BytesIO(full.encode("utf-8")), filename="answers.txt"))
-        run_log.log("DISCORD", "asked for help" if state["state"] == "help" else "asked for approval", job=job["job_url"], pictures=len(state["shots"]))
+        run_log.log("DISCORD", {"help": "asked for help", "choose": "asked which button"}.get(state["state"], "asked for approval"), job=job["job_url"], pictures=len(state["shots"]))
         return await self.ping(embed=embed, view=view, files=files)
 
-    async def reply_to_form(self, interaction, app_id: int, token: str, say: str) -> None:
+    async def reply_to_form(self, interaction, app_id: int, token: str, say: str, number: int = 0) -> None:
         """Your tap under a form. It counts only for the question it was shown for, once."""
         wanted, text = REPLIES[say]
         folder = folder_for(app_id)
         state = settings.read("state.json", folder)
-        if state.get("state") != wanted or not token or state.get("token") != token or settings.read("reply.json", folder).get("token") == token:
+        is_there = state.get("state") == wanted or (wanted == "help" and state.get("state") == "choose")
+        if say == "press":
+            is_there = is_there and any(b["n"] == number and b["enabled"] for b in state["buttons"])
+            say = str(number)
+        if not is_there or not token or state.get("token") != token or settings.read("reply.json", folder).get("token") == token:
             return await interaction.response.send_message("That form isn't waiting any more. Nothing was done.", ephemeral=True)
         settings.write("reply.json", {"token": token, "say": say}, folder)
         run_log.log("DISCORD", "reply", application=app_id, say=say)

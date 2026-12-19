@@ -35,6 +35,7 @@ PAGES = {
         <input type=email id=m><button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
     "silent": FORM + "<button onclick=\"fetch('/sent')\">Submit application</button>",
     "nobutton": FORM + "<button>Save draft</button>",
+    "send": FORM + f"<div style='height:3000px'></div><button onclick=\"fetch('/wrong')\">Save draft</button><button disabled>Check</button><button id=go onclick=\"fetch('/sent'); {DONE}\">Send</button>",
     "upload": FORM + f"<label for=r>Resume *</label><input type=file id=r required><label for=v>Photo of you *</label><input type=file id=v required><button onclick=\"fetch('/sent'); {DONE}\">Submit application</button>",
     "code": FORM + "<button onclick=\"fetch('/sent'); document.body.innerHTML = '<p>Enter the security code we sent to your email</p><input type=text>'\">Submit application</button>",
     "signin": f"""<div id=app><p>Welcome</p><input type=text id=u><input type=password id=pw></div>
@@ -78,7 +79,7 @@ def main() -> None:
         browser = p.chromium.launch(headless=True)
         number = [0]
 
-        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser=""):
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop"):
             """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
             number[0] += 1
             url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
@@ -100,6 +101,10 @@ def main() -> None:
                         helped.add(state["token"])
                         seen.setdefault("help", []).append((state["reason"], state["sent"], len(state["shots"])))
                         settings.write("reply.json", {"token": state["token"], "say": helper(state, folder)}, folder)
+                    if state.get("state") == "choose" and state["token"] not in helped:
+                        helped.add(state["token"])
+                        seen.setdefault("choose", []).append(state)
+                        settings.write("reply.json", {"token": state["token"], "say": picker(state)}, folder)
                     if state.get("state") == "waiting" and state["token"] not in helped:
                         helped.add(state["token"])
                         seen.update(state)
@@ -166,6 +171,35 @@ def main() -> None:
                 result, job, sent, seen, _f = attempt(kind, say("yes"), ats="greenhouse")
                 check(f"{kind}: you aren't asked, nothing is clicked", (result["result"], "token" in seen, job["reason"], sent), ("parked", False, "Submit button not found", 0))
 
+        def pick() -> None:
+            number = lambda words: lambda state: next(str(b["n"]) for b in state["buttons"] if b["text"] == words)
+            result, job, sent, seen, folder = attempt("send", say("yes"), picker=number("Send"))
+            asked = seen["choose"]
+            check("no Submit button: you see the buttons there are", [[(b["text"], b["enabled"]) for b in s["buttons"]] for s in asked], [[("Save draft", True), ("Check", False), ("Send", True)]])
+            check("with a picture of where they are", [(folder / s).stat().st_size > 1000 for s in asked[0]["shots"]], [True])
+            check("the one you pick is named before you approve, then pressed once", (seen["button"], result["result"], job["status"], sent), ("Send (number 3)", "applied", "applied", 1))
+            result, job, sent, seen, _f = attempt("send", say("no"), picker=number("Send"))
+            check("picked but not approved: nothing is pressed", ("token" in seen, result["result"], sent), (True, "not-sent", 0))
+            result, job, sent, seen, _f = attempt("send", say("yes"), picker=number("Check"))
+            check("a greyed out button can't be picked", ("token" in seen, job["reason"], sent), (False, "Submit button not found", 0))
+            turns = iter(["go", "stop"])
+            result, job, sent, seen, _f = attempt("send", say("yes"), picker=lambda state: next(turns))
+            check("look again: you are asked again", (len(seen["choose"]), result["result"], sent), (2, "parked", 0))
+            result, job, sent, seen, _f = attempt("twobuttons", say("no"), picker=lambda state: "2")
+            check("two Submit buttons: you say which", (seen["button"], result["result"]), ("Submit application (number 2)", "not-sent"))
+            real = send_one.Approval.__call__
+
+            def changes(self, page, pages):
+                answer = real(self, page, pages)
+                page.evaluate("document.getElementById('go').textContent = 'Send and pay'")
+                return answer
+            send_one.Approval.__call__ = changes
+            try:
+                result, job, sent, _seen, _f = attempt("send", say("yes"), picker=number("Send"))
+            finally:
+                send_one.Approval.__call__ = real
+            check("the button changed after you approved: nothing is pressed", (result["result"], "has changed" in result["detail"], job["status"], sent), ("parked", True, "parked", 0))
+
         def unconfirmed() -> None:
             result, job, sent, _seen, _f = attempt("silent", say("yes"))
             check("no confirmation page: recorded as unverified, never as applied", (result["result"], job["status"], sent), ("submitted-unverified", "submitted-unverified", 1))
@@ -191,7 +225,7 @@ def main() -> None:
                 result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: say_after)
                 check(f"a security code after Submit, then you say {say_after}", (result["result"], job["status"], [h[1] for h in seen["help"]], sent), (*wanted, [True], 1))
 
-        checks = [approved, refused, silence, elsewhere, unfinished, unconfirmed, sign_in, missing, code]
+        checks = [approved, refused, silence, elsewhere, unfinished, pick, unconfirmed, sign_in, missing, code]
         try:
             for one in checks:
                 if not only or one.__name__ in only:

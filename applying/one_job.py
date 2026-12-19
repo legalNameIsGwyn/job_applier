@@ -8,7 +8,7 @@ from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, can_help, get_help
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, SUBMIT_NO_BUTTON, can_help, get_help
 from runtime.run_mode import parking_enabled
 from applying.report import open_questions, save_fill_report, set_fixed_aside
 from applying.sites.carry_on import AGAIN, keep_filling, wants_again
@@ -160,7 +160,11 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 except Blocked as blocked:
                     if not can_help() or blocked.reason == PAGE_CLOSED:
                         raise
-                    get_help(blocked.reason, blocked.detail)   # raises Blocked when you stop
+                    if blocked.reason == SUBMIT_NO_BUTTON and hasattr(approve, "pick_button"):
+                        if approve.pick_button(page, blocked.detail):   # raises Blocked when you stop
+                            continue   # looks once more whether it is still there, then you see the form
+                    else:
+                        get_help(blocked.reason, blocked.detail)   # raises Blocked when you stop
                     for report in pages_filled:
                         set_fixed_aside(report)
                     if blocked.reason != FIELDS_NEED_YOU:
