@@ -42,8 +42,8 @@ Only the user you named in `--setup`, and only in that channel. Anyone else is t
 
 ## Answering questions
 
-You are asked about **one job at a time**, and it waits for you: jobs with questions come first, then newly parked ones, then the best
-score. Pick an answer, or tap **Type the answer**. The next question follows.
+You are asked about **one job at a time**: jobs with questions come first, then newly parked ones, then the best score. Pick an
+answer, or tap **Type the answer**. The next question follows. You don't have to do them all: a job you leave alone stays parked.
 
 - An answer is used the next time that job is filled. A plain question is also remembered for other jobs
   (`data\learned_answers.json`). A required box, a date or an answer the model drafted counts for this job only.
@@ -52,7 +52,24 @@ score. Pick an answer, or tap **Type the answer**. The next question follows.
 - **Change an answer** goes back to a question, once all of them are answered.
 - **Later** goes on with the next job. `/next` brings back the ones you set to Later.
 - **Skip this job** takes it off the parked list for good.
+- A job with an open question stays on screen until you are done with it. One without, such as a job that only waits for your **Fill it
+  and show me**, makes room when another job has a question, once you haven't touched it for 5 minutes. It goes back in line.
+- When the bot starts again, it shows you the current job again.
 - A job that is stuck without a question has **Open it and fix it with me**: see [When a page needs you](#when-a-page-needs-you).
+
+## Only this run's jobs, or all of them
+
+At first you are asked about every parked job. When an `apply.py --full-auto` run starts, from `/start` or in a terminal, you are asked only
+about the jobs that run parks. Once you are through with them the bot says so, with a **Show older jobs** button. The older ones stay parked, and
+don't come by themselves.
+
+`/show` changes it at any time, until the next run. `REMOTE_JOBS` in `config\apply_settings.py` changes what a run does:
+
+| `REMOTE_JOBS` | You are asked about |
+|---|---|
+| `"auto"` (default) | All parked jobs, and only the newest run's once a run starts |
+| `"run"` | Always only the newest run's jobs, and you are not offered the older ones |
+| `"all"` | Always all parked jobs |
 
 ## Draft it for me
 
@@ -118,10 +135,11 @@ own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right n
 | In Discord | What it does |
 |---|---|
 | `/next` | Shows the current job again, or brings back the ones you set to Later |
+| `/show` | `this run` or `all jobs`: which jobs you are asked about, until the next run |
 | `/parked` | Every parked job, and what it waits for |
 | `/start` | Starts a run |
 | `/stop` | Stops the form being filled at once. Otherwise the run finishes the job it is on, then ends |
-| `/status` | What is running, today's counts, and whether runs may submit |
+| `/status` | What is running, today's counts, which jobs you are asked about, and whether runs may submit |
 
 ## If something is wrong
 
@@ -132,5 +150,6 @@ own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right n
 ## Its files
 
 All of them are in `data\`, which stays out of git: `discord_token.txt`, `discord.json` (the two IDs) and `discord_messages.json`
-(which message shows which job). `remote\` holds the pictures of each job's last try, with your answers in them,
+(which message shows which job), and `last_run.json` (when the newest run started).
+`remote\` holds the pictures of each job's last try, with your answers in them,
 and `windows\` the notes between the bot and its terminal windows.

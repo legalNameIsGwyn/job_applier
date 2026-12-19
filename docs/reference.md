@@ -50,7 +50,7 @@ hanapply\
   db\                 models, engine, schema_patch, writes, the *_queries files, ratings, calibrations, tracking, open_checks,
                       active_profile, profile_cli
   llm\                ollama_client, prompt_template
-  runtime\            run_lock, control_file, run_log, run_mode, daily_limits, pacing, stop_flag, soft_ctrl_c, ask, dates,
+  runtime\            run_lock, last_run, control_file, run_log, run_mode, daily_limits, pacing, stop_flag, soft_ctrl_c, ask, dates,
                       exit_codes, process_info
   console\            colors, layout, lines, job_card, prompts, library_logs, demo
   views\              ui (the one place that will decide how things are shown and asked)

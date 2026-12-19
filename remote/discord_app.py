@@ -9,25 +9,28 @@ browser. Anyone but the owner, or any other channel, is turned away before anyth
 import asyncio
 import io
 import os
+import time
 from datetime import datetime
 
 import discord
 from discord import app_commands
 from discord.ext import tasks
 
+import config.apply_settings as _cfg
 from applying.park_reasons import PAGE_CLOSED
 from db.models import utcnow
 from db.remote import parked, skip_parked
 from remote import inbox, program, settings
-from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, plain, run_view, stop_view, STYLE
+from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE
 from remote.send_one import folder_for
-from runtime import run_lock, run_log
+from runtime import last_run, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
 
 STATE = "discord_messages.json"     # the job you are asked about, its message, and the jobs you set to Later
 POLL_SECONDS = 10
 FORM_SECONDS = 1                    # how often to look what the form being filled needs
 BUSY_SECONDS = 3                    # how often to look whether apply.py has let go of the browser
+QUIET_MINUTES = 5                   # a job you touched this recently isn't taken away from you
 QUIET_REASONS = {"held by a filter", PAGE_CLOSED}   # nothing for you to fix: only /parked lists them
 NEEDED_RIGHTS = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
 OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked", "stopped": "⏹️ Stopped",
@@ -92,6 +95,12 @@ class Bot(discord.Client):
         self.drafts: dict = state.get("drafts") or {}          # job id:version:question -> {"draft", "note"}, until you use one
         self.drafting = False
         self.old_posts: dict = state.get("posted") or {}       # messages of the bot's first version, which posted every job
+        self.run_seen: str = state.get("run_seen") or ""       # the start of the run that decided what is shown
+        self.setting = getattr(_cfg, "REMOTE_JOBS", "auto")
+        self.only_run: bool = state["only_run"] if state.get("setting") == self.setting and "only_run" in state else self.setting == "run"   # True = only the newest run's jobs
+        self.told_end: str = state.get("told_end") or ""       # the run whose jobs you have been through
+        self.touched = 0.0                                     # when you last did something with the current job
+        self.just_started = True
 
     def add_commands(self) -> None:
         @self.tree.error
@@ -120,6 +129,12 @@ class Bot(discord.Client):
         @self.tree.command(name="next", description="Show the current job again, or bring back the ones you set to Later")
         async def next_job(interaction: discord.Interaction) -> None:
             await self.show_next(interaction)
+
+        @self.tree.command(name="show", description="Which parked jobs to ask about, until the next full-auto run")
+        @app_commands.describe(jobs="Only the jobs of the newest run, or all of them")
+        @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all")])
+        async def show(interaction: discord.Interaction, jobs: app_commands.Choice[str]) -> None:
+            await self.choose_jobs(interaction, jobs.value)
 
         @self.tree.command(name="parked", description="Every parked job, and what it waits for")
         async def parked_command(interaction: discord.Interaction) -> None:
@@ -164,7 +179,8 @@ class Bot(discord.Client):
         await self.close()
 
     def save(self) -> None:
-        settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "drafts": self.drafts, "posted": self.old_posts}, self.folder)
+        settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "drafts": self.drafts, "posted": self.old_posts,
+                               "run_seen": self.run_seen, "only_run": self.only_run, "setting": self.setting, "told_end": self.told_end}, self.folder)
 
     # ---- one job at a time
     @tasks.loop(seconds=POLL_SECONDS)
@@ -177,8 +193,10 @@ class Bot(discord.Client):
             try:
                 await self.tell_run_ended()
                 await self.tidy_old_posts()
+                self.look_for_run()
                 if self.filling is None:
                     await self.ask_next()
+                    await self.tell_run_done()
             except Exception as e:   # Discord or the internet is away, or the database is busy: try again next round
                 print(f"[DISCORD] This round failed, trying again: {type(e).__name__}: {e}", flush=True)
                 run_log.log("ERROR", "discord round", error=type(e).__name__, message=str(e)[:300])
@@ -187,33 +205,101 @@ class Bot(discord.Client):
         """Don't make you wait for the next round."""
         self.hurry = asyncio.create_task(self.refresh())
 
+    # ---- which jobs: those of the newest run, or all
+    def look_for_run(self) -> None:
+        """A --full-auto run started (here or in a terminal): from now on you are asked about its jobs, unless REMOTE_JOBS is "all"."""
+        began = last_run.started()
+        if began is None or began.isoformat() == self.run_seen:
+            return
+        self.run_seen, self.only_run = began.isoformat(), self.setting != "all"
+        self.save()
+        run_log.log("DISCORD", "a new run", started=self.run_seen, only_its_jobs=self.only_run)
+
+    def in_view(self, job: dict) -> bool:
+        return not (self.only_run and self.run_seen) or job["updated_at"] >= datetime.fromisoformat(self.run_seen)
+
+    def to_do(self) -> list[dict]:
+        """Every parked job that isn't set to Later, whichever run it is from."""
+        return [j for j in parked() if j["reason"] not in QUIET_REASONS and self.later.get(str(j["id"])) != inbox.version(j)]
+
+    def older(self) -> int:
+        return sum(not self.in_view(j) for j in self.to_do())
+
+    async def tell_run_done(self) -> None:
+        """You are through with the run's jobs: say so once, and offer the older ones. They don't come by themselves."""
+        if not self.only_run or not self.run_seen or self.current or self.told_end == self.run_seen or program.runs():
+            return
+        self.told_end, older = self.run_seen, self.older()
+        self.save()
+        if older and self.setting != "run":
+            await self.ping(content="That's all from this run.", embed=discord.Embed(colour=0x5865F2, description=f"{older} older job(s) are waiting. They stay parked until you want them."), view=older_view())
+
+    async def choose_jobs(self, interaction, which: str, edit: bool = False) -> None:
+        if not self.allowed(interaction):
+            return await self.refuse(interaction)
+        self.look_for_run()
+        if which == "run" and not self.run_seen:
+            return await interaction.response.send_message("No full-auto run has been noted yet, so I show all jobs.", ephemeral=True)
+        self.only_run = which == "run"
+        self.told_end = ""
+        self.save()
+        count, text = len(self.waiting()), "Only the newest run's jobs" if self.only_run else "All parked jobs"
+        text += f": {count} waiting for you. The next full-auto run sets this again."
+        if edit:
+            await interaction.response.edit_message(content=text, embed=None, view=None)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+        self.soon()
+
     def waiting(self) -> list[dict]:
         """The jobs to ask you about, most useful first: questions, then newly parked ones, then the best score."""
-        jobs = [j for j in parked() if j["reason"] not in QUIET_REASONS and self.later.get(str(j["id"])) != inbox.version(j)]
+        jobs = [j for j in self.to_do() if self.in_view(j)]
         return sorted(jobs, key=lambda j: (not inbox.has_open(j), not j["questions"], j["updated_at"] < self.since, -j["score"]))
 
     async def ask_next(self) -> None:
         jobs, stay = self.waiting(), None
         if self.current:
-            stay = next((j for j in jobs if j["id"] == self.current["id"]), None)
-            if stay and inbox.version(stay) == self.current["version"]:
-                return   # it waits for you
+            stay = next((j for j in self.to_do() if j["id"] == self.current["id"]), None)
+            same = stay and inbox.version(stay) == self.current["version"]
+            if same and self.just_started:
+                why = "moved down"   # the bot was started again: you may have missed it
+            elif same:
+                if not self.give_way(stay, jobs):
+                    return   # it waits for you
+                stay, why = None, "back in line, another job has something to ask"
+            else:
+                why = "tried again, see below"
             job = stay or next(iter(parked(self.current["id"])), None)
-            await self.edit(self.current["message"], f"{name_of(job)}: {'tried again, see below' if stay else 'for later' if job['status'] == 'parked' else job['status']}" if job else "This job is gone from the database.")
+            why = why if stay or same else "for later" if job and job["status"] == "parked" else job["status"] if job else ""
+            await self.edit(self.current["message"], f"{name_of(job)}: {why}" if job else "This job is gone from the database.")
+            if stay and same and not (inbox.has_open(stay) and self.in_view(stay)):
+                stay = None   # a restart: the first in line, which may be another one
             self.current = None
             self.save()
+        self.just_started = False
         job = stay or next(iter(jobs), None)
         if job is None:
             return
-        embed, view = job_message(job, self.questions(job), waiting=len(jobs) - 1)
-        message = await self.ping(embed=embed, view=view)
-        self.current = {"id": job["id"], "version": inbox.version(job), "message": message.id}
+        message = await self.ping(**self.card(job, self.questions(job), waiting=len([j for j in jobs if j["id"] != job["id"]])))
+        self.current, self.touched = {"id": job["id"], "version": inbox.version(job), "message": message.id}, time.time()
         self.save()
         run_log.log("DISCORD", "asking", job=job["job_url"], questions=len(job["questions"]))
 
-    async def ping(self, **what):
+    def give_way(self, current: dict, jobs: list[dict]) -> bool:
+        """Should the job on screen make room? Never while it has a question for you and belongs to what you asked for, nor
+        right after you did something with it. Otherwise yes, when a job that does belong has more to ask."""
+        if not jobs or jobs[0]["id"] == current["id"] or time.time() - self.touched < QUIET_MINUTES * 60:
+            return False
+        return not self.in_view(current) or (not inbox.has_open(current) and inbox.has_open(jobs[0]))
+
+    def card(self, job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> dict:
+        """The message about a job."""
+        embed, view = job_message(job, items, number, waiting, note)
+        return dict(embed=embed, view=view)
+
+    async def ping(self, content: str = "", **what):
         """A message that notifies you."""
-        return await self.channel.send(f"<@{self.owner}>", allowed_mentions=discord.AllowedMentions(users=[discord.Object(self.owner)]), **what)
+        return await self.channel.send(f"<@{self.owner}> {content}".strip(), allowed_mentions=discord.AllowedMentions(users=[discord.Object(self.owner)]), **what)
 
     async def edit(self, message_id: int, content: str) -> None:
         try:
@@ -238,6 +324,9 @@ class Bot(discord.Client):
         if not self.allowed(interaction):
             return await self.refuse(interaction)
         action, app_id, version, number = parts[1], int(parts[2]), parts[3], int(parts[4])
+        self.touched = time.time()
+        if action == "older":
+            return await self.choose_jobs(interaction, "all", edit=True)
         if action in REPLIES:
             return await self.reply_to_form(interaction, app_id, version, action, number)
         if action == "stoprun":
@@ -318,9 +407,12 @@ class Bot(discord.Client):
         job = next(iter(parked(app_id)), None)
         if job is None or job["status"] != "parked" or inbox.version(job) != version:
             return await interaction.edit_original_response(content="This job was tried again or isn't parked any more.", embed=None, view=None)
-        embed, view = job_message(job, self.questions(job), number, max(0, len(self.waiting()) - 1),
-                                  "" if made["text"] else f"⚠️ No draft: {plain(made['why'], 300)}. A note with the facts can help.")
-        await interaction.edit_original_response(embed=embed, view=view)
+        self.touched = time.time()
+        await interaction.edit_original_response(**self.card(job, self.questions(job), number, self.after(job),
+                                                 "" if made["text"] else f"⚠️ No draft: {plain(made['why'], 300)}. A note with the facts can help."))
+
+    def after(self, job: dict) -> int:
+        return sum(j["id"] != job["id"] for j in self.waiting())
 
     async def load(self, interaction, app_id: int, version: str, number: int | None):
         """The job a button belongs to, read again from the database. (None, None) = it is out of date, and you were told."""
@@ -332,8 +424,8 @@ class Bot(discord.Client):
         return job, items
 
     async def show(self, interaction, job: dict, items: list[dict], number: int | None, note: str = "") -> None:
-        embed, view = job_message(job, items, number, max(0, len(self.waiting()) - 1), note)
-        await interaction.response.edit_message(embed=embed, view=view)
+        self.touched = time.time()
+        await interaction.response.edit_message(**self.card(job, items, number, self.after(job), note))
 
     async def answer(self, interaction, app_id: int, version: str, number: int, text: str) -> None:
         job, items = await self.load(interaction, app_id, version, number)
@@ -521,7 +613,8 @@ class Bot(discord.Client):
     async def show_status(self, interaction) -> None:
         if not self.allowed(interaction):
             return await self.refuse(interaction)
-        lines = [plain(line, 350) for line in program.status()] + [f"{len(self.waiting())} parked job(s) to go through with you, {len(self.later)} set to Later"]
+        lines = [plain(line, 350) for line in program.status()] + [f"{len(self.waiting())} parked job(s) to go through with you, {len(self.later)} set to Later",
+                                                                       f"Asking about: only the jobs of the newest run ({self.older()} older ones wait)" if self.only_run and self.run_seen else "Asking about: all parked jobs"]
         await interaction.response.send_message("\n".join(lines)[:2000], ephemeral=True)
 
     async def show_next(self, interaction) -> None:
@@ -532,10 +625,15 @@ class Bot(discord.Client):
         if self.current:
             await self.edit(self.current["message"], "Moved down.")
             self.current = None
-        elif not self.waiting():
-            self.later = {}
+        elif not self.waiting():   # bring back the ones you set to Later, of the jobs you are asked about
+            self.later = {str(j["id"]): self.later[str(j["id"])] for j in parked() if str(j["id"]) in self.later and not self.in_view(j)}
         self.save()
-        await interaction.response.send_message("Here it is:" if self.waiting() else "No parked job needs you.", ephemeral=True)
+        if self.waiting():
+            await interaction.response.send_message("Here it is:", ephemeral=True)
+        elif self.only_run and self.older():
+            await interaction.response.send_message(f"No job of the newest run needs you. {self.older()} older one(s) are waiting.", view=older_view())
+        else:
+            await interaction.response.send_message("No parked job needs you.", ephemeral=True)
         self.soon()
 
     async def list_parked(self, interaction: discord.Interaction) -> None:

@@ -40,7 +40,7 @@ from applying.run_pass import full_auto_conflict, PARALLEL_JOBS, run, run_unatte
 from applying.terminal import show_banner
 from config.apply_settings import APPLY_MAX_PER_RUN
 from config.settings import MIN_SCORE, STALE_AFTER_DAYS
-from runtime import control_file, run_lock, run_log
+from runtime import control_file, last_run, run_lock, run_log
 from runtime.stop_flag import request_stop, stop_requested
 from db.writes import init_db, set_apply_url
 from db.active_profile import active_profile_name
@@ -87,6 +87,8 @@ if __name__ == "__main__":
         run_lock.acquire_or_exit(run_lock.FULL_AUTO if args.full_auto else run_lock.ATTENDED)
         control_file.reset()
         control_file.start_watcher()
+        if args.full_auto:
+            last_run.note_start(active_profile_name())   # the Discord bot then asks about this run's jobs (REMOTE_JOBS)
 
     try:
         if args.login:

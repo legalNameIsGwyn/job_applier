@@ -101,6 +101,8 @@ PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, u
 NOTIFY_BEEP = True    # one short beep when the program is waiting for you: a question, a sign-in, a form to review (Windows only); a parked job makes no sound
 PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply.py --parked
 
+REMOTE_JOBS = "auto"           # Discord bot: which parked jobs it asks you about. "auto" = all of them, and only the newest run's once a --full-auto run starts; "run" = always only the newest run's; "all" = always all (/show in Discord changes it until the next run)
+
 REMOTE_APPROVAL_MINUTES = 15   # Discord bot: how long a filled form waits for your Approve; no answer = nothing is submitted and the job stays parked
 
 REMOTE_HELP_MINUTES = 30       # Discord bot: how long a form waits while you fix something in the browser (a sign-in, a missing field)

@@ -6,6 +6,7 @@ Nothing is sent, the token is not read and no program is started.
 import asyncio
 import json
 import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -322,7 +323,9 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     again.channel = channel
     posts = len(channel.messages)
     await again.refresh()
-    check("a restart doesn't ask again", (len(channel.messages), again.current["id"]), (posts, second))
+    await again.refresh()
+    check("a restart shows the current job again, once", (len(channel.messages), again.current["id"], "moved down" in channel.edits[-1][1]), (posts + 1, second, True))
+    bot.current = again.current
     c = await click(channel.last.buttons["Skip this job"])
     check("skipping asks first", (db_remote.parked(second)[0]["status"], "Skip" in c.text()), ("parked", True))
     await click(c.buttons()["Yes, skip it for good"])
@@ -370,7 +373,89 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = Click()
     await bot.list_parked(c)
     check("/parked lists all of them", c.text().splitlines()[0], "2 parked job(s)")
+    await queue(bot, channel, click, folder, db, runs)
     await bot.close()
+
+
+async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
+    """Which job comes first, and REMOTE_JOBS: the newest run's jobs or all of them."""
+    shoe = [{"label": "Shoe size", "kind": "text", "options": []}]
+    began, find = [None], lambda n: next(j for j in db_remote.parked() if j["job_url"] == f"https://x.test/{n}")
+    app.last_run.started = lambda: began[0]
+    with session_scope(db) as s:
+        for n in range(5, 9):
+            s.add(Job(job_url=f"https://x.test/{n}", title=f"Tester {n}", company="Acme"))
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
+    await bot.refresh()
+    check("nothing parked: nothing asked", bot.current, None)
+
+    record_parked("https://x.test/5", "sign-in needed", db_path=db)
+    await bot.refresh()
+    check("a stuck job is shown when nothing has a question", bot.current["id"], find(5)["id"])
+    record_parked("https://x.test/6", "unknown required question", "Shoe size", db_path=db, questions=shoe)
+    await bot.refresh()
+    check("it stays for a few minutes after you did something", bot.current["id"], find(5)["id"])
+    bot.touched = 0
+    await bot.refresh()
+    check("then a job with a question goes first, and pings you", (bot.current["id"], channel.last.pings, "back in line" in channel.edits[-1][1], str(find(5)["id"]) in bot.later),
+          (find(6)["id"], [OWNER], True, False))
+    record_parked("https://x.test/7", "unknown required question", "Shoe size", db_path=db, questions=shoe)
+    bot.touched = 0
+    await bot.refresh()
+    check("a job with an open question is never taken away", bot.current["id"], find(6)["id"])
+
+    # a full-auto run starts
+    began[0] = datetime.now(app.utcnow().tzinfo) + timedelta(days=1)
+    real, late = db_remote.parked, set()
+    app.parked = db_remote.parked = lambda app_id=None: [{**j, "updated_at": began[0] + timedelta(minutes=1)} if j["job_url"] in late else j for j in real(app_id)]
+    runs.append({"command": "apply.py --full-auto"})
+    await bot.refresh()
+    check("a run started: an old job stays until the run has one for you", (bot.only_run, bot.current["id"]), (True, find(6)["id"]))
+    record_parked("https://x.test/8", "application form not found", db_path=db)
+    late.add("https://x.test/8")
+    bot.touched = app.time.time()
+    await bot.refresh()
+    check("and while you are busy with it", bot.current["id"], find(6)["id"])
+    bot.touched = 0
+    await bot.refresh()
+    check("then you only get the run's jobs", (bot.current["id"], [j["id"] for j in bot.waiting()], bot.older()), (find(8)["id"], [find(8)["id"]], 3))
+    again = app.Bot(OWNER, CHANNEL, folder=folder)
+    check("a restart remembers that", (again.only_run, again.run_seen), (True, bot.run_seen))
+    await click(channel.last.buttons["Later"])
+    await until(lambda: bot.current is None)
+    posts = len(channel.messages)
+    await bot.refresh()
+    check("not finished while the run goes on", len(channel.messages), posts)
+    runs.clear()
+    await bot.refresh()
+    await bot.refresh()
+    check("through with the run: it says so once, and the old ones don't come by themselves", (len(channel.messages), "That's all from this run" in channel.last.text, "3 older" in channel.last.embed.description, bot.current), (posts + 1, True, True, None))
+    c = await click(channel.last.buttons["Show older jobs"], user=99)
+    check("a stranger can't change it", ("only works for its owner" in c.text(), bot.only_run), (True, True))
+    c = Click()
+    await bot.show_next(c)
+    await until(lambda: bot.current)
+    check("/next brings back the run's job first", bot.current["id"], find(8)["id"])
+    bot.current = None
+    c = await click("hanap:older:0:x:0")
+    await until(lambda: bot.current)
+    check("Show older jobs shows them all, questions first", (bot.only_run, bot.current["id"], "All parked jobs" in c.text()), (False, find(6)["id"], True))
+    await bot.refresh()
+    check("and that holds until the next run", bot.only_run, False)
+    c = Click()
+    await bot.choose_jobs(c, "run")
+    check("/show this run", (bot.only_run, "newest run" in c.text()), (True, True))
+    c = Click(user=99)
+    await bot.choose_jobs(c, "all")
+    check("a stranger can't use /show", bot.only_run, True)
+    for setting, first, after in (("all", False, False), ("run", True, True), ("auto", False, True)):
+        app._cfg.REMOTE_JOBS = setting
+        fresh = app.Bot(OWNER, CHANNEL, folder=folder / setting)
+        before = fresh.only_run
+        fresh.look_for_run()
+        check(f"REMOTE_JOBS = {setting}", (before, fresh.only_run), (first, after))
+    await asyncio.sleep(0.05)
 
 
 def main() -> None:
@@ -391,6 +476,8 @@ def main() -> None:
         inbox.questions = lambda job, file=learned: real[2](job, file)
         inbox.save_answer = lambda job, item, text, file=learned, path=db: real[3](job, item, text, file, path)
         app.run_log.log = lambda *args, **more: None
+        app.last_run.started = lambda: None
+        app._cfg.REMOTE_JOBS = "auto"
         asyncio.run(checks(folder, db, learned))
         get_engine(db).dispose()
     print("\nAll Discord bot checks passed.")

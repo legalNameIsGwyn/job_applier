@@ -75,6 +75,12 @@ def stop_view(app_id: int, label: str = "Stop") -> discord.ui.View:
     return view
 
 
+def older_view() -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    add_button(view, "Show older jobs", STYLE.primary, "hanap:older:0:x:0")
+    return view
+
+
 def run_view(now: bool = False) -> discord.ui.View:
     """The Stop button of a run. now=True: for when it should not finish its job first."""
     view = discord.ui.View(timeout=None)

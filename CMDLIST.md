@@ -166,6 +166,7 @@ Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
 | `/next` (in Discord) | Shows the current job again, or brings back the ones you set to Later |
 | `python -m tools.discord_bot --setup USER_ID CHANNEL_ID` | Says who may use it and where it posts (`data\discord.json`). The bot's token goes in `data\discord_token.txt` |
 | `python -m tools.discord_bot --check` | Signs in, checks it can see and post in the channel, and stops. Posts nothing |
+| `/show` (in Discord) | Which jobs it asks about until the next run: `this run` or `all jobs` (`REMOTE_JOBS` sets what a run does) |
 | `/parked` (in Discord) | Every parked job, and what it waits for |
 
 ## Tracking: `tools.track`
