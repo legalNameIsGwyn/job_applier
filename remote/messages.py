@@ -59,6 +59,20 @@ def _question(view, job: dict, items: list[dict], number: int) -> list[str]:
     return parts
 
 
+def stop_view(app_id: int, label: str = "Stop") -> discord.ui.View:
+    """The Stop button of a form that is being filled."""
+    view = discord.ui.View(timeout=None)
+    add_button(view, label, STYLE.danger, f"hanap:stopfill:{app_id}:x:0")
+    return view
+
+
+def run_view(now: bool = False) -> discord.ui.View:
+    """The Stop button of a run. now=True: for when it should not finish its job first."""
+    view = discord.ui.View(timeout=None)
+    add_button(view, "Stop right now" if now else "Stop the run", STYLE.danger, "hanap:killrun:0:x:0" if now else "hanap:stoprun:0:x:0")
+    return view
+
+
 def job_message(job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> tuple[discord.Embed, discord.ui.View]:
     """The one job you are asked about. number = the question to show; None = the first without an answer, if there is one."""
     view = discord.ui.View(timeout=None)
@@ -70,7 +84,7 @@ def job_message(job: dict, items: list[dict], number: int | None = None, waiting
         parts += _question(view, job, items, number)
     elif here:
         lines = [f"✅ {plain(items[n]['label'], 120)}: {plain(items[n]['answer'], 120)}" for n in here[:15]]
-        parts += ["\n".join(lines), "Everything is answered. I can fill the form and show it to you. Nothing is submitted until you approve it."]
+        parts += ["\n".join(lines), "Everything is answered. Tap **Fill it and show me** when you want me to fill the form. Nothing is submitted until you approve it."]
         view.add_item(discord.ui.Select(custom_id=button_id("change", job), placeholder="Change an answer", row=1,
                       options=[discord.SelectOption(label=" ".join(items[n]["label"].split())[:100] or "?", value=str(n)) for n in here[:25]]))
         add_button(view, "Fill it and show me", STYLE.success, button_id("fill", job), 0)

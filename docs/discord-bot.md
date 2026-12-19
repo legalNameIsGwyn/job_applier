@@ -5,7 +5,7 @@
 A job that needs you is parked with its questions ([Jobs that need you](applying.md#jobs-that-need-you-parked-jobs)). The bot
 shows them in a Discord channel of yours, saves your answers, fills the form, and submits it once you approve
 it. It runs on your own computer, so the computer has to be on
-and the bot running.
+and the bot running. It never starts a run or fills a form by itself.
 
 ```powershell
 python -m tools.discord_bot
@@ -56,7 +56,8 @@ score. Pick an answer, or tap **Type the answer**. The next question follows.
 
 ## Filling and approving
 
-When everything is answered, tap **Fill it and show me**. The form is filled again with your answers, and you get pictures of it
+When everything is answered, tap **Fill it and show me**. Nothing is filled before that tap. The form is filled
+again with your answers in a terminal window of its own, where you can watch it, and you get pictures of it
 and the full list of answers as `answers.txt`.
 
 > **Approve and submit really sends the application**, also when `SUBMIT_MODE` is `"dry-run"` or `"off"`. Those settings are
@@ -67,6 +68,7 @@ and the full list of answers as `answers.txt`.
 - Drafts and remarks of the answer review are listed under "Look at these". Read them before you approve.
 - Afterwards the bot says what the site answered. **Submitted, not confirmed** means Submit was pressed but the page didn't say it
   was received: check your email before you apply again.
+- **Stop** under the message, `/stop`, or Ctrl-C in that window ends it at once.
 - Forms are filled one at a time, and never while `apply.py` is running: both need the browser.
 
 ## When a page needs you
@@ -88,7 +90,8 @@ Sometimes a site asks for a code or a bot check after Submit. Finish that in the
 
 `/start` runs `apply.py --full-auto`, with the profile you pick. `jobs` is the most it opens per round. With `scrape` on it also looks
 for new jobs and repeats until you stop it; with `scrape` off it ends once the jobs it has are done. A run follows `SUBMIT_MODE`,
-and jobs that need you come to the channel. `/stop` lets it finish the job it is on.
+and jobs that need you come to the channel. The run has a terminal window of its
+own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right now** or Ctrl-C in the window ends it at once.
 
 ## Commands
 
@@ -97,7 +100,7 @@ and jobs that need you come to the channel. `/stop` lets it finish the job it is
 | `/next` | Shows the current job again, or brings back the ones you set to Later |
 | `/parked` | Every parked job, and what it waits for |
 | `/start` | Starts a run |
-| `/stop` | The run finishes the job it is on, then ends |
+| `/stop` | Stops the form being filled at once. Otherwise the run finishes the job it is on, then ends |
 | `/status` | What is running, today's counts, and whether runs may submit |
 
 ## If something is wrong
@@ -109,4 +112,5 @@ and jobs that need you come to the channel. `/stop` lets it finish the job it is
 ## Its files
 
 All of them are in `data\`, which stays out of git: `discord_token.txt`, `discord.json` (the two IDs) and `discord_messages.json`
-(which message shows which job). `remote\` holds the pictures of each job's last try, with your answers in them.
+(which message shows which job). `remote\` holds the pictures of each job's last try, with your answers in them,
+and `windows\` the notes between the bot and its terminal windows.

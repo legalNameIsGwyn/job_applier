@@ -135,7 +135,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
         c = await click(ident("pick", 0, 1), user=who, channel=where)
         check(f"user {who} in channel {where} is turned away", ("only works for its owner" in c.text(), given()), (True, {}))
     started = []
-    program.start = lambda *a: started.append(a) or SimpleNamespace(poll=lambda: 0, returncode=0)
+    program.start = lambda *a: started.append(a) or SimpleNamespace(poll=lambda: 0, returncode=0, stop=lambda: stops.append(2))
     for what in (bot.list_parked, bot.stop_program, bot.show_status, bot.show_next, lambda i: bot.start_program(i, "software", None, True)):
         c = Click(user=99)
         await what(c)
@@ -184,28 +184,37 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
             app.settings.write("state.json", {"token": "", "state": "done", **result}, self.folder)
             self.returncode = 0
 
-    async def start_fill(job):
-        process = Filler(job["id"], plans.pop(0))
-        inner = asyncio.create_task(process.wait())
+    stops = []
 
-        async def wait():
-            await asyncio.shield(inner)
-        return type("P", (), {"returncode": property(lambda s: process.returncode), "wait": lambda s: wait()})()
-    bot.start_fill, real_wait = start_fill, asyncio.wait_for
-    app.asyncio.wait_for = lambda what, timeout: real_wait(what, 0.05)
+    def start_fill(job):
+        process = Filler(job["id"], plans.pop(0))
+        process.task = asyncio.create_task(process.wait())   # kept, so it isn't thrown away half-way
+        process.poll = lambda: process.returncode
+
+        def stop():
+            stops.append(1)
+            process.task.cancel()
+            process.returncode = 3
+        process.stop = stop
+        return process
+    app.FORM_SECONDS = 0.02
+    app.run_lock.holders = lambda: runs
+    program.fill = start_fill
 
     def finish(say):
         if say == "yes":
             record_application("https://x.test/1", "applied", db_path=db)
             return {"result": "applied", "detail": ""}
         return {"result": "not-sent", "detail": "you didn't approve it", "declined": True}
-    plans += [[("aaaa", "help", None), ("bbbb", "waiting", finish)], [("cccc", "waiting", finish)]]
+    plans += [[("aaaa", "help", None), ("bbbb", "waiting", finish)], [("dddd", "waiting", finish)], [("cccc", "waiting", finish)]]
     runs.append({"command": "apply.py --full-auto"})
     form = app.TypeAnswer(bot, job, items[5], 5)
     form.box._value = "2025"
     reply = Click()
     await form.on_submit(reply)
-    check("after the last answer it goes on by itself", ("Filling the form now" in reply.text(), bot.filling), (True, job_id))
+    check("after the last answer nothing starts: you get the Fill button", (bot.filling, "Fill it and show me" in reply.buttons()), (None, True))
+    c = await click(ident("fill"))
+    check("it fills when you say so, with a Stop button", ("Filling the form now" in c.text(), bot.filling, "Stop" in c.buttons()), (True, job_id, True))
     check("only plain questions are remembered for other jobs", sorted(json.loads(learned.read_text(encoding="utf-8"))), ["country", "favourite colour", "parking space number"])
     await until(lambda: "busy" in (channel.last.embed.title if channel.last.embed else ""))
     check("a run has the browser: it says so and offers to stop it", "Stop the run and do this now" in channel.last.buttons, True)
@@ -236,7 +245,19 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = await click(channel.last.buttons["Change an answer"], values=["0"])
     check("changing an answer shows that question", ("Your answer now: Blue" in c.text(), "Red" in c.buttons()), (True, True))
     c = await click(ident("pick", 0, 0))
-    check("the changed answer is saved", given()["favourite colour"], "Red")
+    check("the changed answer is saved, and still nothing starts", (given()["favourite colour"], bot.filling), ("Red", None))
+    c = await click(ident("fill"))
+    stop_button = c.buttons()["Stop"]
+    await until(lambda: "Approve and submit" in channel.last.buttons)
+    c = Click()
+    await bot.start_program(c, "software", None, True)
+    check("/start while a form is open says so, with a button", ("a form is open" in c.text(), "Stop the form" in c.buttons(), started), (True, True, []))
+    c = await click(stop_button, user=99)
+    check("a stranger can't stop it", stops, [])
+    await click(stop_button)
+    await until(lambda: bot.filling is None and "Open it and fix it with me" in channel.last.buttons)
+    check("Stop ends the form, and the job is set aside", (stops, any("Stopped" in m.text for m in channel.messages), str(job_id) in bot.later), ([1], True, True))
+    c = await click(ident("fill"))
     await until(lambda: "Approve and submit" in channel.last.buttons)
     approve = channel.last.buttons["Approve and submit"]
     await click(approve)
@@ -261,6 +282,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     check("skipping asks first", (db_remote.parked(second)[0]["status"], "Skip" in c.text()), ("parked", True))
     await click(c.buttons()["Yes, skip it for good"])
     await until(lambda: bot.current is None)
+    posts = len(channel.messages)
     check("then it is skipped, and nothing else is asked", (db_remote.parked(second)[0]["status"], len(channel.messages)), ("skipped", posts))
     c = Click()
     await bot.show_next(c)
@@ -283,14 +305,20 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     runs.append({"command": "apply.py --full-auto"})
     c = Click()
     await bot.start_program(c, "software", None, True)
-    check("a second run isn't started", (len(started), "already running" in c.text()), (1, True))
+    check("a second run isn't started, and you can stop the first", (len(started), "already running" in c.text(), "Stop the run" in c.buttons()), (1, True, True))
+    bot.program = SimpleNamespace(poll=lambda: None, stop=lambda: stops.append(2))
+    c = await click(c.buttons()["Stop the run"])
+    check("stopping a run offers to stop it at once", ("finishes the job" in c.text(), "Stop right now" in c.buttons()), (True, True))
+    await click(c.buttons()["Stop right now"])
+    check("and does", stops[-1], 2)
+    bot.program = None
     c = Click()
     await bot.stop_program(c)
     check("/stop asks it to stop", (words[-1], "Stopping" in c.text()), ("stop", True))
     runs.clear()
     c = Click()
     await bot.stop_program(c)
-    check("/stop with nothing running changes nothing", (len(words), "Nothing is running" in c.text()), (2, True))
+    check("/stop with nothing running changes nothing", (len(words), "No run is going" in c.text()), (3, True))
     c = Click()
     await bot.show_status(c)
     check("/status answers", "parked job(s) to go through" in c.text(), True)

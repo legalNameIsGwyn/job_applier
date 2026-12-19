@@ -159,9 +159,9 @@ Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
 
 | Command | Meaning |
 |---|---|
-| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: asks you about one parked job at a time, fills the form with your answers, waits where a page needs you, and sends you pictures of it; it is submitted only if you tap Approve within `REMOTE_APPROVAL_MINUTES` |
-| `/start` (in Discord) | Starts `apply.py --full-auto` in its own window. Options: `profile`, `jobs` (= `--top`), `scrape` (No = `--cycles 0`) |
-| `/stop` (in Discord) | The run finishes the job it is on, then ends |
+| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: asks you about one parked job at a time. When you tap Fill, it fills the form in a terminal window of its own (Ctrl-C or Stop ends it), waits where a page needs you, and sends you pictures of it; it is submitted only if you tap Approve within `REMOTE_APPROVAL_MINUTES` |
+| `/start` (in Discord) | Starts `apply.py --full-auto` in its own terminal window, with a Stop button in Discord. Ctrl-C in that window stops it too. Options: `profile`, `jobs` (= `--top`), `scrape` (No = `--cycles 0`) |
+| `/stop` (in Discord) | Stops the form being filled at once. Otherwise the run finishes the job it is on, then ends |
 | `/status` (in Discord) | What is running, today's counts and whether it may submit |
 | `/next` (in Discord) | Shows the current job again, or brings back the ones you set to Later |
 | `python -m tools.discord_bot --setup USER_ID CHANNEL_ID` | Says who may use it and where it posts (`data\discord.json`). The bot's token goes in `data\discord_token.txt` |

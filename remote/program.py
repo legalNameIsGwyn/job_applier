@@ -1,12 +1,9 @@
 """Starting, stopping and looking at  apply.py --full-auto  for the Discord bot. The rules of a run stay in its own settings."""
 
-import os
-import subprocess
-import sys
-
 from applying.run.loop_state import describe_states
 from applying.submit import policy
 from config.settings import PROJECT_DIR
+from remote.window import open_window, Window
 from runtime import control_file, daily_limits, run_lock, run_log
 
 FILLING = "remote send"   # the lock of remote/send_one.py: the bot's own work, not a run
@@ -25,13 +22,18 @@ def arguments(profile: str, jobs: int | None, scrape: bool) -> list[str]:
     return ["apply.py", "--full-auto", "--profile", profile, *(["--top", str(jobs)] if jobs else []), *([] if scrape else ["--cycles", "0"])]
 
 
-def start(profile: str, jobs: int | None, scrape: bool) -> subprocess.Popen:
-    """Start a run in a window of its own, so it goes on when the bot stops."""
+def start(profile: str, jobs: int | None, scrape: bool) -> Window:
+    """Start a run in a terminal window of its own, where you see everything it prints."""
     if profile not in profiles():
         raise ValueError(f"there is no profile called {profile}")
     command = arguments(profile, jobs, scrape)
     run_log.log("DISCORD", "start run", command=" ".join(command))
-    return subprocess.Popen([sys.executable, *command], cwd=str(PROJECT_DIR), creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0)
+    return open_window(f"Hanapply run - {profile}", command)
+
+
+def fill(job: dict) -> Window:
+    """Start remote/send_one.py for one parked job, in a terminal window of its own."""
+    return open_window(f"Hanapply form - {job['title']} - {job['company']}"[:150], ["-m", "remote.send_one", str(job["id"]), "--profile", job["profile"]])
 
 
 def stop() -> bool:

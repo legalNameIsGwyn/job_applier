@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import config.apply_settings as _cfg
 import db.tracking as tracking
 from applying.browser import open_profile
+from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
 from applying.park_reasons import Blocked, FILL_ERROR, SentByYou, set_helper
@@ -31,9 +32,10 @@ from db.writes import init_db, record_application, record_parked
 from documents.naming import job_folder
 from remote import settings
 from runtime import daily_limits, run_lock, run_log
-from runtime.exit_codes import EXIT_LOCKED
+from runtime.exit_codes import EXIT_LOCKED, EXIT_STOPPED
 from runtime.run_mode import set_approving, set_full_auto
 from sheet.auto_sync import auto_sync
+from views import ui
 
 FOLDER = settings.DATA / "remote"
 SLICE, TALLEST, MOST_SHOTS = 2000, 12000, 8   # a long page becomes several pictures
@@ -110,6 +112,7 @@ class Approval:
             self.page.screenshot(path=str(picture), type="jpeg", quality=70, timeout=15000)
         except Exception as e:
             run_log.log("REMOTE", "no screenshot", error=type(e).__name__)
+        ui.tag("DISCORD", f"This page needs you: {reason}{f' ({detail})' if detail else ''}. Fix it in the browser, then tap the button in Discord.", "warn")
         self.token = secrets.token_hex(8)
         self.state("help", reason=reason, detail=detail, sent=sent, shots=[picture.name] if picture.exists() else [],
                    until=time.time() + self.help_minutes * 60)
@@ -138,6 +141,7 @@ class Approval:
         if self.shots:
             self.shots[-1] = take_shots(page, self.folder, f"page{len(self.shots)}") or self.shots[-1]   # as it is right now
         shots = [name for group in self.shots for name in group]
+        ui.tag("DISCORD", "The form is filled. Waiting for your approval in Discord.", "ok")
         self.token = secrets.token_hex(8)
         until = time.time() + self.minutes * 60
         self.state("waiting", shots=shots[-MOST_SHOTS:], left_out=max(0, len(shots) - MOST_SHOTS), answers=answer_list(pages),
@@ -173,11 +177,13 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
     if CHECK_STILL_OPEN and check_open(link) == "closed":
         record_application(job["job_url"], "closed", apply_url=link, ats=ats)
         return dict(result="closed", detail="the posting is no longer open")
+    ui.job_head(job["title"], job["company"], link)
     started, context = time.time(), open_context()
     try:
         count = [0]
 
-        def filled(_report) -> None:
+        def filled(report) -> None:
+            print_report(report)
             count[0] += 1
             approval.page_filled(approval.page, count[0])
         tabs = SimpleNamespace(new_page=lambda: approval.new_page(context))
@@ -198,7 +204,10 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
             return dict(result="parked", detail=f"{FILL_ERROR}: {type(e).__name__}")
     finally:
         set_helper(None)
-        context.close()
+        try:
+            context.close()
+        except Exception as e:   # the window was closed, or Ctrl-C ended the browser too
+            run_log.log("BROWSER", "already closed", error=type(e).__name__)
     if status not in ("applied", "submitted-unverified"):
         return dict(result="not-sent", detail=approval.why_not, declined=approval.declined)
     record_application(job["job_url"], status, apply_url=link, ats=ats, note="approved from Discord")
@@ -237,12 +246,19 @@ def main() -> None:
         with sync_playwright() as p:
             result = send(args.app_id, lambda: open_profile(p), folder, float(getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15)),
                           float(getattr(_cfg, "REMOTE_HELP_MINUTES", 30)))
+    except KeyboardInterrupt:
+        sent = next((j["status"] for j in parked(args.app_id)), "parked") == "submitting"
+        result = dict(result="error" if sent else "stopped", detail="you stopped it after Submit was pressed. Check your email before applying again" if sent else "")
+        ui.tag("DISCORD", "Stopped.", "warn")
     except Exception as e:
         result = dict(result="error", detail=f"{type(e).__name__}: {' '.join(str(e).split())[:200]}")
         raise
     finally:
         settings.write("state.json", {"token": "", "state": "done", **result}, folder)
         run_log.log("REMOTE", "done", application=args.app_id, result=result["result"], detail=result["detail"])
+        ui.tag("DISCORD", f"Result: {result['result']}" + (f" ({result['detail']})" if result["detail"] else ""))
+    if result["result"] == "stopped":
+        raise SystemExit(EXIT_STOPPED)
     auto_sync()
 
 
