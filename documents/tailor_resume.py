@@ -6,7 +6,7 @@ invented is dropped.
 """
 
 from config.settings import DESCRIPTION_CHARS_WRITING, JOB_FIELD, JOB_LEVEL, MAX_PROJECTS, TAILOR_MAX_SKILLS
-from config.writing_style import SUMMARY_BRIDGE_RULE, SUMMARY_YEARS_RULE, TAILOR_PROMPT, TRUTH_RULES
+from config.writing_style import SUMMARY_BRIDGE_RULE, SUMMARY_SKILLS_SENTENCE, SUMMARY_YEARS_RULE, TAILOR_PROMPT, TRUTH_RULES
 from documents.style_checks import clean_style, slop_flags, unsupported_numbers
 from filtering.years_of_experience import years_shortfall
 from llm import ollama_client
@@ -51,7 +51,7 @@ def _with_keywords(summary: str, keywords: list[str]) -> str:
     summary = summary.rstrip()
     if summary and summary[-1] not in ".!?":
         summary += "."
-    return f"{summary} Also experienced with {_join(missing)}.".strip()
+    return f"{summary} {SUMMARY_SKILLS_SENTENCE.format(skills=_join(missing))}".strip()
 
 
 def tailor_resume(job: dict, resume: dict, mode: str = "standard", bridges: list | None = None) -> dict:

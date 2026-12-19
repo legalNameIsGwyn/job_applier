@@ -132,6 +132,20 @@ no tables or images, standard headings.
 | `bridge` | Also ties real experience to requirements you lack, one honest sentence each (up to `MAX_BRIDGE_LINES`) | 30% to 60% |
 | `boilerplate` | Your resume exactly as written plus a short 2-paragraph letter from the job title, company and resume facts (the posting is deliberately not shown to the model) | under 30% |
 
+**Your own summaries.** `boilerplate` mode, and any summary from the model that fails a check, use a summary you wrote:
+`summary` in `resume.json`. To add another for some kinds of job, add an entry to `summary_fallbacks` in that profile's
+`resume.json`; no code changes are needed:
+
+```json
+"summary_fallbacks": [
+  {"name": "it_support", "titles": ["help desk", "IT support"], "summary": "Two or three true sentences."}
+]
+```
+
+The first entry whose `titles` appear in the job title is used; otherwise `summary` is. Run
+`python -m tools.profile check NAME` after editing. `notes.txt` says which summary each resume got. Like other resume
+sections, a list in a child profile replaces its parent's.
+
 **Reviewing bridge lines.** Set `REVIEW_BRIDGES = True` in `config/settings.py` and `find.py` shows each proposed bridge
 line for you to accept, edit or skip before the documents are built. It only happens in bridge mode and only when you are
 at the keyboard; scheduled or piped runs never ask. Press Ctrl-C at a question to abandon that job and stop the batch; it

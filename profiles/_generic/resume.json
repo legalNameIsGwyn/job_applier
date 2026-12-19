@@ -27,6 +27,8 @@
     "transgender": ""
   },
   "summary": "Two or three plain sentences about you and the kind of work you want.",
+  "_summary_fallbacks_readme": "OPTIONAL. Other summaries of yours for some job titles, e.g. {\"name\": \"it_support\", \"titles\": [\"help desk\", \"IT support\"], \"summary\": \"...\"}. The first entry whose title words are in the job title is used instead of summary.",
+  "summary_fallbacks": [],
   "skills": [
     "First skill",
     "Second skill"

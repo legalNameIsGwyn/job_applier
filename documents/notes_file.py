@@ -6,7 +6,7 @@ from scoring.keyword_score import matched_skills, missing_terms
 
 
 def notes_text(job: dict, resume: dict, mode: str, why: str, paragraphs: list[str], bridges: list[dict],
-               warnings: list[str]) -> str:
+               warnings: list[str], summary_used: str = "") -> str:
     """notes.txt: the job and its link, which keywords match, the bridge lines used and what to double-check."""
     job_text = f"{job['title']}\n{job.get('description') or ''}"
     have = matched_skills(job_text, resume.get("skills", []))
@@ -21,6 +21,7 @@ def notes_text(job: dict, resume: dict, mode: str, why: str, paragraphs: list[st
         *([f"Compatibility: {compat_label(job)}"] if compat_label(job) else []),
         *([f"Missing requirements: {missing_label(job)}"] if missing_label(job) else []),
         f"Mode:        {mode} ({why})",
+        *([f"Summary:     {summary_used}"] if summary_used else []),
         f"Apply here:  {job.get('job_url', '')}",
         *([f"Years gap:    posting asks {short[0]}+, you have about {short[1]:g}. The letter and resume summary "
            "lead with your skills and willingness to learn instead."] if (short := years_shortfall(job.get("description"))) else []),

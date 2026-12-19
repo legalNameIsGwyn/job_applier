@@ -5,6 +5,7 @@ import re
 
 from config import profile_loader as PL
 from console.colors import bad, good, paint, warn
+from documents.fallback_summary import fallback_problems
 from profile_tools.lookups import effective, GENERIC, resume_path
 from profile_tools.terminal import banner
 
@@ -22,6 +23,7 @@ _PROMPT_VALUES = {
     "LETTER_AUTHORIZATION_RULE": dict(work_authorization="x", availability_clause=""),
     "LETTER_AVAILABILITY_CLAUSE": dict(availability="x"),
     "SUMMARY_YEARS_RULE": {},
+    "SUMMARY_SKILLS_SENTENCE": dict(skills="x"),
 }
 
 
@@ -59,6 +61,12 @@ def run_checks(name: str) -> list[tuple[str, str, str]]:
                                                   f"{len(data.get('experience', []))} role(s), {len(data.get('projects', []))} project(s)")
             if data.get("name") and not data.get("skills"):
                 add("warn", "resume", "no skills listed, so the keyword score will be 0 for every job")
+
+            found = fallback_problems(data)
+            for p in found:
+                add("warn", "summary_fallbacks", p)
+            if data.get("summary_fallbacks") and not found:
+                add("ok", "summary fallbacks", ", ".join(e["name"] for e in data["summary_fallbacks"]))
 
             licenses = data.get("licenses")
 

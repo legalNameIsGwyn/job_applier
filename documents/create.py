@@ -15,6 +15,7 @@ from config.settings import COVER_LETTER_FILENAME, NOTES_FILENAME, RESUME_FILENA
 from documents.bridges import bridge_line, review_bridges, suggest_bridges
 from documents.cover_letter import write_cover_letter
 from documents.docx_builders import build_cover_letter, build_resume
+from documents.fallback_summary import choose_summary
 from documents.modes import choose_mode, MODE_COLORS
 from documents.naming import job_folder, name_fields, OUTPUT_DIR, render_name
 from documents.notes_file import notes_text
@@ -38,6 +39,8 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
         return None
 
     resume = load_resume()
+    own_name, own_summary = choose_summary(job["title"], resume)
+    resume = {**resume, "summary": own_summary}   # a copy: load_resume() is cached
     # File names come from resume.json + the templates in config/settings.py. Render them first,
     # so a typo in a template fails immediately, before any model time is spent.
     fields = name_fields(resume, job)
@@ -74,7 +77,9 @@ def create_application(job: dict, out_root: Path = OUTPUT_DIR, force: bool = Fal
             shutil.rmtree(folder, ignore_errors=True)
         raise
 
-    notes = notes_text(job, resume, mode, why, paragraphs, bridges, warnings)
+    own_used = mode == "boilerplate" or tailored["summary_fallback"]
+    summary_used = f"your own ({own_name})" if own_used else "written for this job"
+    notes = notes_text(job, resume, mode, why, paragraphs, bridges, warnings, summary_used)
     (folder / NOTES_FILENAME).write_text(notes, encoding="utf-8")
     ui.decision("ok", f"created: {folder.name}")
     for w in warnings:

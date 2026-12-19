@@ -68,6 +68,9 @@ Return JSON with:
 - "summary": 4 to 6 short sentences, 70 to 120 words, no list and no bullet points. This paragraph replaces the resume's Skills section, so it must be easy for an ATS to match. Start with the job title "{job_title}" and my degree. Name EVERY one of these skills, each inside a sentence and in the posting's exact wording: {keywords}. Tie each skill to a real role or project where you can. Plain words, no "I", no em dashes and no buzzwords (leverage, passionate, dynamic, robust).
 - "project_names": up to {max_projects} project names copied EXACTLY from the resume, most relevant first."""
 
+# The closing sentence that adds the skills a summary leaves out. {skills} = those skills.
+SUMMARY_SKILLS_SENTENCE = "Also experienced with {skills}."
+
 # Placeholders: {name} {resume_facts} {job_title} {company} {job_location} {description}
 #               {truth_rules} {letter_structure} {keyword_rule} {authorization_rule} {style_rules}
 LETTER_PROMPT = """Write the BODY of a cover letter for this job, in first person, as {name}.
