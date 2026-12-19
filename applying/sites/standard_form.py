@@ -113,7 +113,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 options = open_combobox_options(frame, loc(f["id"]))
                 search = lambda text: search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
             value, source = answerer.answer({"label": label, "kind": kind, "options": options, "search": search,
-                                             "section": f.get("section"),
+                                             "section": f.get("section"), "number": f.get("number"),
                                              "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):

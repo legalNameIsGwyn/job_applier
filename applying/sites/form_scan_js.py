@@ -136,7 +136,7 @@ SCAN_JS = r"""
     }
     const combo = c.getAttribute('role') === 'combobox' || c.getAttribute('aria-haspopup') === 'listbox';
     out.push({ id, kind: c.tagName === 'TEXTAREA' ? 'textarea' : (combo ? 'combobox' : 'text'),
-               label, required, options: [], value: c.value || (combo ? shownChoice(c) : '') });
+               label, required, options: [], number: t === 'number', value: c.value || (combo ? shownChoice(c) : '') });
   }
   for (const key in radios) {
     const members = radios[key];

@@ -41,7 +41,7 @@ def get_candidates(min_score: float, days: float, sheet_handled: Callable[[], se
                         or_(fresh, Application.status.in_(("opened", "filled"))) if include_opened else fresh)
             q = q.order_by(JobScore.match_score.desc())
         rows = [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
-                     description=j.description, match_score=score or 0.0, apply_url=j.apply_url, site=j.site,
+                     description=j.description, salary=j.salary, match_score=score or 0.0, apply_url=j.apply_url, site=j.site,
                      search_location=place or "")
                 for j, score, place in s.execute(q).all()]        
         if url:
@@ -69,7 +69,7 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
         if url:
             q = q.where(Job.job_url == url)
         return [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
-                     description=j.description, apply_url=a.apply_url or j.apply_url, ats=a.ats,
+                     description=j.description, salary=j.salary, apply_url=a.apply_url or j.apply_url, ats=a.ats,
                      match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "",
                      tries=a.park_tries or 0, parked_at=a.parked_at, search_location=place or "")
                 for j, a, score, place in s.execute(q).all()]

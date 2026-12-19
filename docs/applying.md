@@ -362,6 +362,21 @@ right page in the browser first if you need to. Answers and files that are alrea
 by hand. If it doesn't know which button goes on, it lists the page's buttons and you pick one (buttons that send the
 application are never listed). `r` works in every run where you are asked, also with `--submit` and in the separate windows.
 
+**Pay, onsite work and past employers.** These depend on the job as well as on you. When the answer isn't clear, the question is
+yours. Self-test: `python -m tests.job_answers`
+
+| Question about | Answer |
+|---|---|
+| Desired pay | The lowest pay in the posting, or `SALARY_IF_NOT_POSTED` a year when it gives none. Changed to per hour or per year when the question asks for that |
+| Working onsite | Yes, up to `ONSITE_DAYS_MAX` days a week. A question that names a place is about the commute, so it is yours |
+| Having worked there before | Yes when the company is in your resume's `experience`, otherwise No |
+| Being a U.S. person | Yes when `work_authorization` in `resume.json` says citizen, permanent resident or green card |
+| Travel | Yes, up to `TRAVEL_MAX_PERCENT` of the time, or that percentage when the question asks how much |
+| Non-compete agreements | A fixed answer near the top of `config\answers.py`. Check that it is true for you |
+
+`SALARY_IF_NOT_POSTED` and `TRAVEL_MAX_PERCENT` start as `None`, which leaves those questions for you. Set yours in your `profile.py`, which
+stays out of git.
+
 **School questions.** Your school comes from the first entry under `education` in `resume.json`. Long dropdowns show only
 the first names, so the program types your school to look it up ("St." and "Saint" count as the same). If it isn't listed,
 it picks "Other"; with no "Other" either, the question is yours.

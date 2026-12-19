@@ -70,4 +70,6 @@ Settings not listed here (files, database, browser, scraping speed, timeouts) ar
 # SUBMIT_MODE = "dry-run"     # "off" | "dry-run" | "safe-sites" | "all-sites" (--full-auto)
 # PACING = "normal"           # "cautious" | "normal" | "fast"
 # ENABLED_SITES = {"greenhouse": True, "lever": True, "ashby": True, "workday": True, "generic": True}
+# SALARY_IF_NOT_POSTED = 50000  # a year, for pay questions when the posting gives none
+# TRAVEL_MAX_PERCENT = 25       # most travel to say yes to
 # ANSWER_RULES = [...]           # see config/answers.py for the format

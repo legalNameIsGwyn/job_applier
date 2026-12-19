@@ -13,6 +13,7 @@ Order for every question:
 import re
 from pathlib import Path
 
+from applying.answers import about_job
 from applying.answers.ask_you import ask_user, wait_for_answer
 from applying.answers.draft import draft_answer
 from applying.answers.education import date_answer, degree_answer, major_answer, unclear_date
@@ -71,7 +72,7 @@ class Answerer:
 
         for pattern, answer in [] if unclear else ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
-                result = self._from_rule(answer, kind, options, field.get("search"))
+                result = self._from_rule(answer, kind, options, field.get("search"), label, bool(field.get("number")))
                 if result is not None:
                     return result
                 break  # the rule matched but its answer isn't one of this question's options
@@ -107,7 +108,16 @@ class Answerer:
                 return value, "asked"
         return None, "unknown"
 
-    def _from_rule(self, answer, kind: str, options: list[str], search=None):
+    def _from_rule(self, answer, kind: str, options: list[str], search=None, label: str = "", number: bool = False):
+        if answer in ("@SALARY", "@WORKED_HERE", "@ONSITE", "@TRAVEL", "@TRAVEL_PERCENT", "@US_PERSON"):
+            value = (about_job.salary_answer(label, self.job, number) if answer == "@SALARY"
+                     else about_job.worked_here(label, self.job, self.resume) if answer == "@WORKED_HERE"
+                     else about_job.onsite_ok(label, self.job) if answer == "@ONSITE" else about_job.travel_ok(label) if answer == "@TRAVEL"
+                     else about_job.travel_percent(options) if answer == "@TRAVEL_PERCENT" else about_job.us_person(self.resume))
+            if value and kind in CHOICE_KINDS and not options:   # its choices couldn't be read
+                return None
+            fitted = fit(value, kind, options) if value else None
+            return (fitted, "rule") if fitted else None
         if answer == "@SCHOOL":
             school = self.values["school"]
             if not school:

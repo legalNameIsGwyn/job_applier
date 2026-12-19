@@ -15,6 +15,11 @@ An answer can be:
   "@SCHOOL"         your school from resume.json; in a dropdown it is searched for, and "Other" is picked if it isn't there
   "@DEGREE"         your degree from resume.json ("Bachelor of Science", or "Bachelor's Degree" if that is what is offered)
   "@MAJOR"          what the degree is in ("Computer Science")
+  "@SALARY"         the lowest pay in the posting, or SALARY_IF_NOT_POSTED (config/apply_settings.py) when it gives none
+  "@WORKED_HERE"    No, or Yes when the company is in your resume's experience
+  "@ONSITE"         Yes up to ONSITE_DAYS_MAX days a week; a question that names a place is left for you
+  "@TRAVEL"         Yes up to TRAVEL_MAX_PERCENT; "@TRAVEL_PERCENT" answers with the number itself
+  "@US_PERSON"      Yes when work_authorization in resume.json says citizen, permanent resident or green card
   ""                leave the field blank (no question asked)
 
 Questions that match no rule are looked up in learned_answers.json (answers you typed before),
@@ -23,6 +28,20 @@ Long free-text questions ("Why do you want to work here?") are drafted by the lo
 """
 
 ANSWER_RULES = [
+    # ---- pay, travel, onsite work and past employers. First, because these questions often mention a state, location or employer.
+    (r"^(?!.*\b(current|present|previous|prior|history|last)\b).*(\b(desired|expected|anticipated|minimum|target|preferred|starting|required)\b.*"
+     r"\b(salary|pay|compensation|wages?)\b|\b(salary|pay|compensation|wages?)\b.*(expect|require|desire|\brange\b))", "@SALARY"),
+    (r"\b(what|how much|percent\w*)\b.*\b(willing|able|comfortable|can you)\b.*\btravel", "@TRAVEL_PERCENT"),
+    (r"^(?!.*(commut|relocat|reliabl|daily|\bnot\b|unable)).*\b(willing|able|open|comfortable|can you)\b.*\btravel", "@TRAVEL"),
+    (r"how many days.*(on-?site|in[- ](person|(the )?office))", ["5 days", "5"]),
+    (r"^(?!.*(remote|accommodat|relocat|\bnot\b|unable)).*\b(willing|able|open|comfortable|available|can you)\b.*"
+     r"(on-?site|in[- ]person|in[- ](the |our )?office)", "@ONSITE"),
+    (r"^(?=.*\b(subject|bound|party|agreements?|have)\b)(?!.*\b(not|free|willing|agree to|sign)\b).*\bnon[- ]?(compet|solicit|piracy)", ["No", "None"]),
+    (r"^(?!.*\bnot a\b).*\bU\.?\s?S\.? person\b", "@US_PERSON"),
+    (r"(at least )?(6|six)\+? months.*(software|web|application) (development|engineering)", ["Yes"]),
+    (r"\b(ever|previously|before|past|former|formerly|current|currently|prior)\b.*\b(worked|employed|employee|employment)\b|"
+     r"\b(worked|employed|employee|employment)\b.*\b(before|previously|past)\b", "@WORKED_HERE"),
+
     # ---- education (the first school in resume.json); before the name rules, for "name of your school"
     (r"^\W*(name of )?(your |the )?(most recent |last )?(school|university|college)"
      r"(\s*(/|or)\s*(school|university|college))*( name| attended)?\W*$", "@SCHOOL"),
