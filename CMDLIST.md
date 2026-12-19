@@ -154,6 +154,16 @@ Output goes to `profiles\<name>\applications\<company>_<title>_<hash>\` (resume,
 | `python -m tools.control status` | Control word, what is running, last log lines |
 | `python -m tools.control unlock` | Remove lock files left by a run that is gone (asks first) |
 
+## Answer parked jobs from your phone: `tools.discord_bot`
+Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
+
+| Command | Meaning |
+|---|---|
+| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: posts each job that parked with questions to your Discord channel and saves your answers. It never submits anything |
+| `python -m tools.discord_bot --setup USER_ID CHANNEL_ID` | Says who may use it and where it posts (`data\discord.json`). The bot's token goes in `data\discord_token.txt` |
+| `python -m tools.discord_bot --check` | Signs in, checks it can see and post in the channel, and stops. Posts nothing |
+| `/parked` (in Discord) | Every parked job, and what it waits for |
+
 ## Tracking: `tools.track`
 `<job>` can be the job's number, its URL, or part of the company or title. Dates: `2026-11-09`, `11/09`, `today`, `tomorrow`, `+7`.
 

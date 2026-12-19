@@ -1,0 +1,43 @@
+"""Who the bot listens to and where it posts (data/discord.json), its token, and which messages it has posted."""
+
+import json
+import os
+from pathlib import Path
+
+from config.settings import PROJECT_DIR
+
+DATA = PROJECT_DIR / "data"
+TOKEN_FILES = ("discord_token.txt", "discord_token.txt.txt")   # Notepad can add a second .txt
+
+
+def token(folder: Path = DATA) -> str:
+    for name in TOKEN_FILES:
+        path = folder / name
+        if path.exists():
+            text = path.read_text(encoding="utf-8-sig").strip()
+            if text:
+                return text
+    raise SystemExit(f"[DISCORD] No bot token. Paste it into {folder / TOKEN_FILES[0]} (never into a chat or the code).")
+
+
+def read(name: str, folder: Path = DATA) -> dict:
+    try:
+        found = json.loads((folder / name).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write(name: str, value: dict, folder: Path = DATA) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f"{name}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    os.replace(tmp, folder / name)
+
+
+def who_and_where(folder: Path = DATA) -> tuple[int, int]:
+    found = read("discord.json", folder)
+    try:
+        return int(found["user_id"]), int(found["channel_id"])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit("[DISCORD] Say who may use the bot and where it posts:  python -m tools.discord_bot --setup USER_ID CHANNEL_ID") from None

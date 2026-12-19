@@ -6,7 +6,7 @@ Finds jobs, scores how well each one fits your resume using a **local** LLM (Oll
 you are with each posting, writes a tailored resume and cover letter for the ones worth applying to (including jobs
 outside your usual field), and lists them in a spreadsheet you can click through. If you want, it also fills in the
 applications in visible browser windows for you to review and submit. Everything runs on your own machine. Nothing
-is sent to a cloud model.
+is sent to a cloud model. If you use the Discord bot, the questions and answers it shows you go through Discord.
 
 ```
 python find.py                       (semi-auto: this is all you need)
@@ -47,6 +47,7 @@ LinkedIn Easy Apply and Indeed's own forms are **not** supported (see [Not built
 | `documents\` | writing the resume and cover letter |
 | `applying\` | filling in applications: `sites\` (each kind of form), `answers\`, `links\` (finding the employer's page), `submit\`, `run\` (the unattended loop) |
 | `add_job\` | adding one job from its link |
+| `remote\` | the Discord bot |
 | `still_open\`, `sheet\` | checking a posting is still open, and the spreadsheet |
 | `tools\` | the other commands (`python -m tools.NAME`); `profile_tools\`, `settings_tools\` and `rating\` hold the code of the three big ones |
 | `db\`, `llm\`, `runtime\`, `console\`, `views\` | shared parts: the database, the local model, locks and logs, what the terminal shows |
@@ -186,6 +187,16 @@ python apply.py --url <job link> --submit   # fill one job, review it, then answ
 - Details: [Submit policy](docs/applying.md#submit-policy), [Submitting unattended](docs/applying.md#submitting-unattended-submit_mode--safe-sites-or-all-sites),
   [Submitting one job](docs/applying.md#submitting-one-job---submit).
 
+## Answering from your phone
+
+A job that needs you is parked. Your own Discord bot, running on this computer, shows you its questions and saves your answers:
+
+```powershell
+python -m tools.discord_bot
+```
+
+Set it up once: [Discord bot](docs/discord-bot.md).
+
 ---
 
 ## freehire
@@ -286,6 +297,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **[Applying and tracking](docs/applying.md)**: the applications list, tracking results with `tools.track` and
   `tools.stats`, and `apply.py`: which sites it fills, how it finds the employer's link, the checks before a job is
   offered, and how questions get answered.
+- **[Discord bot](docs/discord-bot.md)**: set it up, and answer the questions of parked jobs from your phone.
 - **[Settings](docs/settings.md)**: what is in each `config/` file, how profile overrides work, and how to change the
   console colors.
 - **[Reference](docs/reference.md)**: project layout, the `resume.json` fields, the database tables, and what isn't built yet.
@@ -339,7 +351,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 
 ## Privacy
 
-`data\` (database, reports, learned answers), `profiles\*\resume.json`, `profiles\*\applications\`,
+`data\` (database, reports, learned answers, the Discord bot's token), `profiles\*\resume.json`, `profiles\*\applications\`,
 `profiles\*\applications.csv`, `profiles\*\applications.xlsx` and the browser profile folders hold your personal details and logins. Keep them out of any
 public repository. The `.gitignore` should list `data/`, `browser_profile*/`, `profiles/*/resume.json` (with
 `!profiles/_generic/resume.json`), `profiles/*/applications/`, `profiles/*/applications.csv`, `profiles/*/applications.xlsx`, `*.sqlite` and

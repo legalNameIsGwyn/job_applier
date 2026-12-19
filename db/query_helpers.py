@@ -20,6 +20,14 @@ def json_list(value) -> list:
     return items if isinstance(items, list) else []
 
 
+def json_dict(value) -> dict:
+    try:
+        found = json.loads(value)
+    except (TypeError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def on_score(pid):
     return and_(JobScore.job_id == Job.id, JobScore.profile_id == pid)
 

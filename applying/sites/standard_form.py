@@ -10,9 +10,10 @@ from pathlib import Path
 
 from applying.answers.education import mark_education
 from applying.answers.engine import Answerer
+from applying.answers.matching import label_key
 from applying.answers.review import review_page
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
-from applying.report import Report
+from applying.report import BOX_LEFT, Report
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code, type_number, with_country_code
@@ -78,8 +79,9 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                         run_log.log("FORM", "skip", field=label, why="already ticked")
                         return
                     box_kind, tick = checkbox_rules.checkbox_decision(label)   # --full-auto and AUTO_TICK_BOXES decide
+                    tick = tick or (answerer.job.get("given") or {}).get(label_key(label)) == "Yes"   # you said to, from Discord
                     if not tick:
-                        need(label, "required checkbox, left for you")
+                        need(label, BOX_LEFT)
                         return
                     try:
                         box = loc(f["id"])

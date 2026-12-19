@@ -8,7 +8,7 @@
 hanapply\
   find.py  apply.py   the two main commands
   README.md  CMDLIST.md  requirements.txt  .gitignore
-  docs\               how-it-works, applying, settings, reference
+  docs\               how-it-works, applying, discord-bot, settings, reference
 
   config\             settings, apply_settings, answers, filter_rules, keywords, job_notes, prompts, writing_style,
                       theme, presets, profile_loader (picks and applies the active profile)
@@ -34,8 +34,10 @@ hanapply\
     run\              scheduler (the --full-auto loop), loop_state, parallel_launch, parallel_worker, worker_status, notify
   add_job\            identify_link, steps, adapters, report, types; sites\ (linkedin, indeed)
 
+  remote\             the Discord bot: discord_app, inbox (questions and answers), settings (token and IDs)
+
   tools\              one file per command: profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,
-                      addjob, popups, control, sheet_sync, reset_data, doctor
+                      addjob, popups, control, discord_bot, sheet_sync, reset_data, doctor
     diagnostics\      check_linkedin_page
     legacy\           migrate_old_db
   profile_tools\      the code behind tools.profile
@@ -52,7 +54,7 @@ hanapply\
 
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
-                      parked_questions (run one with python -m tests.form_filling)
+                      parked_questions, discord_bot (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)

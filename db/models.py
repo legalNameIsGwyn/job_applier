@@ -129,6 +129,7 @@ class Application(Base):
     park_reason: Mapped[str | None] = mapped_column(String)
     park_detail: Mapped[str | None] = mapped_column(Text)
     park_questions: Mapped[str | None] = mapped_column(Text)          # JSON list: everything that needed you (applying.report.open_questions)
+    given_answers: Mapped[str | None] = mapped_column(Text)           # JSON {question key: answer}: what you answered for this job from Discord
     park_tries: Mapped[int] = mapped_column(Integer, default=0)
     parked_at: Mapped[datetime | None] = mapped_column(DateTime)       # when it was FIRST parked
 

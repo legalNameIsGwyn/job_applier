@@ -34,7 +34,7 @@ PAGE = """
 WANTED = [{"label": "Favourite colour", "kind": "select", "options": ["Red", "Blue"]},
           {"label": "Parking space number", "kind": "text", "options": []},
           {"label": "Why do you want this job?", "kind": "textarea", "options": [], "draft": DRAFT},
-          {"label": "I am a licensed pilot", "kind": "note", "why": "required checkbox, left for you"}]
+          {"label": "I am a licensed pilot", "kind": "checkbox", "why": "required checkbox, left for you"}]
 
 
 def _check(label: str, got, wanted) -> None:
@@ -67,6 +67,16 @@ def main() -> None:
             _check(f"{ats}: the fields after the first question are filled too", page.input_value("#e"), "jane@example.com")
             _check(f"{ats}: the page is in the fill report", (len(saved[-1][0]), saved[-1][1]), (1, "parked"))
             _check(f"{ats}: nothing is submitted", page.title(), "")
+        page = browser.new_page()   # the next try, with what you answered from Discord
+        page.route("**/*", lambda route: route.fulfill(body=PAGE, content_type="text/html"))
+        page.close = lambda: None
+        given = {"favourite colour": "Blue", "parking space number": "12", "why do you want this job": "My own words.", "i am a licensed pilot": "Yes"}
+        job = {**JOB, "given": given}
+        answerer = Answerer(RESUME, job, learned_file=Path(folder) / "learned.json", ask_unknown=True, drafter=lambda q: DRAFT)
+        one_job.apply_to_job(type("Context", (), {"new_page": lambda self: page})(), job, JOB["job_url"], "greenhouse", ask=lambda prompt: "", answerer=answerer)
+        _check("your answers are used on the next try", (page.input_value("#c"), page.input_value("#p"), page.input_value("#w"), page.is_checked("#a")),
+               ("Blue", "12", "My own words.", True))
+        _check("and nothing is left", saved[-1][0][0].attention, [])
         browser.close()
 
         db = str(Path(folder) / "jobs.sqlite")

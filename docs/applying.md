@@ -276,7 +276,7 @@ couldn't fill, it stops on that page and hands over to you at the review prompt 
 
 When a job can't go on without you (no Apply button, a sign-in page, a required question with no answer), the
 tool parks it, prints `[PARKED 3/12] Job title - Company: reason`, and moves on to the next job. A parked job makes no sound.
-It never tries to get past a bot check.
+It never tries to get past a bot check. You can answer its questions from your phone: [Discord bot](discord-bot.md).
 
 **Its questions are saved too.** The page is filled to the end first, so a parked job keeps every question that needs you on it, not
 only the first. Answers the model drafted are kept in full for you to read. `--parked` lists them before it opens the

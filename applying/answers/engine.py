@@ -1,7 +1,7 @@
 """Decides what to put in each form field.
 
 Order for every question:
-  1. legal attestations (config/answers.py NEVER_ANSWER)  -> left for you
+  1. legal attestations (config/answers.py NEVER_ANSWER)  -> left for you; then what you answered for this job from Discord
   2. dates of your education, rules in config/answers.py    -> filled from resume.json
   3. answers you typed before (learned_answers.json)
   4. long REQUIRED free-text questions                     -> drafted by the local model (you review)
@@ -56,13 +56,18 @@ class Answerer:
         field: {"label", "kind", "options", "required"}   (no "required" key = treated as required)
                "section": "education" for a field in an education block (applying/answers/education.py)
                "search" (dropdowns you can type in): search(text) -> the options that brings up
-        source: rule | other (your school isn't listed) | learned | draft | asked | blank | never | skipped | unknown
+        source: rule | given (by you, for this job) | other (your school isn't listed) | learned | draft | asked | blank | never | skipped | unknown
         Raises Blocked when a required question has no answer and parking is on (applying/park_reasons.py).
         """
         label, kind, options = field["label"], field["kind"], field.get("options") or []
         required = field.get("required", True)
         if re.search(NEVER_ANSWER, label, re.IGNORECASE):
             return None, "never"
+        given = (self.job.get("given") or {}).get(label_key(label))   # you answered this one for this job, from Discord
+        if given is not None:
+            value = fit(given, kind, options)
+            if value is not None:
+                return value, "given"
         if not required and not self.answer_optional:
             return None, "skipped"      # ANSWER_OPTIONAL_FIELDS is off: optional fields stay blank
 

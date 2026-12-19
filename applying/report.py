@@ -13,6 +13,9 @@ from pathlib import Path
 from views import ui
 
 
+BOX_LEFT = "required checkbox, left for you"
+
+
 @dataclass
 class Report:
     filled: list = field(default_factory=list)       # (label, shown value, source)
@@ -27,7 +30,8 @@ def open_questions(pages: list) -> list[dict]:
     """Everything on the filled pages that needs you, saved with a parked job:
       {"label", "kind", "options"}            a question nothing could answer
       {"label", "kind", "options", "draft"}   an answer the model wrote, in full, for you to read
-      {"label", "kind": "note", "why"}        anything else (a box to tick, a file, an answer the review doubts)"""
+      {"label", "kind": "checkbox", "why"}    a required box that is only ticked when you say so
+      {"label", "kind": "note", "why"}        anything else (a file, an answer the review doubts)"""
     found = []
     for report in pages:
         mine = [dict(q) for q in report.questions]
@@ -35,7 +39,7 @@ def open_questions(pages: list) -> list[dict]:
         mine += [dict(label=e["label"], kind=e["kind"], options=e["options"], draft=e["value"])
                  for e in report.entries if e["source"] == "draft" and e["label"] in needed]
         covered = {q["label"] for q in mine}
-        found += mine + [dict(label=label, kind="note", why=why) for label, why in report.attention if label not in covered]
+        found += mine + [dict(label=label, kind="checkbox" if why == BOX_LEFT else "note", why=why) for label, why in report.attention if label not in covered]
     return found
 
 
