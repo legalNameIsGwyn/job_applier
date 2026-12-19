@@ -1,7 +1,10 @@
-"""Stage 1 of find.py: search the job sites, and leave out what was scored on an earlier run."""
+"""Stage 1 of find.py: search the job sites (or read the links you gave), and leave out what was scored on an earlier run."""
+
+import asyncio
 
 import pandas as pd
 
+from scraping.freehire import fetch_links
 from scraping.search import scrape_multiple_terms
 from db.writes import get_scored_urls
 from views import ui
@@ -28,6 +31,13 @@ async def scrape(site_names: list[str], search_terms: list[str], locations: list
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
     return df.drop_duplicates(subset="job_url").reset_index(drop=True)   # a job found from two locations keeps the first
+
+
+async def read_given_links(links: list[str]):
+    """Stage 1 for --link and --links-file: the postings behind these freehire links, in the same form as scrape()."""
+    ui.step("LINKS", f"Reading {len(links)} freehire link(s) you gave, instead of searching.")
+    ui.show()
+    return await asyncio.to_thread(fetch_links, links)
 
 
 def new_jobs(df):

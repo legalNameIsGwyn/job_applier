@@ -18,7 +18,7 @@ from pipeline.stage_prefilter import prefilter
 from pipeline.stage_recheck import ask_unanswered, recheck_saved
 from pipeline.stage_results import show_results
 from pipeline.stage_scoring import score_jobs
-from pipeline.stage_scrape import new_jobs, scrape
+from pipeline.stage_scrape import new_jobs, read_given_links, scrape
 from views import ui
 
 
@@ -46,6 +46,7 @@ async def run_pipeline(
     make_docs: bool = MAKE_DOCS,
     doc_min_score: float = MIN_SCORE,
     max_docs: int = MAX_DOCS_PER_RUN,
+    links: list[str] | None = None,
 ) -> None:
     """
     Full pipeline: scrape jobs -> score with Ollama -> save to SQLite DB.
@@ -62,6 +63,7 @@ async def run_pipeline(
         make_docs: After scoring, create a resume + cover letter for the best matches
         doc_min_score: Minimum score for a job to get documents
         max_docs: Most jobs to generate documents for in one run
+        links: freehire job links to read instead of searching (site_names, search_term and location are then unused)
 
     Example:
         asyncio.run(run_pipeline(["linkedin"], ["junior software engineer", "python developer"], "Norfolk, VA"))
@@ -73,10 +75,14 @@ async def run_pipeline(
 
     search_terms = [search_term] if isinstance(search_term, str) else list(search_term)
     locations = [location] if isinstance(location, str) else list(location)
-    df = await scrape(site_names, search_terms, locations, results_wanted, hours_old)
+    if links:
+        df = await read_given_links(links)
+    else:
+        df = await scrape(site_names, search_terms, locations, results_wanted, hours_old)
     if df.empty:
         ui.show()
-        ui.decision("warn", "nothing found: the scrapers returned no jobs")
+        ui.decision("warn", "nothing to do: none of the links could be read" if links
+                    else "nothing found: the scrapers returned no jobs")
         show_summary()
         return
 

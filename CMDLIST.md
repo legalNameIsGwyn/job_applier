@@ -1,8 +1,8 @@
 # Hanapply: Command Reference
 
 Run everything from the project root (the folder that holds `find.py`). Settings live in `config\`; each profile overrides them in
-`profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`find.py` only takes `--profile`**, so
-change what it searches, scores and generates in `config\settings.py` (or the profile).
+`profiles\<name>\profile.py`, and its resume is `profiles\<name>\resume.json`. **`find.py` only takes
+`--profile`, `--location`, `--link` and `--links-file`**, so change what else it searches, scores and generates in `config\settings.py` (or the profile).
 
 Only `find.py` and `apply.py` run as scripts. Everything else runs as a
 module from the project root: `python -m tools.summary`, `python -m documents`.
@@ -23,6 +23,8 @@ Every command takes `--profile NAME`.
 | Command | What it does |
 |---|---|
 | `python find.py` | Scrape LinkedIn/Indeed, filter (blockers are removed before any model call), score with Ollama, save, write resume + cover letter for the best matches, then print the summary |
+| `python find.py --link URL` | The same steps for a freehire job you found yourself (`https://freehire.me/jobs/...`) instead of a search. Repeat it for several jobs |
+| `python find.py --links-file FILE` | The same for every freehire job link in a text file (any layout, e.g. one per line) |
 | `python -m tools.summary` | What's new, what's ready to apply to, and what needs you (including jobs parked because they needed you). Counts are for the active profile |
 | `python -m tools.show_jobs` | Top scored jobs |
 | `python apply.py --list` | Which top jobs can be filled, and which can't and why |

@@ -201,6 +201,15 @@ Found a job on freehire yourself? `tools.addjob` takes its link like a LinkedIn 
 python -m tools.addjob https://freehire.me/jobs/python-developer-acme-1a2b --no-apply
 ```
 
+Found several? `find.py` scores them all in one run, in place of a search:
+
+```powershell
+python find.py --link https://freehire.me/jobs/python-developer-acme-1a2b
+python find.py --links-file links.txt      # every freehire job link in the file, any layout
+```
+
+A link already in the database is not scored again (`python -m tools.rescore --url <link>` does that).
+
 When you apply, `apply.py` follows freehire's apply link once to find the employer's page. Jobs freehire copied
 from LinkedIn or Indeed lead back there, so those need `--set-url` with the employer's link, like LinkedIn jobs do.
 
