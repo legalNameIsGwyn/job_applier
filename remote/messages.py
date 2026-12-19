@@ -49,9 +49,11 @@ def _question(view, job: dict, items: list[dict], number: int) -> list[str]:
         parts.append(f"Your answer now: {plain(item['answer'], 500)}")
     if item.get("draft"):
         parts.append(f"The model's draft:\n>>> {plain(item['draft'], 1500)}")
-        add_button(view, "Use the draft", STYLE.success, button_id("draft", job, number), 0)
+        add_button(view, "Use it", STYLE.success, button_id("draft", job, number), 0)
     if not inbox.can_pick(item):
-        add_button(view, "Write my own" if item.get("draft") else "Type the answer", STYLE.primary, button_id("type", job, number), 0)
+        add_button(view, "Edit" if item.get("draft") else "Type the answer", STYLE.primary, button_id("type", job, number), 0)
+        if inbox.can_draft(item):
+            add_button(view, "Try again" if item.get("draft") else "Draft it for me", STYLE.secondary, button_id("note", job, number), 0)
     elif len(item["choices"]) <= 5 and all(0 < len(c) <= 80 for c in item["choices"]):
         for i, choice in enumerate(item["choices"]):
             add_button(view, choice, STYLE.primary, button_id("pick", job, number, i), 0)
@@ -59,6 +61,11 @@ def _question(view, job: dict, items: list[dict], number: int) -> list[str]:
         view.add_item(discord.ui.Select(custom_id=button_id("menu", job, number), placeholder="Choose one", row=1,
                       options=[discord.SelectOption(label=(c or "(blank)")[:100], value=str(i)) for i, c in enumerate(item["choices"])]))
     return parts
+
+
+def drafting_message(job: dict, item: dict) -> discord.Embed:
+    return discord.Embed(title=plain(job["title"], 200), colour=BLUE,
+                         description=f"**{plain(job['company'], 100)}**\n\n❔ **{plain(item['label'], 1200)}**\n\n✍️ Writing a draft. I show it here, and nothing is saved until you use it.")
 
 
 def stop_view(app_id: int, label: str = "Stop") -> discord.ui.View:

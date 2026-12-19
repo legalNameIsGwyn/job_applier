@@ -87,6 +87,10 @@ class Click:
         async def modal(form):
             form.to_dict()
             self.reply = {"how": "modal", "form": form}
+        async def later(content=None, **more):
+            self.reply = {}
+            await keep("later")(content, **more)
+        self.edit_original_response = later
         self.response = SimpleNamespace(send_message=keep("send"), edit_message=keep("edit"), defer=keep("defer"), send_modal=modal)
 
     def text(self) -> str:
@@ -146,11 +150,44 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = await click(ident("pick", 0, 1))
     check("a picked choice is saved, and the next question takes its place", (given(), "Parking space" in c.text(), c.reply["how"]), ({"favourite colour": "Blue"}, True, "edit"))
     c = await click(ident("type", 1))
+    check("a typed question can be drafted, a picked one can't", ("Draft it for me" in (await click(ident("change"), values=["1"])).buttons(), "Draft it for me" in (await click(ident("change"), values=["0"])).buttons()), (True, False))
+    wanted, texts = [], [{"text": "Space 12, next to the door.", "why": ""}, {"text": None, "why": "nothing fits"}, {"text": "Another one.", "why": ""}]
+
+    async def draft(job, ask):
+        wanted.append(ask)
+        busy = Click()
+        await bot.write_draft(busy, job_id, inbox.version(job), 1, "")
+        assert "still writing" in busy.text()
+        return texts.pop(0)
+    program.draft = draft
+
+    async def drafts(note) -> Click:
+        pop_up = (await click(ident("note", 1))).reply["form"]
+        pop_up.box._value = note
+        tap = Click()
+        await pop_up.on_submit(tap)
+        return tap
+    tap = await drafts("by the door")
+    check("a draft is shown with your choices, and nothing is saved", ("Space 12" in tap.text(), [b for b in ("Use it", "Edit", "Try again") if b in tap.buttons()], "parking space number" in given()), (True, ["Use it", "Edit", "Try again"], False))
+    check("Edit opens it with the draft in it", (await click(ident("type", 1))).reply["form"].box.default, "Space 12, next to the door.")
+    tap = await drafts("by the door")
+    check("no new draft: it says why and keeps the old one", ("nothing fits" in tap.text(), "Space 12" in tap.text()), (True, True))
+    check("your note is still there next time", (await click(ident("note", 1))).reply["form"].box.default, "by the door")
+    tap = await drafts("")
+    check("Try again tells the model what you didn't want", (wanted[0], wanted[2]["before"], "Another one" in tap.text()),
+          ({"question": "Parking space number", "long": False, "note": "by the door", "before": ""}, "Space 12, next to the door.", True))
+    check("drafts survive a restart of the bot", app.Bot(OWNER, CHANNEL, folder=folder).questions(db_remote.parked(job_id)[0])[1]["draft"], "Another one.")
+    stranger = Click(user=99)
+    pop_up = app.DraftNote(bot, db_remote.parked(job_id)[0], inbox.questions(db_remote.parked(job_id)[0])[1], 1)
+    pop_up.box._value = ""
+    await pop_up.on_submit(stranger)
+    check("a stranger can't draft", ("only works for its owner" in stranger.text(), len(wanted)), (True, 3))
+    bot.drafts.clear()
     form = c.reply["form"]
     form.box._value = "12"
     reply = Click()
     await form.on_submit(reply)
-    check("a typed answer is saved, and the draft shows", (given()["parking space number"], "Use the draft" in reply.buttons()), ("12", True))
+    check("a typed answer is saved, and the draft shows", (given()["parking space number"], [b for b in ("Use it", "Edit", "Try again") if b in reply.buttons()]), ("12", ["Use it", "Edit", "Try again"]))
     await click(ident("draft", 2))
     check("the draft can be used as it is", given()["why do you want this job"], "Because **I** like it. @everyone")
     await click(ident("pick", 3, 0))

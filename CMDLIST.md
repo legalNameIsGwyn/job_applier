@@ -159,7 +159,7 @@ Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
 
 | Command | Meaning |
 |---|---|
-| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: asks you about one parked job at a time. When you tap Fill, it fills the form in a terminal window of its own (Ctrl-C or Stop ends it), waits where a page needs you, shows you the page's buttons with numbers when it can't tell which one is Submit, and sends you pictures of it; it is submitted only if you tap Approve within `REMOTE_APPROVAL_MINUTES` |
+| `python -m tools.discord_bot` | Runs the bot until Ctrl-C: asks you about one parked job at a time. When you tap Fill, it fills the form in a terminal window of its own (Ctrl-C or Stop ends it), waits where a page needs you, can draft an answer for you to use or edit (**Draft it for me**, with a note from you if you like), shows you the page's buttons with numbers when it can't tell which one is Submit, and sends you pictures of it; it is submitted only if you tap Approve within `REMOTE_APPROVAL_MINUTES` |
 | `/start` (in Discord) | Starts `apply.py --full-auto` in its own terminal window, with a Stop button in Discord. Ctrl-C in that window stops it too. Options: `profile`, `jobs` (= `--top`), `scrape` (No = `--cycles 0`) |
 | `/stop` (in Discord) | Stops the form being filled at once. Otherwise the run finishes the job it is on, then ends |
 | `/status` (in Discord) | What is running, today's counts and whether it may submit |

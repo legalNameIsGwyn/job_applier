@@ -69,6 +69,11 @@ def has_open(job: dict, learned_file: Path | None = None) -> bool:
     return next_open(questions(job) if learned_file is None else questions(job, learned_file)) is not None
 
 
+def can_draft(item: dict) -> bool:
+    """A question you type the answer to."""
+    return item["here"] and item["kind"] in ("text", "textarea") and not can_pick(item)
+
+
 def can_pick(item: dict) -> bool:
     """Its choices fit in a Discord menu (at most 25)."""
     return 0 < len(item["choices"]) <= 25

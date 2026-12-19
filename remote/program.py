@@ -1,11 +1,17 @@
 """Starting, stopping and looking at  apply.py --full-auto  for the Discord bot. The rules of a run stay in its own settings."""
 
+import asyncio
+import json
+import subprocess
+import sys
+
 from applying.run.loop_state import describe_states
 from applying.submit import policy
 from config.settings import PROJECT_DIR
 from remote.window import open_window, Window
 from runtime import control_file, daily_limits, run_lock, run_log
 
+DRAFT_SECONDS = 300       # a draft that isn't there by then won't come
 FILLING = "remote send"   # the lock of remote/send_one.py: the bot's own work, not a run
 
 
@@ -34,6 +40,23 @@ def start(profile: str, jobs: int | None, scrape: bool) -> Window:
 def fill(job: dict) -> Window:
     """Start remote/send_one.py for one parked job, in a terminal window of its own."""
     return open_window(f"Hanapply form - {job['title']} - {job['company']}"[:150], ["-m", "remote.send_one", str(job["id"]), "--profile", job["profile"]])
+
+
+async def draft(job: dict, ask: dict) -> dict:
+    """Let the model draft an answer (remote/draft_one.py), out of sight. {"text", "why"}; text None = there is none."""
+    child = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "remote.draft_one", str(job["id"]), "--profile", job["profile"], cwd=str(PROJECT_DIR),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        out, _ = await asyncio.wait_for(child.communicate(json.dumps(ask).encode("utf-8")), DRAFT_SECONDS)
+        return json.loads(out.decode("ascii", "replace").strip().splitlines()[-1])
+    except TimeoutError:
+        return dict(text=None, why="the model took too long")
+    except (ValueError, IndexError):
+        return dict(text=None, why="the program that drafts stopped. Today's log in data/logs says more")
+    finally:
+        if child.returncode is None:
+            child.kill()
 
 
 def stop() -> bool:

@@ -54,6 +54,17 @@ score. Pick an answer, or tap **Type the answer**. The next question follows.
 - **Skip this job** takes it off the parked list for good.
 - A job that is stuck without a question has **Open it and fix it with me**: see [When a page needs you](#when-a-page-needs-you).
 
+## Draft it for me
+
+A question you type the answer to also has **Draft it for me**. You can add a note, such as "mention my Excel work". The local
+model then writes an answer from your resume, the posting and your note. This can take a few minutes.
+
+- **Use it** saves it as your answer, **Edit** lets you change it first, and **Try again** writes a different one, with a new note
+  if you like. Nothing is saved until you use it.
+- What your note says about you counts as true, so write only true things in it. Anything else that your resume doesn't back is
+  taken out (`DRAFT_SELF_CHECK`).
+- "No draft" means nothing honest was left, or the model isn't running. A note with the facts helps.
+
 ## Filling and approving
 
 When everything is answered, tap **Fill it and show me**. Nothing is filled before that tap. The form is filled

@@ -19,7 +19,7 @@ from applying.park_reasons import PAGE_CLOSED
 from db.models import utcnow
 from db.remote import parked, skip_parked
 from remote import inbox, program, settings
-from remote.messages import add_button, approval_message, choose_message, help_message, job_message, name_of, plain, run_view, stop_view, STYLE
+from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, plain, run_view, stop_view, STYLE
 from remote.send_one import folder_for
 from runtime import run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
@@ -54,6 +54,22 @@ class TypeAnswer(discord.ui.Modal):
         await self.bot.answer(interaction, self.app_id, self.version, self.number, self.box.value)
 
 
+class DraftNote(discord.ui.Modal):
+    """The pop-up where you can say what a draft should have in it."""
+
+    def __init__(self, bot: "Bot", job: dict, item: dict, number: int):
+        super().__init__(title="Draft again" if item.get("draft") else "Draft it for me", timeout=3600)
+        self.bot, self.app_id, self.version, self.number = bot, job["id"], inbox.version(job), number
+        self.box = discord.ui.TextInput(label="Anything it should say? (you can leave it empty)", default=item.get("note") or None, required=False,
+                                        max_length=1000, style=discord.TextStyle.paragraph, placeholder="For example: mention my Excel work")
+        self.add_item(self.box)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        if not self.bot.allowed(interaction):
+            return await self.bot.refuse(interaction)
+        await self.bot.write_draft(interaction, self.app_id, self.version, self.number, self.box.value.strip())
+
+
 class Bot(discord.Client):
     def __init__(self, owner: int, channel_id: int, folder=settings.DATA, check_only: bool = False):
         intents = discord.Intents.none()
@@ -73,6 +89,8 @@ class Bot(discord.Client):
         self.since = datetime.fromisoformat(state["since"]) if state.get("since") else utcnow()
         self.current: dict | None = state.get("current")       # {"id", "version", "message"}
         self.later: dict = state.get("later") or {}            # job id -> version: not asked again until it changes, or /next
+        self.drafts: dict = state.get("drafts") or {}          # job id:version:question -> {"draft", "note"}, until you use one
+        self.drafting = False
         self.old_posts: dict = state.get("posted") or {}       # messages of the bot's first version, which posted every job
 
     def add_commands(self) -> None:
@@ -146,7 +164,7 @@ class Bot(discord.Client):
         await self.close()
 
     def save(self) -> None:
-        settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "posted": self.old_posts}, self.folder)
+        settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "drafts": self.drafts, "posted": self.old_posts}, self.folder)
 
     # ---- one job at a time
     @tasks.loop(seconds=POLL_SECONDS)
@@ -187,7 +205,7 @@ class Bot(discord.Client):
         job = stay or next(iter(jobs), None)
         if job is None:
             return
-        embed, view = job_message(job, inbox.questions(job), waiting=len(jobs) - 1)
+        embed, view = job_message(job, self.questions(job), waiting=len(jobs) - 1)
         message = await self.ping(embed=embed, view=view)
         self.current = {"id": job["id"], "version": inbox.version(job), "message": message.id}
         self.save()
@@ -233,7 +251,7 @@ class Bot(discord.Client):
         if action == "putoff":
             self.put_off = True
             return await interaction.response.edit_message(content="OK, for later.", view=None)
-        job, items = await self.load(interaction, app_id, version, number if action in ("pick", "menu", "draft", "type") else None)
+        job, items = await self.load(interaction, app_id, version, number if action in ("pick", "menu", "draft", "type", "note") else None)
         if job is None:
             return
         if self.filling == app_id:
@@ -245,6 +263,8 @@ class Bot(discord.Client):
             await self.answer(interaction, app_id, version, number, items[number].get("draft") or "")
         elif action == "type":
             await interaction.response.send_modal(TypeAnswer(self, job, items[number], number))
+        elif action == "note":
+            await interaction.response.send_modal(DraftNote(self, job, items[number], number))
         elif action == "change":
             await self.show(interaction, job, items, int(interaction.data["values"][0]))
         elif action == "fill":
@@ -264,10 +284,48 @@ class Bot(discord.Client):
             await interaction.response.edit_message(content="Skipped." if done else "It isn't parked any more.", view=None)
             self.soon()
 
+    # ---- drafting
+    def questions(self, job: dict) -> list[dict]:
+        """The job's questions, with the drafts you asked for."""
+        return [{**item, **self.drafts.get(self.draft_key(job, item), {})} for item in inbox.questions(job)]
+
+    @staticmethod
+    def draft_key(job: dict, item: dict) -> str:
+        return f"{job['id']}:{inbox.version(job)}:{item['key']}"
+
+    async def write_draft(self, interaction, app_id: int, version: str, number: int, note: str) -> None:
+        """Let the model write an answer, then show it under the question. It is saved as your answer only when you use it."""
+        job, items = await self.load(interaction, app_id, version, number)
+        if job is None:
+            return
+        if self.drafting or self.filling == app_id:
+            return await interaction.response.send_message("I'm still writing another draft. Try again in a moment." if self.drafting else "I'm filling that one right now.", ephemeral=True)
+        self.drafting, item = True, items[number]
+        try:
+            await interaction.response.edit_message(embed=drafting_message(job, item), view=None)
+            about = f" (about: {item['beside']})" if item.get("beside") else ""
+            made = await program.draft(job, dict(question=item["label"] + about, long=item["kind"] == "textarea", note=note, before=item.get("draft") or ""))
+        except Exception as e:
+            run_log.log("ERROR", "discord draft", error=type(e).__name__, message=str(e)[:300])
+            made = dict(text=None, why=type(e).__name__)
+        finally:
+            self.drafting = False
+        run_log.log("DISCORD", "drafted", job=job["job_url"], question=item["label"], words=len((made["text"] or "").split()), why=made["why"] or None)
+        key = self.draft_key(job, item)
+        kept = {**self.drafts.pop(key, {}), "note": note, **({"draft": made["text"]} if made["text"] else {})}
+        self.drafts = dict([*self.drafts.items(), (key, kept)][-20:])
+        self.save()
+        job = next(iter(parked(app_id)), None)
+        if job is None or job["status"] != "parked" or inbox.version(job) != version:
+            return await interaction.edit_original_response(content="This job was tried again or isn't parked any more.", embed=None, view=None)
+        embed, view = job_message(job, self.questions(job), number, max(0, len(self.waiting()) - 1),
+                                  "" if made["text"] else f"⚠️ No draft: {plain(made['why'], 300)}. A note with the facts can help.")
+        await interaction.edit_original_response(embed=embed, view=view)
+
     async def load(self, interaction, app_id: int, version: str, number: int | None):
         """The job a button belongs to, read again from the database. (None, None) = it is out of date, and you were told."""
         job = next(iter(parked(app_id)), None)
-        items = inbox.questions(job) if job else []
+        items = self.questions(job) if job else []
         if job is None or job["status"] != "parked" or inbox.version(job) != version or (number is not None and not 0 <= number < len(items)):
             await interaction.response.send_message("That message is out of date: the job was tried again or isn't parked any more.", ephemeral=True)
             return None, None
@@ -287,7 +345,7 @@ class Bot(discord.Client):
             return await self.show(interaction, job, items, number, "⚠️ That isn't one of the choices, so nothing was saved.")
         run_log.log("DISCORD", "answered", job=job["job_url"], question=items[number]["label"])
         job = next(iter(parked(app_id)))
-        items = inbox.questions(job)
+        items = self.questions(job)
         following = inbox.next_open(items, number)
         if following is not None:
             return await self.show(interaction, job, items, following, "✅ Saved.")
