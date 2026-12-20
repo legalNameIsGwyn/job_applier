@@ -154,9 +154,10 @@ def program_checks(folder: Path) -> None:
         check(f"by hand: {url} {link}", jobs_file.by_hand_only(job(url, link)), wanted)
 
     nobody = lambda *a, **k: (_ for _ in ()).throw(AssertionError("you were asked, or the model was"))
+    app._cfg.SALARY_IF_NOT_POSTED = 45000   # $21.63 an hour, whatever your profile says
     posting = dict(title="Clerk", company="Acme", description="", salary="$20 - $25 per hour", job_url="https://www.indeed.com/viewjob?jk=1")
     answers = dict(jobs_file.usual_answers(posting, Answerer(RESUME, posting, ask=nobody, learned_file=folder / "none.json", ask_unknown=False, draft_free_text=False, drafter=nobody)))
-    check("answers come from the rules", (answers["Desired pay"], answers["Zip code"], answers["Are you at least 18 years old?"]), ("$20 per hour", "23510", "Yes"))
+    check("answers come from the rules", (answers["Desired pay"], answers["Zip code"], answers["Are you at least 18 years old?"]), ("$22 per hour", "23510", "Yes"))
     check("a question without an answer isn't listed", "LinkedIn profile" in answers, False)
 
     made, synced, result = [], [], []

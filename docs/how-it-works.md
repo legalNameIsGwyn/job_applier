@@ -15,6 +15,7 @@ A profile's list **replaces** the global one, so copy the whole list and then ad
 | A whole company | `BLOCKED_COMPANIES` | Plain lower-case names, matched as whole words in the company name |
 | Engineer III / IV / V style levels | `LEVEL_SUFFIX_PATTERN` | One regex |
 | Jobs asking for too many years | `MAX_MIN_YEARS`, `MY_YEARS_EXPERIENCE` | Skipped only if every experience requirement is above the number |
+| Jobs that pay too little | `SKIP_LOW_PAY`, `SALARY_IF_NOT_POSTED` | Skipped when the highest pay they state is below yours. No pay stated, or "from $17": kept |
 | Clearance or citizenship | `BLOCKER_PATTERNS`, `NO_BLOCKER_PATTERN` | Regex lists |
 | LinkedIn jobs with many applicants | `MAX_APPLICANTS` (`config/settings.py`) | `None` turns it off |
 

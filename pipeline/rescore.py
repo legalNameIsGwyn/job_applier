@@ -43,7 +43,7 @@ def rescore(failed_only=False, include_filtered=False, url=None, limit=None, ass
     for i, job in enumerate(jobs, start=1):
         label = f"{job['title'][:50]} - {job['company'][:25]}"
  
-        reason = filter_reason(job["title"], job["company"], job["description"])
+        reason = filter_reason(job["title"], job["company"], job["description"], job.get("salary"))
         if reason:
             ui.tag("RESCORE", f"{i}/{len(jobs)} FILTERED  {label}: {reason}")
             save_job(job, {"match_score": 0.0, "matched_skills": [], "gaps": [reason]},

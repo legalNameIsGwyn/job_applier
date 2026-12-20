@@ -166,7 +166,7 @@ def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
     """Filter saved jobs that the current filter rules would have skipped. No model calls.
 
     Checks this profile's scored and failed jobs against filtering.title_company.filter_reason: title, company and, when the
-    job has a saved description, years of experience. Jobs you already have an application for are left alone.
+    job has a saved description, years of experience; and pay. Jobs you already have an application for are left alone.
     A filtered job gets status 'filtered', score 0 and the reason; its description is kept.
     Returns counts: filtered.
     """
@@ -183,7 +183,7 @@ def check_filters(assume_yes=False, show_all=False, db_path=DB_PATH) -> dict:
         for job, score in rows:
             if job.id in applied:
                 continue
-            reason = filter_reason(job.title, job.company, job.description)
+            reason = filter_reason(job.title, job.company, job.description or "", job.salary)
             if reason:
                 found.append((score.id, job.title, job.company, reason, job.job_url))
 

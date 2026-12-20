@@ -376,7 +376,7 @@ yours. Self-test: `python -m tests.job_answers`
 
 | Question about | Answer |
 |---|---|
-| Desired pay | The lowest pay in the posting, or `SALARY_IF_NOT_POSTED` a year when it gives none. Changed to per hour or per year when the question asks for that |
+| Desired pay | The lowest pay in the posting. When `SALARY_IF_NOT_POSTED` (a year) is higher and within the posted range, that instead: $19 - $23 per hour with 45000 ($21.63 an hour) gives $22. Also when no pay is posted. A job whose highest pay is below it is skipped, when scraping and when applying (`SKIP_LOW_PAY` in `config/filter_rules.py`); "from $17" names no highest pay, so it is kept. Changed to per hour or per year when the question asks for that |
 | Working onsite | Yes, up to `ONSITE_DAYS_MAX` days a week. A question that names a place is about the commute, so it is yours |
 | Having worked there before | Yes when the company is in your resume's `experience`, otherwise No |
 | Being a U.S. person | Yes when `work_authorization` in `resume.json` says citizen, permanent resident or green card |

@@ -87,7 +87,7 @@ PAGE_TIMEOUT_MS = 30000    # how long to wait for a page to load
 LEARNED_ANSWERS_FILE = PROJECT_DIR / "data" / "learned_answers.json"  # answers you typed in, remembered
 ASK_ABOUT_UNKNOWN = True   # True = a REQUIRED question with no answer rule is a block: the job is parked in a normal run (PARK_BLOCKED), or you are asked in the terminal (--url, --parked)
 ANSWER_OPTIONAL_FIELDS = False   # True = fill optional fields too, but only from a rule or a learned answer (never asked, never drafted); False = leave every optional field blank
-SALARY_IF_NOT_POSTED = None   # pay questions get the lowest pay in the posting; this much a year when it gives none (None = leave the question for you). Yours goes in your profile.py
+SALARY_IF_NOT_POSTED = None   # the pay you want, a year. Pay questions get the lowest pay in the posting, or this when it is higher and within the posted range, or when no pay is posted (None = leave the question for you). Jobs whose highest pay is below it are skipped (SKIP_LOW_PAY in config/filter_rules.py). Yours goes in your profile.py
 TRAVEL_MAX_PERCENT = None   # most travel to say yes to, e.g. 50 (None = leave travel questions for you). Yours goes in your profile.py
 ONSITE_DAYS_MAX = 5        # most onsite days a week to say yes to (0 = leave those questions for you)
 DRAFT_FREE_TEXT = True     # True = the local model drafts answers to long "why us?" style questions

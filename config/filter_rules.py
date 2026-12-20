@@ -95,5 +95,9 @@ NO_BLOCKER_PATTERN = (
 )
 
 
+# Skip a job when the highest pay it states is below SALARY_IF_NOT_POSTED (your profile.py; compared per year, an hour x 2080).
+# A job that states no pay, or only "from $17", is kept. False = never skip for pay.
+SKIP_LOW_PAY = True
+
 from config.profile_loader import apply_overrides  # noqa: E402
 apply_overrides(globals())

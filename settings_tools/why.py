@@ -31,9 +31,9 @@ def cmd_why(args) -> None:
         reason = filter_reason("", "", args.text)
         if reason:
             blocked = True
-            print(bad("Stage 2 (after the description): " + reason.replace("Filtered: ", "")) + paint(f"   ← {setting('MAX_MIN_YEARS')}", "yellow"))
+            print(bad("Stage 2 (after the description): " + reason.replace("Filtered: ", "")) + paint(f"   ← {setting('SKIP_LOW_PAY' if 'pays at most' in reason else 'MAX_MIN_YEARS')}", "yellow"))
         else:
-            print(good("Stage 2 (after the description): the years of experience asked are allowed"))
+            print(good("Stage 2 (after the description): the years of experience and the pay are fine"))
         try:
             from filtering.hard_blockers import blocked_reason
         except ImportError as e:
@@ -46,7 +46,7 @@ def cmd_why(args) -> None:
             else:
                 print(good("Stage 3 (while scoring): no clearance or citizenship rule matches"))
     else:
-        print(paint("  Add --text \"posting text\" to also test the years-of-experience and clearance rules.", "gray"))
+        print(paint("  Add --text \"posting text\" to also test the years-of-experience, pay and clearance rules.", "gray"))
     print(paint("  Stage 4 (the detailed check: HARD_REQ_KINDS, DROP_ON_MISSING_KINDS) needs the whole posting and the model; it isn't tested here.", "gray"))
     print()
     print(paint("This job would be skipped." if blocked else "Nothing tested here would skip this job.", "white", True))

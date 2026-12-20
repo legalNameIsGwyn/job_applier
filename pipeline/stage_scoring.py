@@ -57,7 +57,7 @@ def score_jobs(todo, doc_min_score: float) -> ScoringResult:
 
         ui.tag("FILTER", f"Checking job: {job['title']}")
         blocker = blocked_reason(job["title"], job["description"])
-        reason = blocker or applicant_reason(row, job) or filter_reason(job["title"], job["company"], job["description"])
+        reason = blocker or applicant_reason(row, job) or filter_reason(job["title"], job["company"], job["description"], job.get("salary"))
         if reason:
             ui.tag("FILTER", f"Removed: {short_reason(reason)}", "bad")
             (save_blocked if blocker else save_filtered)(job, reason)

@@ -4,51 +4,36 @@ Each function returns the answer, or None when it can't be sure: the question is
 and otherwise the job is parked or you are asked. Nothing here guesses.
 """
 
+import math
 import re
 
 import config.apply_settings as _cfg
 from applying.answers.matching import normalize
+from jobinfo.pay_range import money, pay_range, PER_YEAR, stated_pay, units
 from jobinfo.salary import salary_from_text
 
-PER_YEAR = {"hour": 2080, "day": 260, "week": 52, "month": 12, "year": 1}
-_UNITS = [("hour", r"hour|\bhr\b"), ("day", r"\bday\b|daily"), ("week", r"\bweek"), ("month", r"\bmonth"),
-          ("year", r"year|\byr\b|annum|annual")]
 _COMPANY_ENDINGS = r"( (inc|incorporated|llc|llp|lp|ltd|limited|corp|corporation|co|company))+$"
 
 
-def _units(text: str) -> list[str]:
-    return [unit for unit, pattern in _UNITS if re.search(pattern, text, re.IGNORECASE)]
-
-
-def lowest_pay(posted: str) -> tuple[float, str] | None:
-    """("$17 - $22 per hour") -> (17.0, "hour"). None when there is no amount in dollars, or no telling what it is per."""
-    found = re.findall(r"(\d[\d,]*(?:\.\d+)?)\s?([kK])?", posted or "")
-    if not found or re.search(r"CA\$|£|€", posted):
-        return None
-    amount = float(found[0][0].replace(",", ""))
-    if amount < 1000 and any(k for _n, k in found):   # "$80k - $100k", and "$80 - $100k"
-        amount *= 1000
-    units = _units(posted)
-    unit = units[0] if len(units) == 1 else None if units else "hour" if amount <= 200 else "year" if amount >= 15000 else None
-    return (amount, unit) if unit else None
-
-
 def salary_answer(label: str, job: dict, number_only: bool = False) -> str | None:
-    """The lowest pay the posting gives, or SALARY_IF_NOT_POSTED a year. Given per hour or per year when the question says which."""
+    """The lowest pay the posting gives. When you want more (SALARY_IF_NOT_POSTED) and that is within the range it gives, the pay you
+    want. SALARY_IF_NOT_POSTED when no pay is given. Per hour or per year when the question says which."""
+    wanted = getattr(_cfg, "SALARY_IF_NOT_POSTED", None)
     posted = job.get("salary") or salary_from_text(job.get("description") or "")
-    if posted:
-        pay = lowest_pay(posted)
-    else:
-        fallback = getattr(_cfg, "SALARY_IF_NOT_POSTED", None)
-        pay = (float(fallback), "year") if fallback else None
+    pay = stated_pay(posted) if posted else (float(wanted), None, "year") if wanted else None
     if not pay:
         return None
-    amount, unit = pay
-    asked = _units(label)
-    if len(asked) == 1 and asked[0] != unit:
-        amount, unit = amount * PER_YEAR[unit] / PER_YEAR[asked[0]], asked[0]
-    digits = f"{amount:,.2f}" if unit == "hour" and round(amount, 2) != int(amount) else f"{amount:,.0f}"
-    return digits.replace(",", "") if number_only else f"${digits} per {unit}"
+    amount, _high, unit = pay
+    asked = units(label)
+    to = asked[0] if len(asked) == 1 else unit
+    amount *= PER_YEAR[unit] / PER_YEAR[to] if to != unit else 1
+    stated = pay_range(job.get("salary"), job.get("description")) if posted and wanted else None
+    if stated and stated[0] * PER_YEAR[unit] < wanted <= stated[1] * PER_YEAR[unit]:
+        amount, highest = wanted / PER_YEAR[to], stated[1] * PER_YEAR[unit] / PER_YEAR[to]
+        if to == "hour" and math.ceil(amount) <= highest:
+            amount = math.ceil(amount)   # $22, not $21.63
+    text = money(amount, to)
+    return re.sub(r"[$,]", "", text) if number_only else f"{text} per {to}"
 
 
 def _company(name: str) -> str:

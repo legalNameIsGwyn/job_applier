@@ -79,7 +79,7 @@ class Services:
         from filtering.hard_blockers import blocked_reason
         found = []
         for reason in (blocked_reason(job["title"], job["description"]),
-                       filter_reason(job["title"], job["company"], job["description"])):
+                       filter_reason(job["title"], job["company"], job["description"], job.get("salary"))):
             if reason:
                 found.append(_short(reason))
         if posting is not None:   # the applicant count only comes from a page we just read

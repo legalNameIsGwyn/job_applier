@@ -6,6 +6,8 @@ No browser and no model: it only asks the rules in config/answers.py.
 import tempfile
 from pathlib import Path
 
+import filtering.title_company as filters
+from filtering.title_company import filter_reason
 import config.apply_settings as settings
 from applying.answers.engine import Answerer
 
@@ -63,7 +65,26 @@ def main() -> None:
     for options, wanted in [(["0-25%", "Up to 50%"], "Up to 50%"), (["0-25%", "26-75%", "76-100%"], "26-75%"), (["0-10%", "11-25%"], None)]:
         check(f"{much} {options}", ask(much, "select", options), wanted)
     check(f"{much} [typed]", ask(much, "text"), "50%")
+    settings.SALARY_IF_NOT_POSTED = 45000   # $21.63 an hour
+    from_17 = "Great team. Pay: From $17.00 per hour"
+    for posted, text, wanted in [("$19 - $23 per hour", "", "$22 per hour"), ("$18 - $21.80 per hour", "", "$21.63 per hour"), ("$23 - $27 per hour", "", "$23 per hour"),
+                                 ("$40,000 - $50,000 per year", "", "$45,000 per year"), ("$17 per hour", from_17, "$22 per hour"), ("$17 per hour", "", "$17 per hour"),
+                                 ("", "Salary $40k - $60k", "$45,000 per year"), ("$3,000 - $4,000 per month", "", "$3,750 per month")]:
+        check(f"you want $45,000 [{posted or text}]", ask(pay, "text", salary=posted, description=text), wanted)
+    check("asked per year [hourly job]", ask("Desired annual salary", "text", salary="$19 - $23 per hour"), "$45,000 per year")
+    check("asked per hour [yearly job]", ask("Desired hourly pay", "text", salary="$40,000 - $50,000 per year"), "$22 per hour")
+    check("only digits", ask(pay, "text", salary="$40,000 - $50,000 per year", number=True), "45000")
+    skips = lambda salary, text="": bool(filter_reason("Clerk", "Acme", text, salary))
+    for salary, text, wanted in [("$16 - $19 per hour", "", True), ("$19 - $23 per hour", "", False), ("$23 - $27 per hour", "", False), ("$34,594 per year", "", True),
+                                 ("$17 per hour", "Pay: $17.00 per hour", True), ("$17 per hour", from_17, False), ("$17 per hour", "Up to 40 hours. $17+ per hour", False), ("", "", False),
+                                 ("", "Pay: $16.20 - $20.08/Hour", True), ("", "You get a $500 per month stipend", False), ("CA$30,000 per year", "", False)]:
+        check(f"skipped for pay: {salary or 'no pay field'} | {text}", skips(salary, text), wanted)
+    check("before the description is there, one amount isn't judged", (skips("$17 per hour", None), skips("$16 - $19 per hour", None)), (False, True))
+    filters.SKIP_LOW_PAY = False
+    check("SKIP_LOW_PAY = False", skips("$16 - $19 per hour"), False)
+    filters.SKIP_LOW_PAY = True
     settings.SALARY_IF_NOT_POSTED = settings.TRAVEL_MAX_PERCENT = None
+    check("no pay set: nothing is skipped", skips("$16 - $19 per hour"), False)
     check("not set: yours to answer", (ask(pay, "text"), ask("Are you willing to travel?"), ask(much, "text")), (None, None, None))
     print("\nAll job answer checks passed.")
 
