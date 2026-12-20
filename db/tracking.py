@@ -25,14 +25,14 @@ def _best_score():
 
 
 def log_applied(job_url: str, ats: str | None = None, folder: str | None = None, on_date: str | None = None,
-                note: str | None = None, db_path: str = DB_PATH) -> bool:
-    """Start tracking an application (stage 'applied'). False if it was already tracked."""
+                note: str | None = None, db_path: str = DB_PATH, profile_id: int | None = None) -> bool:
+    """Start tracking an application (stage 'applied'). False if it was already tracked. profile_id: None = the active profile."""
     on_date = on_date or today()
     with session_scope(db_path) as s:
         if s.scalar(select(Tracking.id).where(Tracking.job_url == job_url)):
             return False
         job = s.scalar(select(Job).where(Job.job_url == job_url))
-        pid = current_profile_id(s)
+        pid = profile_id or current_profile_id(s)
         score = (s.scalar(select(JobScore.match_score).where(JobScore.job_id == job.id, JobScore.profile_id == pid))
                  if job else None)
         t = Tracking(job_url=job_url, job_id=job.id if job else None, profile_id=pid, stage="applied",

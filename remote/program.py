@@ -42,6 +42,13 @@ def fill(job: dict) -> Window:
     return open_window(f"Hanapply form - {job['title']} - {job['company']}"[:150], ["-m", "remote.send_one", str(job["id"]), "--profile", job["profile"]])
 
 
+def indeed(profile: str, jobs: int, session: str) -> Window:
+    """Start remote/indeed_jobs.py, which prepares Indeed jobs for you to apply to, in a terminal window of its own."""
+    if profile not in profiles():
+        raise ValueError(f"there is no profile called {profile}")
+    return open_window(f"Hanapply Indeed jobs - {profile}", ["-m", "remote.indeed_jobs", "--profile", profile, "--session", session, "--top", str(jobs)])
+
+
 async def draft(job: dict, ask: dict) -> dict:
     """Let the model draft an answer (remote/draft_one.py), out of sight. {"text", "why"}; text None = there is none."""
     child = await asyncio.create_subprocess_exec(

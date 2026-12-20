@@ -168,6 +168,7 @@ Setup and how it works: [docs/discord-bot.md](docs/discord-bot.md)
 | `python -m tools.discord_bot --check` | Signs in, checks it can see and post in the channel, and stops. Posts nothing |
 | `/show` (in Discord) | Which jobs it asks about until the next run: `this run` or `all jobs` (`REMOTE_JOBS` sets what a run does) |
 | `/parked` (in Discord) | Every parked job, and what it waits for |
+| `/indeed` (in Discord) | Goes through Indeed jobs without an employer's link, one at a time: it prepares the documents and answers, you apply on Indeed and tap what happened. Options: `profile`, `jobs` |
 
 ## Tracking: `tools.track`
 `<job>` can be the job's number, its URL, or part of the company or title. Dates: `2026-11-09`, `11/09`, `today`, `tomorrow`, `+7`.

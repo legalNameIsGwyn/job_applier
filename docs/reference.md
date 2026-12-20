@@ -37,7 +37,7 @@ hanapply\
   remote\             the Discord bot: discord_app, messages, program (starting and stopping runs),
                       inbox (questions and answers), settings (token and IDs),
                       send_one (fills one job and submits it once you approve), button_pictures, documents, draft_one,
-                      window (its own terminal)
+                      window (its own terminal), indeed_jobs and indeed_desk (/indeed)
 
   tools\              one file per command: profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,
                       addjob, popups, control, discord_bot, sheet_sync, reset_data, doctor
@@ -57,7 +57,7 @@ hanapply\
 
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
-                      parked_questions, discord_bot, remote_send,
+                      parked_questions, discord_bot, remote_send, indeed_helper,
                       remote_window, missed_questions, drafting, question_pictures (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...

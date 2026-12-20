@@ -23,6 +23,7 @@ from db.models import utcnow
 from db.remote import parked, skip_parked
 from remote import inbox, program, settings
 from remote.documents import attachments
+from remote.indeed_desk import IndeedDesk
 from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE
 from remote.send_one import folder_for
 from runtime import last_run, run_lock, run_log
@@ -103,6 +104,7 @@ class Bot(discord.Client):
         self.told_end: str = state.get("told_end") or ""       # the run whose jobs you have been through
         self.touched = 0.0                                     # when you last did something with the current job
         self.just_started = True
+        self.indeed = IndeedDesk(self)        # /indeed: jobs you apply to yourself
 
     def add_commands(self) -> None:
         @self.tree.error
@@ -137,6 +139,12 @@ class Bot(discord.Client):
         @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all")])
         async def show(interaction: discord.Interaction, jobs: app_commands.Choice[str]) -> None:
             await self.choose_jobs(interaction, jobs.value)
+
+        @self.tree.command(name="indeed", description="Go through Indeed's own jobs: you apply, I prepare the documents and keep track")
+        @app_commands.describe(profile="Whose jobs", jobs="Most jobs to prepare (10 if you leave it out)")
+        @app_commands.choices(profile=names)
+        async def indeed(interaction: discord.Interaction, profile: app_commands.Choice[str], jobs: app_commands.Range[int, 1, 50] = 10) -> None:
+            await self.indeed.begin(interaction, profile.value, jobs)
 
         @self.tree.command(name="parked", description="Every parked job, and what it waits for")
         async def parked_command(interaction: discord.Interaction) -> None:
@@ -175,6 +183,7 @@ class Bot(discord.Client):
         run_log.log("DISCORD", "started", channel=self.channel_id)
         if not self.watch.is_running():
             self.watch.start()
+        self.indeed.follow()   # goes on with /indeed, if it was on when the bot stopped
 
     async def give_up(self, why: str) -> None:
         self.problem = why
@@ -196,7 +205,7 @@ class Bot(discord.Client):
                 await self.tell_run_ended()
                 await self.tidy_old_posts()
                 self.look_for_run()
-                if self.filling is None:
+                if self.filling is None and not self.indeed.on:   # one thing at a time: parked jobs wait until /indeed is done
                     await self.ask_next()
                     await self.tell_run_done()
             except Exception as e:   # Discord or the internet is away, or the database is busy: try again next round
@@ -335,6 +344,8 @@ class Bot(discord.Client):
         if interaction.type is not discord.InteractionType.component:
             return
         parts = str((interaction.data or {}).get("custom_id", "")).split(":")
+        if parts[0] == "indeed" and len(parts) == 4:
+            return await (self.indeed.tapped(interaction, parts[1], int(parts[2]), parts[3]) if self.allowed(interaction) else self.refuse(interaction))
         if parts[0] != "hanap" or len(parts) < 5:
             return
         if not self.allowed(interaction):
@@ -628,6 +639,8 @@ class Bot(discord.Client):
             return await self.refuse(interaction)
         if self.filling is not None:
             return await interaction.response.send_message(self.stop_form())
+        if self.indeed.on and not program.runs():
+            return await interaction.response.send_message(self.indeed.stop())
         view = self.hard_stop()
         await interaction.response.send_message(self.stop_run(), **({"view": view} if view else {}))
 
@@ -643,6 +656,8 @@ class Bot(discord.Client):
             return await self.refuse(interaction)
         lines = [plain(line, 350) for line in program.status()] + [f"{len(self.waiting())} parked job(s) to go through with you, {len(self.later)} set to Later",
                                                                        f"Asking about: only the jobs of the newest run ({self.older()} older ones wait)" if self.only_run and self.run_seen else "Asking about: all parked jobs"]
+        if self.indeed.on:
+            lines.append("/indeed is on: parked jobs wait until you are through with it")
         await interaction.response.send_message("\n".join(lines)[:2000], ephemeral=True)
 
     async def show_next(self, interaction) -> None:
@@ -650,6 +665,8 @@ class Bot(discord.Client):
             return await self.refuse(interaction)
         if self.filling is not None:
             return await interaction.response.send_message("I'm filling a form for you. The next job comes after it.", ephemeral=True)
+        if self.indeed.on:
+            return await self.indeed.show_again(interaction)
         if self.current:
             await self.edit(self.current["message"], "Moved down.")
             self.current = None

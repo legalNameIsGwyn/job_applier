@@ -128,6 +128,29 @@ see the filled form first, with the name of the button you picked, and it is pre
 - Is it only a button to the next page? Press it in the browser on your computer, then tap **Done, look again**.
 - If the button changes after you picked it, you are asked again.
 
+## Indeed's own jobs: `/indeed`
+
+Some Indeed jobs have no employer's link: you can only apply on Indeed, which doesn't let a program in. You apply to those yourself,
+on your phone or in your own browser, and the bot does the rest. It never opens Indeed.
+
+`/indeed` takes a profile, and `jobs` (the most to prepare, 10 if you leave it out). It picks the same jobs a run would: at least `MIN_SCORE`,
+scored in the last `STALE_AFTER_DAYS` days, and not handled yet. A terminal window makes the documents, one job ahead of you.
+You get one job at a time, best score first: its resume and cover letter, the link, and answers to the usual questions to copy.
+Those come only from your rules and saved answers (`config\answers.py`); the list of questions is `USUAL` in `remote\indeed_jobs.py`.
+Apply, check everything, send it, then tap:
+
+| Button | What happens |
+|---|---|
+| **I applied** | Recorded as applied and tracked |
+| **Later** | Nothing is recorded. The next `/indeed` offers it again |
+| **It's closed** | Recorded as closed |
+| **It's on the employer's site** | You paste that link, and a normal run can fill the job |
+| **Skip this job** | It asks once more, then takes the job off the list for good |
+| **Stop for now** | Ends `/indeed`, like `/stop` |
+
+The bot can't see whether you really applied: it believes your tap. Parked jobs wait until you are through. `/next` shows the job again.
+The buttons keep working after the window is closed. The sheet is updated as you go, or when the run that is going ends.
+
 ## Starting and stopping a run
 
 `/start` runs `apply.py --full-auto`, with the profile you pick. `jobs` is the most it opens per round. With `scrape` on it also looks
@@ -142,12 +165,14 @@ own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right n
 | `/next` | Shows the current job again, or brings back the ones you set to Later |
 | `/show` | `this run` or `all jobs`: which jobs you are asked about, until the next run |
 | `/parked` | Every parked job, and what it waits for |
+| `/indeed` | Goes through Indeed's own jobs: you apply, it prepares the documents and keeps track |
 | `/start` | Starts a run |
 | `/stop` | Stops the form being filled at once. Otherwise the run finishes the job it is on, then ends |
 | `/status` | What is running, today's counts, which jobs you are asked about, and whether runs may submit |
 
 ## If something is wrong
 
+- **The sheet isn't updated, or `/indeed` says openpyxl isn't installed:** run `python -m pip install -r requirements.txt` with the Python that runs the bot.
 - **It says the token is refused:** reset it in the Developer Portal and save the new one.
 - **It can't open the channel, or isn't allowed to post:** add the bot to the private channel and check its permissions there.
 - **"That message is out of date":** the job was tried again since. Use the newest message, or `/next`.
@@ -157,4 +182,4 @@ own. **Stop the run** or `/stop` lets it finish the job it is on; **Stop right n
 All of them are in `data\`, which stays out of git: `discord_token.txt`, `discord.json` (the two IDs) and `discord_messages.json`
 (which message shows which job), and `last_run.json` (when the newest run started). `question_pictures\` holds the pictures of parked
 jobs, until a job is done or skipped. `remote\` holds the pictures of each job's last try, with your answers in them,
-and `windows\` the notes between the bot and its terminal windows.
+`remote\indeed\` and `discord_indeed.json` hold where `/indeed` is, and `windows\` the notes between the bot and its terminal windows.
