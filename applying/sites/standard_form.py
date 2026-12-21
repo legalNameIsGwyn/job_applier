@@ -16,7 +16,7 @@ from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.report import BOX_LEFT, DRAFTED, Report, set_doubts_aside
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field, tick as tick_box
 from applying.sites.form_scan_js import BESIDE_JS
-from applying.sites.phone_box import only_country_code, type_number, with_country_code
+from applying.sites.phone_box import asks_for_code, only_country_code, type_number, with_country_code
 from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file, scan
 from applying.submit import checkbox_rules, policy
 from runtime import pacing, run_log
@@ -143,9 +143,9 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                     run_log.log("FORM", "skip", field=label, why="a rule says leave it blank")
                 return
 
-            if country_code:
-                value = with_country_code(country_code, value)
-                run_log.log("FORM", "only a country code was there", field=label, found=country_code)
+            if country_code or asks_for_code(f):
+                value = with_country_code(country_code or "+1", value)
+                run_log.log("FORM", "phone box with a country code", field=label, found=country_code or None)
                 type_number(loc(f["id"]), value)
             else:
                 set_field(frame, f, value)

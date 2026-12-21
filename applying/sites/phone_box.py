@@ -9,11 +9,22 @@ import re
 
 _PHONE = re.compile(r"phone|mobile|\bcell\b|\btel\b|telephone", re.I)
 _NOT_THE_NUMBER = re.compile(r"country|code|\bext\b|extension|type", re.I)
+_WITH_CODE = re.compile(r"\b(with|incl(uding|ude|\.)?)\s+(the |your |a )?country code", re.I)   # "Phone number with country code"
+
+
+def _is_number_box(f: dict) -> bool:
+    label = _WITH_CODE.sub("", f["label"])
+    return f["kind"] == "text" and bool(_PHONE.search(label)) and not _NOT_THE_NUMBER.search(label)
+
+
+def asks_for_code(f: dict) -> bool:
+    """True when the question itself wants the country code in front of the number."""
+    return _is_number_box(f) and bool(_WITH_CODE.search(f["label"]))
 
 
 def only_country_code(f: dict) -> bool:
     """True when a scanned field is a phone box with something in it, but no number yet."""
-    if f["kind"] != "text" or not _PHONE.search(f["label"]) or _NOT_THE_NUMBER.search(f["label"]):
+    if not _is_number_box(f):
         return False
     value = f["value"].strip()
     return bool(value) and not re.search(r"[a-z]", value, re.I) and len(re.sub(r"\D", "", value)) <= 3

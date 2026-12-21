@@ -22,6 +22,8 @@ PHONE_FORM = """
 <label for=c>Home phone</label><input id=c value="(___) ___-____">
 <label for=d>Work phone</label><input id=d value="+1 804 555 9999">
 <label for=e>Phone country code</label><input id=e value="+1">
+<label for=f>Phone<span>*</span> <span>Required</span></label><input id=f type=tel aria-label="Phone number with country code">
+<label for=g>Fax</label><input id=g aria-label="Phone number with country code">
 """
 
 
@@ -129,6 +131,8 @@ def test_phone(page) -> None:
     _check("an empty mask gets the number", page.input_value("#c"), "757-555-0123")
     _check("a number that is already there is kept", page.input_value("#d"), "+1 804 555 9999")
     _check("a country code box is left alone", page.input_value("#e"), "+1")
+    _check("a * only on the visible label counts, and the code is added when asked for", page.input_value("#f"), "+1 757-555-0123")
+    _check("without a * it stays optional", page.input_value("#g"), "")
     _check("nothing is left for you", report.attention, [])
 
 

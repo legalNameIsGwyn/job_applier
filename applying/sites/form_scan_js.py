@@ -121,7 +121,8 @@ SCAN_JS = r"""
     labelElement = null;
     const own = ownLabel(c);
     const raw = own || groupLabel([c]) || c.getAttribute('placeholder') || c.name || '';
-    const required = c.required || c.getAttribute('aria-required') === 'true' || /[*✱]/.test(raw) || REQUIRED_WORD.test(raw)
+    const shownLabel = own && !boxy && labelOf(c) ? txt(labelOf(c)) : '';   // aria-label can hide it: "Phone number with country code" on a box titled "Phone *"
+    const required = c.required || c.getAttribute('aria-required') === 'true' || [raw, shownLabel].some(t => /[*✱]/.test(t) || REQUIRED_WORD.test(t))
       || styledRequired(own ? labelOf(c) : labelElement);
     let label = boxy || t === 'file' ? clean(raw) : nameLabel(c, aroundLabel([c], clean(raw)));
 
