@@ -27,7 +27,7 @@ def wants_again(reply: str) -> bool:
 def keep_filling(page, ats: str, answerer, resume_file, letter_file, ask, show, show_report, settings: dict,
                  here: bool = True) -> str:
     """Fill from the page that is showing. Returns the filler's outcome ("review", "stopped" or "noform"). You are here,
-    so it asks instead of parking the job (here=False: you are on Discord, so a question still parks it)."""
+    so it asks instead of parking the job (here=False: you are on Discord, and asked there)."""
     run_log.log("APPLY", "filling again from this page", ats=ats, url=page.url)
     if ats == "workday":
         from applying.sites.workday import run_application

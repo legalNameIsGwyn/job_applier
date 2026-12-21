@@ -89,7 +89,9 @@ model then writes an answer from your resume, the posting and your note. This ca
 
 ## Filling and approving
 
-When everything is answered, tap **Fill it and show me**. Nothing is filled before that tap. The form is filled
+When everything is answered, tap **Fill it and show me**. Nothing is filled before that tap. When a page then has a question
+it can't answer, **the browser stays open**: you get the question right away, and **Go on with the form** fills the rest of that same page
+and continues. It waits `REMOTE_HELP_MINUTES` (30) after your last answer, then the job stays parked with its questions. The form is filled
 again with your answers in a terminal window of its own, where you can watch it, and you get pictures of it
 and the full list of answers as `answers.txt`. The message above it has the resume and cover letter that were attached, as the files the site got
 and as text you can read in Discord.

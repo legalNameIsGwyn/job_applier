@@ -33,6 +33,14 @@ class Report:
     blanks: list = field(default_factory=list)       # required fields left blank (label, kind, options, the scanned field)
     doubts: list = field(default_factory=list)       # (label, why): remarks of the answer review, and drafts when you approve the form yourself. They don't stop the form
     questions: list = field(default_factory=list)    # required questions nothing could answer (label, kind, options): the job parks
+    again: bool = False                              # you answered its questions, and the same page was filled once more
+
+    def settle(self) -> None:
+        """The page is filled again: what it still needs is in the next report. What the model wrote stays marked here."""
+        self.again = True
+        self.questions.clear()
+        self.blanks.clear()
+        self.attention[:] = [a for a in self.attention if is_doubt(a[1])]
 
 
 def open_questions(pages: list) -> list[dict]:

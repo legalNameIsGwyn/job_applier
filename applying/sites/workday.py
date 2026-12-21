@@ -191,11 +191,13 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         run_log.log("WORKDAY", "page", title=title or "(untitled)", url=page.url, same_as_last=bool(repeats))
         show(f"\n  --- Workday page: {title or '(untitled)'} ---")
 
-        report = fill_form(page, answerer, resume_file, letter_file)
-        run_log.log("WORKDAY", "page filled", title=title or "(untitled)", filled=len(report.filled), needs_you=len(report.attention))
-        if show_report:
-            show_report(report)
-        stop_for_questions(report)
+        while True:
+            report = fill_form(page, answerer, resume_file, letter_file)
+            run_log.log("WORKDAY", "page filled", title=title or "(untitled)", filled=len(report.filled), needs_you=len(report.attention))
+            if show_report:
+                show_report(report)
+            if not stop_for_questions(report, answerer):   # you answered: the same page once more
+                break
 
         if _at_review(page):
             show("  Reached the Review page. Check everything, then submit it yourself.")

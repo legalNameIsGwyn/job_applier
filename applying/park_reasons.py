@@ -62,12 +62,13 @@ class SentByYou(Exception):
     """You finished and submitted the application yourself while the filler was waiting for you."""
 
 
+_asker = None    # asker(report, answerer): shows you a page's questions while the browser stays open. True = fill that page again
 _helper = None   # helper(reason, detail, sent): asks you for help and waits (remote/send_one.py); None = nobody to ask
 
 
-def set_helper(helper) -> None:
-    global _helper
-    _helper = helper
+def set_helper(helper, asker=None) -> None:
+    global _helper, _asker
+    _helper, _asker = helper, asker
 
 
 def can_help() -> bool:
@@ -82,11 +83,16 @@ def get_help(reason: str, detail: str = "", sent: bool = False) -> None:
         raise Blocked(reason, detail)
 
 
-def stop_for_questions(report) -> None:
+def stop_for_questions(report, answerer) -> bool:
     """After a page was filled: raise Blocked when it has required questions nothing could answer, naming all of them.
-    (fill_form only collects them in a run that parks jobs; when you are present you were asked.)"""
+    (fill_form only collects them in a run that parks jobs; when you are present you were asked.)
+    When a form is filled from Discord you are asked there first, with the page still open: True = you answered, fill it again."""
+    if _asker is not None and _asker(report, answerer):
+        report.settle()
+        return True
     if report.questions:
         raise Blocked(UNKNOWN_QUESTION, "; ".join(" ".join(q["label"].split())[:120] for q in report.questions)[:400])
+    return False
 
 
 def stop_or_ask(reason: str, prompt: str, ask, detail: str = "") -> str:

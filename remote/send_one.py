@@ -3,10 +3,11 @@
 The Discord bot starts it as a program of its own:  python -m remote.send_one APPLICATION_ID --profile NAME
 They talk through two small files in data/remote/APPLICATION_ID/:
 
-    state.json    written here: "filling", "help" (a page needs you), "choose" (which button submits?), "waiting" (with the
+    state.json    written here: "filling", "questions" (it waits for your answers, which the bot saves in the database),
+                  "help" (a page needs you), "choose" (which button submits?), "waiting" (with the
                   screenshots and answers), "done"
     reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent | drop for
-                  help, or the number of the button you picked
+                  help and questions, or the number of the button you picked
 
 Every question to you has a new random token, so a tap on an older message can't approve a newer form. No reply within
 REMOTE_APPROVAL_MINUTES, a reply with another token, or a crash all mean the same: nothing is submitted.
@@ -21,12 +22,14 @@ from types import SimpleNamespace
 
 import config.apply_settings as _cfg
 import db.tracking as tracking
+from applying.answers.learned import load_learned
 from applying.browser import open_profile
 from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FILL_ERROR, NoAnswer, SentByYou, set_helper, SIGN_IN, SUBMIT_NO_BUTTON, TRY_AGAIN
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILL_ERROR, NoAnswer, SentByYou, UNKNOWN_QUESTION, set_helper, SIGN_IN, SUBMIT_NO_BUTTON, TRY_AGAIN
 from applying.sign_in import mark
+from applying.report import open_questions
 from applying.submit.find_button import set_picked
 from config.apply_settings import CHECK_STILL_OPEN
 from db.active_profile import active_profile_name, select_profile
@@ -34,7 +37,7 @@ from db.apply_queries import parked_jobs
 from db.remote import parked
 from db.writes import init_db, record_application, record_parked
 from documents.naming import job_folder
-from remote import settings
+from remote import inbox, settings
 from remote.button_pictures import find_buttons, take_pictures
 from runtime import daily_limits, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_STOPPED
@@ -68,10 +71,12 @@ def take_shots(page, folder: Path, name: str) -> list[str]:
 def answer_list(pages: list) -> list[dict]:
     """Every answer on every page, in full."""
     found = []
-    for number, report in enumerate(pages, 1):
+    number = 1
+    for report in pages:
         full = {e["label"]: e.get("shown", e["value"]) for e in report.entries}
         found += [dict(page=number, label=label, value=full.get(label, value), source=source) for label, value, source in report.filled]
         found += [dict(page=number, label="File attached", value=name, source="file") for name in report.uploaded]
+        number += not report.again   # the same page, filled once more after your answers
     return found
 
 
@@ -141,8 +146,47 @@ class Approval:
         self.follow_tab()
         return True
 
-    def reply_to_help(self) -> str | None:
-        say = self.wait(self.help_minutes)
+    def questions(self, report, answerer) -> bool:
+        """The page has questions nothing could answer: ask you in Discord while it stays open. True = fill it again.
+        Raises Blocked when you say later or skip, or don't answer in time: the questions stay with the parked job."""
+        found = open_questions([report])
+        job = next(iter(parked(self.app_id)))
+        items = inbox.questions({**job, "questions": found}, answerer.learned_file)
+        if inbox.next_open(items) is None:
+            if not report.questions:
+                return False   # nothing to ask about
+            detail = "; ".join(" ".join(q["label"].split())[:80] for q in report.questions)[:300]   # not one for Discord, or your answer didn't fit in the form
+            if not self.help(FIELDS_NEED_YOU, detail, False):
+                raise Blocked(UNKNOWN_QUESTION, detail)
+        else:
+            detail = "; ".join(" ".join(i["label"].split())[:120] for i in items if i["here"] and i["answer"] is None)[:400]
+            record_parked(job["job_url"], UNKNOWN_QUESTION, detail, questions=found)
+            ui.tag("DISCORD", "This page has questions for you. Answer them in Discord: the form stays open and goes on from here.", "warn")
+            self.token = secrets.token_hex(8)
+            self.state("questions")
+            try:
+                say = self.reply_to_help(lambda: parked(self.app_id)[0]["given"])   # as long as you keep answering, it keeps waiting
+            except Exception as e:   # you closed the window
+                if isinstance(e, SentByYou):
+                    raise
+                run_log.log("REMOTE", "window gone while asking", error=type(e).__name__)
+                raise Blocked(UNKNOWN_QUESTION, detail) from e
+            if say != "go":
+                raise (NoAnswer if say is None else Blocked)(UNKNOWN_QUESTION, detail)
+        answerer.job["given"] = parked(self.app_id)[0]["given"]
+        answerer.learned = load_learned(answerer.learned_file)
+        if self.shots:
+            self.shots.pop()   # the page gets a new picture
+        return True
+
+    def reply_to_help(self, renewed=lambda: None) -> str | None:
+        """Your reply, or None when the time is up. The time starts again when renewed() has changed."""
+        before = renewed()
+        while True:
+            say, now = self.wait(self.help_minutes), renewed()
+            if say is not None or now == before:
+                break
+            before = now
         run_log.log("REMOTE", "help answered", application=self.app_id, say=say)
         self.token = ""
         self.state("filling")
@@ -189,8 +233,8 @@ class Approval:
     def state(self, state: str, **more) -> None:
         settings.write("state.json", {"token": self.token, "state": state, **more}, self.folder)
 
-    def page_filled(self, page, number: int) -> None:
-        self.shots.append(take_shots(page, self.folder, f"page{number}"))
+    def page_filled(self, page) -> None:
+        self.shots.append(take_shots(page, self.folder, f"page{len(self.shots) + 1}"))
 
     def __call__(self, page, pages: list) -> bool:
         if self.shots:
@@ -237,14 +281,11 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
     ui.job_head(job["title"], job["company"], link)
     started, context = time.time(), open_context()
     try:
-        count = [0]
-
         def filled(report) -> None:
             print_report(report)
-            count[0] += 1
-            approval.page_filled(approval.page, count[0])
+            approval.page_filled(approval.page)
         tabs = SimpleNamespace(new_page=lambda: approval.new_page(context))
-        set_helper(approval.help)
+        set_helper(approval.help, approval.questions)
         try:
             status = apply_to_job(tabs, job, link, ats, ask=lambda prompt="": "", show_report=filled, approve=approval)
         except SentByYou:

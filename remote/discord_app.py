@@ -352,7 +352,7 @@ class Bot(discord.Client):
 
     def card(self, job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> dict:
         """The message about a job, with the picture of the question it shows or of the page it is stuck on."""
-        embed, view = job_message(job, items, number, waiting, note)
+        embed, view = job_message(job, items, number, waiting, note, is_open=bool(self.open_token(job["id"])))
         number = inbox.next_open(items) if number is None else number
         if number is not None:
             picture = question_pictures.picture_of(job["job_url"], items[number]["key"])
@@ -423,8 +423,13 @@ class Bot(discord.Client):
         job, items = await self.load(interaction, app_id, version, number if action in ("pick", "menu", "draft", "type", "note") else None)
         if job is None:
             return
-        if self.filling == app_id:
+        token = self.open_token(app_id)
+        if self.filling == app_id and not token:
             await interaction.response.send_message("I'm filling that one right now.", ephemeral=True)
+        elif token and action in ("fill", "later", "skipyes"):   # its form is open and waits for this
+            if action == "fill" and inbox.next_open(items) is not None:
+                return await self.show(interaction, job, items, None)
+            await self.reply_to_form(interaction, app_id, token, {"fill": "go", "later": "stop", "skipyes": "drop"}[action], wanted="questions")
         elif action in ("pick", "menu"):
             choice = int(parts[5] if action == "pick" else interaction.data["values"][0])
             await self.answer(interaction, app_id, version, number, items[number]["choices"][choice])
@@ -462,6 +467,12 @@ class Bot(discord.Client):
             await interaction.response.edit_message(content="Skipped." if done else "It isn't parked any more.", view=None)
             self.soon()
 
+    def open_token(self, app_id: int) -> str:
+        """The token of a form that is open in the browser and waits for your answers, or ""."""
+        state = settings.read("state.json", folder_for(app_id)) if self.filling == app_id else {}
+        waits = state.get("state") == "questions" and settings.read("reply.json", folder_for(app_id)).get("token") != state["token"]
+        return state["token"] if waits else ""
+
     # ---- drafting
     def questions(self, job: dict) -> list[dict]:
         """The job's questions, with the drafts you asked for."""
@@ -476,7 +487,7 @@ class Bot(discord.Client):
         job, items = await self.load(interaction, app_id, version, number)
         if job is None:
             return
-        if self.drafting or self.filling == app_id:
+        if self.drafting or (self.filling == app_id and not self.open_token(app_id)):
             return await interaction.response.send_message("I'm still writing another draft. Try again in a moment." if self.drafting else "I'm filling that one right now.", ephemeral=True)
         self.drafting, item = True, items[number]
         try:
@@ -520,7 +531,7 @@ class Bot(discord.Client):
         job, items = await self.load(interaction, app_id, version, number)
         if job is None:
             return
-        if self.filling == app_id:
+        if self.filling == app_id and not self.open_token(app_id):
             return await interaction.response.send_message("I'm filling that one right now, so this wasn't saved.", ephemeral=True)
         if inbox.save_answer(job, items[number], text) is None:
             return await self.show(interaction, job, items, number, "⚠️ That isn't one of the choices, so nothing was saved.")
@@ -610,7 +621,7 @@ class Bot(discord.Client):
             self.form, asked, token = program.fill(job), [], ""
             while self.form.poll() is None:
                 state = settings.read("state.json", folder_for(app_id))
-                if state.get("state") in ("waiting", "help", "choose") and state["token"] != token:
+                if state.get("state") in ("waiting", "help", "choose", "questions") and state["token"] != token:
                     token = state["token"]
                     asked.append(await self.ask_about_form(job, state))
                 await asyncio.sleep(FORM_SECONDS)
@@ -641,7 +652,11 @@ class Bot(discord.Client):
         await self.channel.send(text, files=picture)
 
     async def ask_about_form(self, job: dict, state: dict):
-        """A page that needs you, or the filled form to approve."""
+        """A page that needs you, its questions, or the filled form to approve."""
+        if state["state"] == "questions":
+            job = next(iter(parked(job["id"])))   # the questions were saved with it just now
+            run_log.log("DISCORD", "asking, the form stays open", job=job["job_url"], questions=len(job["questions"]))
+            return await self.ping(**self.card(job, self.questions(job)))
         folder = folder_for(job["id"])
         files = [discord.File(str(folder / name)) for name in state["shots"] if (folder / name).exists()]
         if state["state"] == "help":
@@ -664,9 +679,10 @@ class Bot(discord.Client):
         except Exception as e:   # you can still approve: the names are in the list of answers
             run_log.log("ERROR", "documents not shown", job=job["job_url"], error=type(e).__name__)
 
-    async def reply_to_form(self, interaction, app_id: int, token: str, say: str, number: int = 0) -> None:
+    async def reply_to_form(self, interaction, app_id: int, token: str, say: str, number: int = 0, wanted: str = "") -> None:
         """Your tap under a form. It counts only for the question it was shown for, once."""
-        wanted, text = REPLIES[say]
+        usual, text = REPLIES[say]
+        wanted = wanted or usual
         folder = folder_for(app_id)
         state = settings.read("state.json", folder)
         is_there = state.get("state") == wanted or (wanted == "help" and state.get("state") == "choose")

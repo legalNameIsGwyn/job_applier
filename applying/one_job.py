@@ -146,9 +146,11 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 if closed_in_text(body[:3000]):
                     warn("The page mentions the job being closed or unavailable. Check before filling in more.")
                 form_found = True
-                report = fill_form(frame, answerer, resume_file, letter_file)
-                capture(report)
-                stop_for_questions(report)
+                while True:
+                    report = fill_form(frame, answerer, resume_file, letter_file)
+                    capture(report)
+                    if not stop_for_questions(report, answerer):
+                        break
         if approve is not None:
             while True:   # once more each time you say: it wasn't sent, fix it
                 while True:

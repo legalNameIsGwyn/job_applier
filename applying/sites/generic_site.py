@@ -126,11 +126,14 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
 
         run_log.log("GENERIC", "page", step=step, url=page.url, same_as_last=bool(stuck))
         show(f"\n  --- Page {step} of the application ---")
-        report = fill_form(frame, answerer, resume_file, letter_file)
-        run_log.log("GENERIC", "page filled", step=step, filled=len(report.filled), needs_you=len(report.attention))
-        if show_report:
-            show_report(report)
-        stop_for_questions(report)
+        while True:
+            report = fill_form(frame, answerer, resume_file, letter_file)
+            run_log.log("GENERIC", "page filled", step=step, filled=len(report.filled), needs_you=len(report.attention))
+            if show_report:
+                show_report(report)
+            if not stop_for_questions(report, answerer):
+                break
+            frame = find_form_frame(page, visible_only=True) or frame   # you answered: the same page once more
 
         clear_popups(page, ask)
         next_button, final = forward_buttons(page)

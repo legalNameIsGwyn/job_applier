@@ -35,6 +35,7 @@ PAGES = {
     "two": f"""<div id=app>{FORM}<button onclick="app.innerHTML = document.getElementById('second').innerHTML">Next</button></div>
         <template id=second><label for=z>Zip code *</label><input type=text id=z><label for=c>City *</label><input type=text id=c><label for=m>Email *</label>
         <input type=email id=m><button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
+    "boxed": FORM.split("<label for=p>")[0] + f"<label><input type=checkbox id=b required> I can lift 50 lbs *</label><button onclick=\"fetch('/sent'); {DONE}\">Submit application</button>",
     "silent": FORM + "<button onclick=\"fetch('/sent')\">Submit application</button>",
     "picky": FORM + f"""<label for=ph>Phone</label><input type=tel id=ph><p id=err></p><button onclick="fetch('/sent');
         if (ph.value) {{ {DONE} }} else {{ err.textContent = 'Phone can\\'t be blank'; ph.required = true }}">Submit application</button>""",
@@ -85,7 +86,7 @@ def main() -> None:
         browser = p.chromium.launch(headless=True)
         number = [0]
 
-        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop", help_minutes=0.4, sign_in=True):
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop", help_minutes=0.4, sign_in=True, answers=lambda state, app_id: "stop"):
             """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
             number[0] += 1
             url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
@@ -108,6 +109,12 @@ def main() -> None:
                         seen.setdefault("help", []).append((state["reason"], state["sent"], len(state["shots"])))
                         word = helper(state, folder)
                         if word:   # None = you don't answer
+                            settings.write("reply.json", {"token": state["token"], "say": word}, folder)
+                    if state.get("state") == "questions" and state["token"] not in helped:
+                        helped.add(state["token"])
+                        seen.setdefault("questions", []).append([q["label"] for q in db_remote.parked(app_id, db)[0]["questions"]])
+                        word = answers(state, app_id)
+                        if word:
                             settings.write("reply.json", {"token": state["token"], "say": word}, folder)
                     if state.get("state") == "choose" and state["token"] not in helped:
                         helped.add(state["token"])
@@ -178,6 +185,39 @@ def main() -> None:
             for kind in ("nobutton", "twobuttons"):
                 result, job, sent, seen, _f = attempt(kind, say("yes"), ats="greenhouse")
                 check(f"{kind}: you aren't asked, nothing is clicked", (result["result"], "token" in seen, job["reason"], sent), ("parked", False, "Submit button not found", 0))
+
+        def questions() -> None:
+            def answer(value, key="parking space number"):
+                def give(state, app_id):
+                    db_remote.save_given(app_id, key, value, db)
+                    return "go"
+                return give
+            for kind in ("one", "two"):
+                result, job, sent, seen, folder = attempt(kind, say("yes"), given=False, ats="greenhouse" if kind == "one" else "adp", answers=answer("7"))
+                check(f"{kind}: a question: asked while the form stays open, then it goes on from there", (seen["questions"], result["result"], job["status"], sent), ([["Parking space number"]], "applied", "applied", 1))
+                shown = {a["label"]: (a["value"], a["page"]) for a in seen["answers"]}
+                check(f"{kind}: your answer is in, nothing was typed twice", (shown["Parking space number"], len([a for a in seen["answers"] if a["label"] == "Full Name"])), (("7", 1), 1))
+                check(f"{kind}: one set of pictures per page", (len(seen["shots"]), all((folder / s).stat().st_size > 1000 for s in seen["shots"])), (3 if kind == "one" else 2, True))
+                if kind == "two":
+                    check("two: the next page is still page 2", shown["City"][1], 2)
+            result, job, sent, seen, _f = attempt("boxed", say("yes"), given=False, answers=answer("Yes", "i can lift 50 lbs"))
+            check("a required box is asked too", (seen["questions"], result["result"], sent), ([["I can lift 50 lbs"]], "applied", 1))
+            for word, flags in (("stop", (True, False)), ("drop", (False, True)), (None, (False, False))):
+                result, job, sent, seen, _f = attempt("one", say("yes"), given=False, answers=lambda *a: word, help_minutes=0.4 if word else 0.03)
+                check(f"asked, and you say {word}: parked with the question", (result["result"], [q["label"] for q in job["questions"]], result["later"], result["skip"], sent), ("parked", ["Parking space number"], *flags, 0))
+
+            def closed(self, minutes):
+                raise RuntimeError("Target page, context or browser has been closed")
+            real, send_one.Approval.wait = send_one.Approval.wait, closed
+            try:
+                result, job, sent, seen, _f = attempt("one", say("yes"), given=False)
+            finally:
+                send_one.Approval.wait = real
+            check("you closed the window while it asked: the question is kept", (job["reason"], [q["label"] for q in job["questions"]], sent), ("unknown required question", ["Parking space number"], 0))
+            clock = send_one.Approval("x", base, 1, 1)
+            rounds, changes = [], iter([{}, {"a": "1"}, {"a": "1", "b": "2"}, {"a": "1", "b": "2"}])
+            clock.wait = lambda minutes: rounds.append(minutes)
+            check("while you keep answering, it keeps waiting", (clock.reply_to_help(lambda: next(changes)), len(rounds)), (None, 3))
 
         def pick() -> None:
             number = lambda words: lambda state: next(str(b["n"]) for b in state["buttons"] if b["text"] == words)
@@ -265,7 +305,7 @@ def main() -> None:
                 result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: say_after)
                 check(f"a security code after Submit, then you say {say_after}", (result["result"], job["status"], [h[1] for h in seen["help"]], sent), (*wanted, [True], 1))
 
-        checks = [approved, refused, silence, elsewhere, unfinished, pick, unconfirmed, rejected, sign_in, missing, code]
+        checks = [approved, refused, silence, elsewhere, unfinished, questions, pick, unconfirmed, rejected, sign_in, missing, code]
         try:
             for one in checks:
                 if not only or one.__name__ in only:

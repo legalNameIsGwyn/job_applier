@@ -94,24 +94,27 @@ def run_view(now: bool = False) -> discord.ui.View:
     return view
 
 
-def job_message(job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "") -> tuple[discord.Embed, discord.ui.View]:
-    """The one job you are asked about. number = the question to show; None = the first without an answer, if there is one."""
+def job_message(job: dict, items: list[dict], number: int | None = None, waiting: int = 0, note: str = "", is_open: bool = False) -> tuple[discord.Embed, discord.ui.View]:
+    """The one job you are asked about. number = the question to show; None = the first without an answer, if there is one.
+    is_open: its form is open in the browser and goes on once you answered."""
     view = discord.ui.View(timeout=None)
     number = inbox.next_open(items) if number is None else number
     here = [n for n, i in enumerate(items) if i["here"]]
     parts = [f"**{plain(job['company'], 100)}** · score {job['score']:g} · {job['profile']}"] + ([note] if note else [])
+    if is_open:
+        parts.append("The form is open in the browser and waits for your answers.")
     if number is not None:
         parts.append(f"Question {here.index(number) + 1} of {len(here)}")
         parts += _question(view, job, items, number)
     elif here:
         lines = [f"✅ {plain(items[n]['label'], 120)}: {plain(items[n]['answer'], 120)}" for n in here[:15]]
-        rest = left_over(items)
+        rest, go = left_over(items), "Go on with the form" if is_open else "Fill it and show me"
         if rest:
             lines += ["", "**Left for the browser:**", *rest]
-        parts += ["\n".join(lines), "Everything is answered. Tap **Fill it and show me** when you want me to fill the form. Nothing is submitted until you approve it."]
+        parts += ["\n".join(lines), f"Everything is answered. Tap **{go}** when you want me to {'go on with' if is_open else 'fill'} the form. Nothing is submitted until you approve it."]
         view.add_item(discord.ui.Select(custom_id=button_id("change", job), placeholder="Change an answer", row=1,
                       options=[discord.SelectOption(label=" ".join(items[n]["label"].split())[:100] or "?", value=str(n)) for n in here[:25]]))
-        add_button(view, "Fill it and show me", STYLE.success, button_id("fill", job), 0)
+        add_button(view, go, STYLE.success, button_id("fill", job), 0)
     else:
         parts.append(f"Stuck: {plain(job['reason'], 100)}" + (f" ({plain(job['detail'], 200)})" if job["detail"] else ""))
         parts += ["\n".join(left_over(items))] if left_over(items) else []

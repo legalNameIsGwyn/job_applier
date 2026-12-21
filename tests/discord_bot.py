@@ -394,9 +394,65 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = Click()
     await bot.list_parked(c)
     check("/parked lists all of them", c.text().splitlines()[0], "2 parked job(s)")
+    await open_form(bot, channel, click, db, plans, replies)
     await unsettled(bot, channel, click, db, plans, replies)
     await queue(bot, channel, click, folder, db, runs)
     await bot.close()
+
+
+async def open_form(bot, channel, click, db: str, plans: list, replies: list) -> None:
+    """A page has questions: you answer them while the form stays open, and it goes on from there."""
+    with session_scope(db) as s:
+        s.add_all([Job(job_url=f"https://x.test/{n}", title=f"Open {n}", company="Acme") for n in (40, 41, 42)])
+    ask = [{"label": "Hat size", "kind": "text", "options": []}, {"label": "Shift", "kind": "select", "options": ["Day", "Night"]}]
+    for n, tap, said in ((40, "Go on with the form", "go"), (41, "Later", "stop"), (42, "Skip this job", "drop")):
+        for job in db_remote.parked():
+            app.skip_parked(job["id"])
+        url = f"https://x.test/{n}"
+        record_parked(url, "application form not found", db_path=db)
+        await bot.refresh()
+        app_id, starts = bot.current["id"], len(plans)
+        plans.append([(f"q{n}", "questions", lambda say: {"result": "parked", "detail": "", "later": say == "stop", "skip": say == "drop"})])
+        opened = channel.last.buttons["Open it and fix it with me"]
+        record = app.settings.write
+
+        def write(name, state, folder, record=record, url=url):   # like send_one: the questions are in the database before the bot hears of it
+            if state.get("state") == "questions":
+                record_parked(url, "unknown required question", "Hat size", db_path=db, questions=ask)
+            record(name, state, folder)
+        app.settings.write = write
+        await click(opened)
+        await until(lambda: channel.last.embed is not None and "Hat size" in channel.last.embed.description)
+        app.settings.write = record
+        ident = lambda action, k=0, choice=None: button_id(action, db_remote.parked(app_id)[0], k, choice)
+        if n == 40:
+            check("a form with questions stays open: they come at once, with a ping", ("form is open in the browser" in channel.last.embed.description, channel.last.pings, bot.filling), (True, [OWNER], app_id))
+            box = (await click(ident("type"))).reply["form"]
+            box.box._value = "Seven"
+            tapped = Click()
+            await box.on_submit(tapped)
+            check("your answer is saved, and the next question follows", (db_remote.parked(app_id)[0]["given"], "Shift" in tapped.text(), bot.filling), ({"hat size": "Seven"}, True, app_id))
+            c = await click(ident("fill"))
+            check("it doesn't go on while a question is open", ("Shift" in c.text(), "go" in replies[-1:]), (True, False))
+            c = await click(ident("pick", 1, 1))
+            check("all answered: one tap goes on, in the same window", ("Go on with the form" in c.buttons(), "Fill it and show me" in c.buttons()), (True, False))
+            stranger = await click(c.buttons()[tap], user=99)
+            check("a stranger can't", "only works for its owner" in stranger.text(), True)
+            button = c.buttons()[tap]
+        else:
+            button = channel.last.buttons[tap]
+            if n == 42:
+                button = (await click(button)).buttons()["Yes, skip it for good"]
+        await click(button)
+        await until(lambda: bot.filling is None)
+        check(f"{tap}: the open form hears it, and no second one starts", (replies[-1], len(plans)), (said, starts))
+        await bot.refresh()
+        check(f"{tap}: and then", (db_remote.parked(app_id)[0]["status"], str(app_id) in bot.later), ("skipped" if said == "drop" else "parked", said == "stop"))
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
+    bot.later.clear()
+    replies.clear()
+    await bot.refresh()
 
 
 async def unsettled(bot, channel, click, db: str, plans: list, replies: list) -> None:
