@@ -1,14 +1,15 @@
 """Jobs that need you to sign in are never opened by themselves: Discord gives you the link and what you need, and you apply yourself.
 
 A job needs a sign-in when its site is in SIGN_IN_SITES (Workday: an account for each employer), when it or another job on the same site
-met a sign-in page before (db/sign_in_sites.py), or when you marked it (python -m tools.signin mark JOB). Discord shows them
+met a sign-in page before (db/sign_in_sites.py), or when you marked it (python -m tools.signin mark JOB). Jobs you chose to send yourself (by_hand: a site that stops bots, say)
+are handed over the same way, and never opened again, not even by apply.py --sign-in. Discord shows them
 when nothing else is left, or after /show sign-in jobs. apply.py --sign-in opens them in the program's window, where you sign in and it fills.
 """
 
 from sqlalchemy import select
 
 import config.apply_settings as _cfg
-from applying.park_reasons import SIGN_IN
+from applying.park_reasons import BY_HAND, SIGN_IN
 from config.settings import DB_PATH
 from db.engine import session_scope
 from db.models import Job
@@ -19,8 +20,14 @@ def sign_in_sites() -> set[str]:
 
 
 def needs_sign_in(job: dict, ats: str | None = None) -> bool:
-    """job: a row of db.apply_queries or db.remote (reason, ats, and sign_in: marked, or on a site that asked before)."""
-    return bool(job.get("sign_in")) or job.get("reason") == SIGN_IN or str(ats or job.get("ats") or "").lower() in sign_in_sites()
+    """job: a row of db.apply_queries or db.remote (reason, ats, and sign_in: marked, or on a site that asked before).
+    Also True for a job you send yourself (by_hand): it goes the same way, to you."""
+    return by_hand(job) or bool(job.get("sign_in")) or job.get("reason") == SIGN_IN or str(ats or job.get("ats") or "").lower() in sign_in_sites()
+
+
+def by_hand(job: dict) -> bool:
+    """You said you send this one yourself."""
+    return bool(job.get("by_hand")) or job.get("reason") == BY_HAND
 
 
 def last(items: list, is_sign_in) -> tuple[list, list]:

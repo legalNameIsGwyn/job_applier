@@ -5,6 +5,7 @@ _NEW_COLUMNS = {
     "jobs": {
         "last_checked": "DATETIME",
         "sign_in": "BOOLEAN DEFAULT 0",
+        "by_hand": "BOOLEAN DEFAULT 0",
     },
     "job_scores": {
         "compat_detail_pct": "FLOAT",

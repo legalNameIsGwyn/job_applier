@@ -219,6 +219,17 @@ def main() -> None:
             clock.wait = lambda minutes: rounds.append(minutes)
             check("while you keep answering, it keeps waiting", (clock.reply_to_help(lambda: next(changes)), len(rounds)), (None, 3))
 
+        def yourself() -> None:
+            result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: "hand")
+            check("a bot check or code after Submit: you send it yourself", (result["result"], job["reason"], job["by_hand"], sent), ("parked", "you send it yourself", True, 1))
+            result, job, sent, seen, _f = attempt("signin", say("yes"), helper=lambda *a: "hand")
+            check("a page that needs you: the same", (result["result"], job["reason"], job["by_hand"], sent), ("parked", "you send it yourself", True, 0))
+            result, job, sent, seen, _f = attempt("one", say("handsend"))
+            check("the filled form: not submitted, yours to send", (result["result"], job["reason"], job["by_hand"], "token" in seen, sent), ("parked", "you send it yourself", True, True, 0))
+            result, job, sent, seen, _f = attempt("one", say("yes"), given=False, answers=lambda *a: "hand")
+            check("asked a question: the same, and the question is kept", (job["reason"], job["by_hand"], [q["label"] for q in job["questions"]], sent), ("you send it yourself", True, ["Parking space number"], 0))
+            check("the others aren't marked", db_remote.parked(attempt("one", say("no"))[1]["id"], db)[0]["by_hand"], False)
+
         def pick() -> None:
             number = lambda words: lambda state: next(str(b["n"]) for b in state["buttons"] if b["text"] == words)
             result, job, sent, seen, folder = attempt("send", say("yes"), picker=number("Send"))
@@ -305,7 +316,7 @@ def main() -> None:
                 result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: say_after)
                 check(f"a security code after Submit, then you say {say_after}", (result["result"], job["status"], [h[1] for h in seen["help"]], sent), (*wanted, [True], 1))
 
-        checks = [approved, refused, silence, elsewhere, unfinished, questions, pick, unconfirmed, rejected, sign_in, missing, code]
+        checks = [approved, refused, silence, elsewhere, unfinished, questions, yourself, pick, unconfirmed, rejected, sign_in, missing, code]
         try:
             for one in checks:
                 if not only or one.__name__ in only:

@@ -5,13 +5,13 @@ import db.tracking as tracking
 from applying.submit import policy
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FILL_ERROR, SIGN_IN
+from applying.park_reasons import Blocked, BY_HAND, FILL_ERROR, SIGN_IN
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.links.employer_links import find_employer_links, target_for
 from applying.links.linkedin_lookup import resolve_via_linkedin
 from applying.run.scheduler import PassResult, run_loop
-from applying.sign_in import last, needs_sign_in
+from applying.sign_in import by_hand, last, needs_sign_in
 from applying.one_job import apply_to_job, check_open, document_files
 from applying.parked import offer_parked, park_job, show_parked_summary
 from applying.terminal import show_result, warn
@@ -58,7 +58,8 @@ def split_sign_ins(ready: list[tuple]) -> tuple[list[tuple], list[tuple]]:
 def hand_over(signs: list[tuple], parked: list) -> None:
     """Jobs that need a sign-in go on the parked list without being opened: Discord gives you the link and what you need."""
     for number, (job, link, ats) in enumerate(signs, 1):
-        park_job(job, link, ats, Blocked(SIGN_IN, "not opened: you apply yourself"), number, len(signs), parked)
+        why = Blocked(BY_HAND, "you said you send it yourself") if by_hand(job) else Blocked(SIGN_IN, "not opened: you apply yourself")
+        park_job(job, link, ats, why, number, len(signs), parked)
     if signs:
         ui.note(f"{len(signs)} job(s) need you to sign in, so they are not opened. Discord gives you the link and what you need: /show sign-in jobs")
 
@@ -111,7 +112,7 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
             ready.append((job, link, ats))
     if not url:
         others, signs = split_sign_ins(ready)
-        ready = signs if sign_in_only and not full_auto() else others   # --sign-in at the keyboard: you sign in in the program's window
+        ready = [r for r in signs if not by_hand(r[0])] if sign_in_only and not full_auto() else others   # --sign-in at the keyboard: you sign in in the program's window
         if not list_only and ready is others:
             hand_over(signs, parked)
             handled += len(signs)

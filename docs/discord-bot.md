@@ -124,6 +124,13 @@ Sometimes a site asks for a code or a bot check after Submit. Finish that in the
 A job that needs a sign-in isn't opened (one that turns out to need it is set aside). When no other job is left, or after `/show sign-in jobs`,
 you get its links, documents and answers to copy, and you apply yourself. See [Jobs that need a sign-in](applying.md#jobs-that-need-a-sign-in).
 
+## Sending it yourself
+
+Where a site stops bots, tap **I'll send it myself**: under a job, on an "I need you" message (also after a bot check after Submit),
+or under the filled form instead of approving it. Nothing is submitted, the window closes, and you get the links, the resume and cover letter
+and the answers to copy, like for a [job that needs a sign-in](applying.md#jobs-that-need-a-sign-in). Then tap **I applied**. That job is
+never opened by the program again.
+
 ## When Submit didn't work
 
 When the site shows an error after Submit (a required field was blank, for example), or nothing says the application was received, you get a

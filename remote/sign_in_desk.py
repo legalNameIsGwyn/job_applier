@@ -6,6 +6,7 @@ import io
 import discord
 
 from applying.answers.ssn import is_ssn
+from applying.park_reasons import BY_HAND
 from db.remote import finish_by_hand
 from remote import inbox, program
 from remote.documents import attachments
@@ -28,7 +29,8 @@ def answers_for(job: dict, need: dict) -> list[list[str]]:
 
 def hand_card(job: dict, need: dict, waiting: int = 0) -> tuple[discord.Embed, discord.ui.View]:
     parts = [f"**{plain(job['company'], 100)}** · score {job['score']:g} · {job['profile']}",
-             "🔑 This one needs you to sign in, so I don't open it. Apply there yourself, in any browser, with what is here. Then tell me how it went."]
+             "✋ You send this one yourself, so I don't open it again." if job.get("by_hand") or job.get("reason") == BY_HAND else "🔑 This one needs you to sign in, so I don't open it."]
+    parts[-1] += " Apply there yourself, in any browser, with what is here. Then tell me how it went."
     if not need["documents"]:
         parts.append("⚠️ No resume and cover letter for this job" + (f": {plain(need['problem'], 250)}" if need["problem"] else " yet."))
     elif need["problem"]:

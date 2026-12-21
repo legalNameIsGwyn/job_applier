@@ -43,6 +43,7 @@ class Job(Base):
     salary: Mapped[str | None] = mapped_column(String)
     is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False)
     sign_in: Mapped[bool] = mapped_column(Boolean, default=False)   # you marked it: it needs a sign-in (applying/sign_in.py)
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False)   # you send it yourself: never opened again (applying/sign_in.py)
     duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     found_by_profile_id: Mapped[int | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"))
     last_checked: Mapped[datetime | None] = mapped_column(DateTime)

@@ -6,7 +6,7 @@ import config.apply_settings as _cfg
 import db.tracking as tracking
 from runtime.run_mode import full_auto
 from applying.park_reasons import Blocked, SIGN_IN
-from applying.sign_in import needs_sign_in
+from applying.sign_in import by_hand, needs_sign_in
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.links.employer_links import target_for
@@ -130,7 +130,7 @@ def run_parked(limit: int, url: str | None = None, list_only: bool = False, only
         auto_sync()
     jobs = sorted(parked_jobs(url), key=lambda j: (needs_sign_in(j), -j["match_score"]))   # sign-ins last; ties stay oldest first
     if sign_in_only and not url:
-        jobs = [j for j in jobs if needs_sign_in(j)]
+        jobs = [j for j in jobs if needs_sign_in(j) and not by_hand(j)]   # those you send yourself are never opened
     elif not url and not list_only:
         others = [j for j in jobs if not needs_sign_in(j)]
         if len(others) < len(jobs):

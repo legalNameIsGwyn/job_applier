@@ -151,6 +151,8 @@ def record_parked(job_url: str, reason: str, detail: str = "", apply_url: str | 
             return False
         if reason == "sign-in needed":   # applying.park_reasons.SIGN_IN; kept when a later try stops for another reason
             s.get(Job, job_id).sign_in = True
+        if reason == "you send it yourself":   # applying.park_reasons.BY_HAND
+            s.get(Job, job_id).by_hand = True
         now = utcnow()
         saved = json.dumps(questions, ensure_ascii=False) if questions else None
         app = s.scalar(select(Application).where(Application.job_id == job_id))

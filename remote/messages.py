@@ -121,6 +121,7 @@ def job_message(job: dict, items: list[dict], number: int | None = None, waiting
         parts.append("I can open it in the browser on your computer and go on from there. Where a page needs you, I wait and you tell me here when it's done.")
         add_button(view, "Open it and fix it with me", STYLE.success, button_id("fill", job), 0)
     add_button(view, "Later", STYLE.secondary, button_id("later", job), 2)
+    add_button(view, "I'll send it myself", STYLE.secondary, button_id("byhand", job), 2)
     add_button(view, "Skip this job", STYLE.secondary, button_id("skip", job), 2)
     add_link(view, job, 2)
     embed = discord.Embed(title=plain(job["title"], 200), description="\n\n".join(parts)[:4096], colour=BLUE if number is not None else AMBER if not here else GREEN)
@@ -149,11 +150,13 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
         add_button(view, "It went through", STYLE.success if unsure else STYLE.secondary, f"hanap:sent:{key}", 0)
         add_button(view, "Fix it and show me again", STYLE.secondary if unsure else STYLE.success, f"hanap:go:{key}", 0)
         add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}", 1)
+        add_button(view, "It didn't, I'll send it myself", STYLE.secondary, f"hanap:hand:{key}", 1)
         add_button(view, "Skip this job", STYLE.secondary, f"hanap:askdrop:{key}", 1)
     elif state["sent"]:
         parts.append("Submit was pressed, but the site wants something more. Finish it in the browser window on your computer, then tell me how it went.")
         add_button(view, "It went through", STYLE.success, f"hanap:sent:{key}")
         add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}")
+        add_button(view, "It didn't, I'll send it myself", STYLE.secondary, f"hanap:hand:{key}")
     else:
         if state["reason"] == SIGN_IN and str(state.get("address", "")).startswith("https://"):
             parts.append(f"The page: {plain(state['address'], 500)}")
@@ -162,6 +165,7 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
         add_button(view, "Done, go on", STYLE.success, f"hanap:go:{key}")
         add_button(view, "I submitted it myself", STYLE.secondary, f"hanap:sent:{key}")
         add_button(view, "Stop, do it later", STYLE.secondary, f"hanap:stop:{key}")
+        add_button(view, "I'll send it myself", STYLE.secondary, f"hanap:hand:{key}")
     parts.append(f"I wait until <t:{int(state['until'])}:t>.")
     return discord.Embed(title=f"I need you: {plain(job['title'], 180)}", description="\n\n".join(parts)[:4096], colour=AMBER), view
 
@@ -225,4 +229,5 @@ def approval_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.
     view = discord.ui.View(timeout=None)
     add_button(view, "Approve and submit", STYLE.success, f"hanap:yes:{job['id']}:{state['token']}:0")
     add_button(view, "Don't submit", STYLE.danger, f"hanap:no:{job['id']}:{state['token']}:0")
+    add_button(view, "I'll send it myself", STYLE.secondary, f"hanap:handsend:{job['id']}:{state['token']}:0")
     return embed, view, "\n".join(full)

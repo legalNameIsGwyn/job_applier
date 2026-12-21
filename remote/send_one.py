@@ -27,7 +27,7 @@ from applying.browser import open_profile
 from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILL_ERROR, NoAnswer, SentByYou, UNKNOWN_QUESTION, set_helper, SIGN_IN, SUBMIT_NO_BUTTON, TRY_AGAIN
+from applying.park_reasons import Blocked, BY_HAND, FIELDS_NEED_YOU, FILL_ERROR, NoAnswer, SentByYou, UNKNOWN_QUESTION, set_helper, SIGN_IN, SUBMIT_NO_BUTTON, TRY_AGAIN
 from applying.sign_in import mark
 from applying.report import open_questions
 from applying.submit.find_button import set_picked
@@ -99,7 +99,7 @@ class Approval:
         self.sign_in = sign_in   # you know this job needs a sign-in, so you are asked for it. False = set the job aside instead
         self.app_id, self.folder, self.minutes, self.help_minutes = app_id, folder, minutes, help_minutes
         self.token, self.shots, self.why_not, self.declined = "", [], "you didn't approve it", False
-        self.later = self.skip = False   # you said: keep it for later, or skip the job for good
+        self.later = self.skip = self.by_hand = False   # you said: keep it for later, skip the job for good, or you send it yourself
         self.page = None    # the tab the filler works in
         self.picked = ""    # what the button you picked as Submit says
 
@@ -192,7 +192,7 @@ class Approval:
         self.state("filling")
         if say == "sent":
             raise SentByYou()
-        self.later, self.skip = say == "stop", say == "drop"
+        self.later, self.skip, self.by_hand = say == "stop", say == "drop", say == "hand"
         return say
 
     def follow_tab(self) -> None:
@@ -254,7 +254,7 @@ class Approval:
         if say is None:
             self.why_not = f"no answer within {self.minutes:g} minutes"
         elif say != "yes":
-            self.declined = True
+            self.declined, self.by_hand = True, say == "handsend"
         elif next((j["status"] for j in parked(self.app_id)), None) != "parked":
             self.why_not = "the job was handled somewhere else meanwhile"
         else:
@@ -291,6 +291,8 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
         except SentByYou:
             status = "applied"
         except Blocked as blocked:
+            if approval.by_hand:
+                blocked.reason, blocked.detail = BY_HAND, f"you said so ({blocked.reason})"
             record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats, questions=blocked.questions)
             return dict(result="parked", detail=str(blocked), later=approval.later, skip=approval.skip)
         except Exception as e:
@@ -307,6 +309,9 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
             context.close()
         except Exception as e:   # the window was closed, or Ctrl-C ended the browser too
             run_log.log("BROWSER", "already closed", error=type(e).__name__)
+    if approval.by_hand and status not in ("applied", "submitted-unverified"):
+        record_parked(job["job_url"], BY_HAND, "you said so before it was submitted", apply_url=link, ats=ats)
+        return dict(result="parked", detail="you send it yourself")
     if status not in ("applied", "submitted-unverified"):
         return dict(result="not-sent", detail=approval.why_not, declined=approval.declined)
     record_application(job["job_url"], status, apply_url=link, ats=ats, note="approved from Discord")

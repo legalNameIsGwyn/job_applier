@@ -18,10 +18,11 @@ from discord.ext import tasks
 
 import config.apply_settings as _cfg
 from applying import question_pictures
-from applying.sign_in import needs_sign_in
-from applying.park_reasons import PAGE_CLOSED, SUBMIT_UNCONFIRMED
+from applying.sign_in import by_hand, needs_sign_in
+from applying.park_reasons import BY_HAND, PAGE_CLOSED, SUBMIT_UNCONFIRMED
 from db.models import utcnow
 from db.remote import parked, settle, skip_parked, UNSURE
+from db.writes import record_parked
 from remote import inbox, program, settings
 from remote.documents import attachments
 from remote.indeed_desk import IndeedDesk
@@ -43,6 +44,8 @@ OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitte
             "not-sent": "Not submitted", "error": "⚠️ Something went wrong"}
 REPLIES = {"yes": ("waiting", "Approved. Submitting..."), "no": ("waiting", "Not submitting it."), "go": ("help", "Going on..."),
            "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it."), "drop": ("help", "Skipped for good."),
+           "hand": ("help", "OK, it's yours to send. I close the window and give you the links, documents and answers."),
+           "handsend": ("waiting", "OK, not submitted: it's yours to send. I close the window and give you the links, documents and answers."),
            "press": ("choose", "Picked. Next I show you the filled form. Nothing is pressed before you approve it.")}
 
 
@@ -141,7 +144,7 @@ class Bot(discord.Client):
 
         @self.tree.command(name="show", description="Which parked jobs to ask about, until the next full-auto run")
         @app_commands.describe(jobs="Only the jobs of the newest run, all of them, or only the ones that need you to sign in")
-        @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all"), app_commands.Choice(name="sign-in jobs", value="signin")])
+        @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all"), app_commands.Choice(name="sign-in jobs and those you send yourself", value="signin")])
         async def show(interaction: discord.Interaction, jobs: app_commands.Choice[str]) -> None:
             await self.choose_jobs(interaction, jobs.value)
 
@@ -311,7 +314,8 @@ class Bot(discord.Client):
         jobs, stay, held = self.waiting(), None, False
         if self.current:
             stay = next((j for j in self.to_do() if j["id"] == self.current["id"]), None)
-            if stay and needs_sign_in(stay) and stay["id"] not in [j["id"] for j in jobs]:
+            yours = stay and by_hand(stay) and (self.current.get("held") or self.current["version"] in ("", ASKED))   # you just chose to send it yourself: it stays
+            if stay and needs_sign_in(stay) and stay["id"] not in [j["id"] for j in jobs] and not yours:
                 await self.edit(self.current["message"], f"{name_of(stay)}: needs you to sign in, so it waits until no other job is left. `/show sign-in jobs` brings it back")
                 self.current = stay = None
                 self.save()
@@ -325,7 +329,7 @@ class Bot(discord.Client):
                     return   # it waits for you
                 stay, why = None, "back in line, another job has something to ask"
             else:
-                why = "tried again, see below"
+                why = "yours to send, see below" if yours else "tried again, see below"
             job = stay or next(iter(parked(self.current["id"])), None)
             why = why if stay or same else "for later" if job and job["status"] == "parked" else job["status"] if job else ""
             await self.edit(self.current["message"], f"{name_of(job)}: {why}" if job else "This job is gone from the database.")
@@ -426,10 +430,10 @@ class Bot(discord.Client):
         token = self.open_token(app_id)
         if self.filling == app_id and not token:
             await interaction.response.send_message("I'm filling that one right now.", ephemeral=True)
-        elif token and action in ("fill", "later", "skipyes"):   # its form is open and waits for this
+        elif token and action in ("fill", "later", "skipyes", "byhand"):   # its form is open and waits for this
             if action == "fill" and inbox.next_open(items) is not None:
                 return await self.show(interaction, job, items, None)
-            await self.reply_to_form(interaction, app_id, token, {"fill": "go", "later": "stop", "skipyes": "drop"}[action], wanted="questions")
+            await self.reply_to_form(interaction, app_id, token, {"fill": "go", "later": "stop", "skipyes": "drop", "byhand": "hand"}[action], wanted="questions")
         elif action in ("pick", "menu"):
             choice = int(parts[5] if action == "pick" else interaction.data["values"][0])
             await self.answer(interaction, app_id, version, number, items[number]["choices"][choice])
@@ -441,6 +445,8 @@ class Bot(discord.Client):
             await interaction.response.send_modal(DraftNote(self, job, items[number], number))
         elif action == "change":
             await self.show(interaction, job, items, int(interaction.data["values"][0]))
+        elif action == "byhand":
+            await self.send_yourself(interaction, job)
         elif action == "fill" and needs_sign_in(job):   # an older message: this kind is never opened now
             await interaction.response.edit_message(content=f"{name_of(job)} needs you to sign in. What you need is below.", embed=None, view=None, attachments=[])
             await self.by_hand.show(job)
@@ -472,6 +478,15 @@ class Bot(discord.Client):
         state = settings.read("state.json", folder_for(app_id)) if self.filling == app_id else {}
         waits = state.get("state") == "questions" and settings.read("reply.json", folder_for(app_id)).get("token") != state["token"]
         return state["token"] if waits else ""
+
+    async def send_yourself(self, interaction, job: dict) -> None:
+        """You'd rather send this one yourself: it is never opened again, and you get what you need to apply."""
+        record_parked(job["job_url"], BY_HAND, "you said so in Discord")
+        run_log.log("DISCORD", "you send it yourself", job=job["job_url"])
+        self.current = {"id": job["id"], "version": "", "message": interaction.message.id if interaction.message else 0}   # it stays: what you need comes next
+        self.save()
+        await interaction.response.edit_message(content=f"✋ {name_of(job)}: yours to send. What you need comes below.", embed=None, view=None, attachments=[])
+        self.soon()
 
     # ---- drafting
     def questions(self, job: dict) -> list[dict]:

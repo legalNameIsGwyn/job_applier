@@ -395,6 +395,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     await bot.list_parked(c)
     check("/parked lists all of them", c.text().splitlines()[0], "2 parked job(s)")
     await open_form(bot, channel, click, db, plans, replies)
+    await yourself(bot, channel, click, db)
     await unsettled(bot, channel, click, db, plans, replies)
     await queue(bot, channel, click, folder, db, runs)
     await bot.close()
@@ -452,6 +453,34 @@ async def open_form(bot, channel, click, db: str, plans: list, replies: list) ->
         app.skip_parked(job["id"])
     bot.later.clear()
     replies.clear()
+    await bot.refresh()
+
+
+async def yourself(bot, channel, click, db: str) -> None:
+    """I'll send it myself: the job goes where sign-in jobs go, and you get what you need at once."""
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
+    with session_scope(db) as s:
+        s.add_all([Job(job_url=f"https://x.test/{n}", title=f"Mine {n}", company="Acme") for n in (50, 51)])
+    record_parked("https://x.test/50", "application form not found", db_path=db)
+    await bot.refresh()
+    mine = bot.current["id"]
+    c = await click(channel.last.buttons["I'll send it myself"], user=99)
+    check("a stranger can't hand it over", db_remote.parked(mine)[0]["reason"], "application form not found")
+    c = await click(channel.last.buttons["I'll send it myself"])
+    record_parked("https://x.test/51", "unknown required question", "Shoe size", db_path=db, questions=[{"label": "Shoe size", "kind": "text", "options": []}])
+    await until(lambda: "You send this one yourself" in (channel.last.embed.description if channel.last.embed else ""))
+    check("I'll send it myself: what you need comes at once, never a Fill button", ("yours to send" in c.text(), bot.current["id"], "I applied" in channel.last.buttons, "Open it and fix it with me" in channel.last.buttons),
+          (True, mine, True, False))
+    await bot.refresh()
+    check("and it stays, though another job has a question", bot.current["id"], mine)
+    with session_scope(db) as s:
+        check("it is marked for good", s.query(Job).filter_by(job_url="https://x.test/50").one().by_hand, True)
+    await click(channel.last.buttons["I applied"])
+    await until(lambda: bot.current and bot.current["id"] != mine)
+    check("you applied: the next job comes", (db_remote.parked(mine)[0]["status"], "Shoe size" in channel.last.embed.description), ("applied", True))
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
     await bot.refresh()
 
 
@@ -698,6 +727,7 @@ def main() -> None:
         db_remote.parked = app.parked = parked
         app.skip_parked = lambda app_id: real[1](app_id, db)
         app.settle = lambda app_id, sent, reason: real[4](app_id, sent, reason, db)
+        app.record_parked = lambda *a, **k: record_parked(*a, **{**k, "db_path": db})
         finish = db_remote.finish_by_hand
         sign_in_desk.finish_by_hand = lambda app_id, status: finish(app_id, status, db)
         sign_in_desk.daily_limits = SimpleNamespace(record_apply=lambda *args: None)   # not your real count of today

@@ -42,7 +42,7 @@ def get_candidates(min_score: float, days: float, sheet_handled: Callable[[], se
                         or_(fresh, Application.status.in_(("opened", "filled"))) if include_opened else fresh)
             q = q.order_by(JobScore.match_score.desc())
         rows = [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
-                     description=j.description, salary=j.salary, match_score=score or 0.0, apply_url=j.apply_url, site=j.site, sign_in=bool(j.sign_in),
+                     description=j.description, salary=j.salary, match_score=score or 0.0, apply_url=j.apply_url, site=j.site, sign_in=bool(j.sign_in), by_hand=bool(j.by_hand),
                      search_location=place or "", given=json_dict(given))
                 for j, score, place, given in s.execute(q).all()]        
         if url:
@@ -74,7 +74,7 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
                      description=j.description, salary=j.salary, apply_url=a.apply_url or j.apply_url, ats=a.ats,
                      match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "", questions=json_list(a.park_questions), given=json_dict(a.given_answers),
                      tries=a.park_tries or 0, parked_at=a.parked_at, search_location=place or "",
-                     sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites)
+                     sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, by_hand=bool(j.by_hand))
                 for j, a, score, place in s.execute(q).all()]
 
 

@@ -20,6 +20,7 @@ from db.models import Job, JobScore
 from db.sign_in_sites import known, site
 from db.writes import init_db, record_application, record_parked
 from remote.messages import help_message
+from remote.sign_in_desk import hand_card
 from remote.what_you_need import history_text
 from views import ui
 
@@ -35,16 +36,19 @@ def whole_run() -> None:
     kept, parks, opened = parked_run.record_parked, [], []
     job = dict(title="Clerk", company="Acme", job_url="https://x.test/9", apply_url="https://acme.wd5.myworkdayjobs.com/x/job/1", match_score=8.0, sign_in=False)
     run_pass.init_db = run_pass.auto_sync = run_pass.show_parked_summary = run_pass.find_employer_links = run_pass.resolve_via_linkedin = lambda *a, **k: None
-    run_pass.get_candidates, run_pass.drop_filtered, run_pass.check_open = lambda *a, **k: [job], lambda jobs: jobs, lambda link: "open"
+    run_pass.drop_filtered, run_pass.check_open = lambda jobs: jobs, lambda link: "open"
     run_pass.open_profile = lambda p: opened.append(1)
     parked_run.record_parked = lambda url, reason, detail="", **more: parks.append((url, reason, more["apply_url"]))
     wanted = [("https://x.test/9", "sign-in needed", job["apply_url"])]
+    mine = dict(job, job_url="https://x.test/10", by_hand=True)
+    run_pass.get_candidates = lambda *a, **k: [job, mine]
     try:
         for auto, only in ((True, False), (False, False), (True, True)):
             parks.clear()
             run_pass.full_auto = lambda: auto
             result = run_pass.run(5, 5, 7, parallel=1, sign_in_only=only)
-            check(f"a run (full-auto {auto}, --sign-in {only}): parked with its link, nothing opened", (parks, opened, result.handled), (wanted, [], 1))
+            yours = [] if only and not auto else [("https://x.test/10", "you send it yourself", job["apply_url"])]
+            check(f"a run (full-auto {auto}, --sign-in {only}): parked with its link, nothing opened", (parks, opened, result.handled), (wanted + yours, [], 1 + len(yours)))
         parks.clear()
         run_pass.run(5, 5, 7, list_only=True, parallel=1)
         check("--list parks nothing", parks, [])
@@ -129,11 +133,20 @@ def main() -> None:
         shown.clear()
         parked_run.run_parked(5, list_only=True, sign_in_only=True)
         check("apply.py --parked --sign-in", shown, ["1", "3", "4"])
+        record_parked("https://x.test/3", "you send it yourself", "bot check", db_path=db)
+        record_parked("https://x.test/3", "error while filling", "x", db_path=db)
+        shown.clear()
+        parked_run.run_parked(5, list_only=True, sign_in_only=True)
+        check("one you send yourself is never opened, not even by --sign-in, also after another reason", (shown, needs_sign_in(next(j for j in parked_jobs(db_path=db) if j["job_url"].endswith("/3")))), (["1", "4"], True))
+        rows = [j for j in db_remote.parked(db_path=db) if j["job_url"].endswith("/3")]
+        check("and Discord says so", "You send this one yourself" in hand_card({**rows[0], "link": "https://acme.test"}, dict(documents=[], answers=[], history="", problem=""))[0].description, True)
 
     state = {"token": "t", "reason": "sign-in needed", "detail": "acme.test", "sent": False, "until": 1e10, "address": "https://acme.test/login"}
     embed, view = help_message({"id": 1, "title": "Clerk"}, state)
     check("Discord: the page to sign in on, and where", ("https://acme.test/login" in embed.description, "program's window" in embed.description, "Done, go on" in [c.label for c in view.children]), (True, True, True))
     embed, _view = help_message({"id": 1, "title": "Clerk"}, {**state, "address": "javascript:alert(1)"})
+    labels = lambda st: [c.label for c in help_message({"id": 1, "title": "Clerk"}, st)[1].children]
+    check("Discord: you can send it yourself, from a page that needs you and after a bot check", ["I'll send it myself" in labels(state), "It didn't, I'll send it myself" in labels({**state, "reason": "bot check after Submit", "sent": True})], [True, True])
     check("only a real web address is shown", "javascript" in embed.description, False)
     embed, _view = help_message({"id": 1, "title": "Clerk"}, {**state, "reason": "application form not found"})
     check("and only at a sign-in", "acme.test/login" in embed.description, False)

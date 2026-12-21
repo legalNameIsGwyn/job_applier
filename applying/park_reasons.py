@@ -35,6 +35,7 @@ SUBMIT_CAPTCHA = "bot check after Submit"
 SUBMIT_CODE = "security code needed to finish"
 SUBMIT_REJECTED = "the site rejected the submission"
 SUBMIT_UNCONFIRMED = "no confirmation after Submit"
+BY_HAND = "you send it yourself"   # you chose to (a site that stops bots, say): never opened again, Discord hands it over like a sign-in job
 TRY_AGAIN = (SUBMIT_REJECTED, SUBMIT_UNCONFIRMED)   # the form may still be there: it can be fixed and sent again
 
 

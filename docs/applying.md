@@ -359,6 +359,10 @@ In Discord they come when no other job is left, or after `/show sign-in jobs`. Y
 the resume and cover letter (a button makes them when there are none), and your answers to copy. `answers.txt` has all of them with your
 work history. Your social security number is never in it. Apply in any browser, then tap **I applied** or **It's closed**.
 
+**Sites that stop bots.** Tap **I'll send it myself** in Discord: under a job, on a page that needs you (a bot check after Submit, for
+example) or under the filled form. The window closes, nothing is submitted, and you get the same links, documents and answers as for a
+sign-in job, at once. Such a job is never opened again, not by a run and not by `--sign-in`.
+
 To have the program fill one after all: `python apply.py --sign-in` (jobs not on the parked list yet) or
 `python apply.py --parked --sign-in`. It opens them in its own window. At the sign-in page, sign in **in the program's browser window**, which it brings to the front. Signing in in Firefox or on your phone
 doesn't help: the program's browser has its own cookies. The terminal shows you the page's address, then you press Enter,

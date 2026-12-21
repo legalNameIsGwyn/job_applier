@@ -25,7 +25,7 @@ def parked(app_id: int | None = None, db_path=DB_PATH) -> list[dict]:
         q = q.where(Application.id == app_id) if app_id is not None else q.where(Application.status == "parked")
         sites = known_in(s)
         return [dict(id=a.id, status=a.status, profile=profile, title=j.title, company=j.company, job_url=j.job_url,
-                     link=a.apply_url or j.apply_url or j.job_url, score=score or 0.0, ats=a.ats, sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, reason=a.park_reason or "", detail=a.park_detail or "",
+                     link=a.apply_url or j.apply_url or j.job_url, score=score or 0.0, ats=a.ats, sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, by_hand=bool(j.by_hand), reason=a.park_reason or "", detail=a.park_detail or "",
                      tries=a.park_tries or 0, questions=json_list(a.park_questions), given=json_dict(a.given_answers), updated_at=a.updated_at)
                 for j, a, profile, score in s.execute(q).all()]
 
