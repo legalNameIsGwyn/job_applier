@@ -5,7 +5,7 @@ against the question's label. The FIRST rule that matches wins, so specific rule
 
 An answer can be:
   "text"            used as is. These placeholders are filled from resume.json:
-                    {first} {last} {full} {legal_name} {email} {phone} {phone_national}
+                    {first} {last} {full} {legal_name} {legal_first} {email} {phone} {phone_national}
                     {city} {county} {state} {address} {zip} {location} {linkedin_url} {github_url} {gitlab_url} {availability} {work_authorization}
                     {recent_title} {recent_employer} {school}
                     {gender} {race_ethnicity} {veteran_status} {disability_status} {nationality}
@@ -53,7 +53,9 @@ ANSWER_RULES = [
     # Start, end and graduation dates of your education are filled by applying/answers/education.py.
 
     # ---- identity and contact
-    (r"legal (first )?name", "{legal_name}"),
+    (r"^\W*((your|home|current|mailing) )*(zip|postal(?! address))", "{zip}"),   # first: "Zip Code. For U.S. addresses, ..." also says address
+    (r"legal (first|given) name", "{legal_first}"),
+    (r"legal name", "{legal_name}"),
     (r"preferred (first )?name|nickname", "{first}"),
     (r"first name|given name", "{first}"),
     (r"last name|family name|surname", "{last}"),
@@ -90,7 +92,7 @@ ANSWER_RULES = [
     (r"notice period", ["None", "No notice", "Immediately", "0", "{availability}"]),
 
     # ---- how you found the job
-    (r"how did you (hear|find)|where did you (hear|find)|referral source|source of (hire|application)", ["LinkedIn", "Job board", "Indeed", "Online", "Other"]),
+    (r"^\W*(recruit(ing|ment) )?source( type)?\W*$|how did you (hear|find)|where did you (hear|find)|referral source|source of (hire|application)", ["LinkedIn", "Job board", "Indeed", "Online", "Other"]),
 
     # ---- voluntary self-identification (EEO). Filled from the "self_identification" block of resume.json.
     # An empty value, or one that matches none of the form's options, falls back to the "decline" option.

@@ -146,7 +146,7 @@ def review_page(frame, answerer, report, ask_model=None) -> None:
     if mode == "off":
         return
     cap = int(getattr(_cfg, "ANSWER_REVIEW_MAX_FIELDS", 40))
-    items = [{**e, "value": e["value"]} for e in report.entries if e["source"] in REVIEWED_SOURCES]
+    items = [{**e, "value": e["value"]} for e in report.entries if e["source"] in REVIEWED_SOURCES and "shown" not in e]   # "shown": a private number
     items += [{**b, "value": None, "source": "blank"} for b in report.blanks]
     items = items[:cap]
     if not items:

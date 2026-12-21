@@ -9,6 +9,7 @@ from collections import Counter
 
 from applying.answers.education import mark_education
 from applying.answers.matching import question_key
+from applying.answers.work_history import mark_work
 from applying.sites.dropdowns import set_field
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.phone_box import only_country_code
@@ -26,7 +27,7 @@ class Redrawn(Exception):
 def scan(frame) -> list[dict]:
     """The form's fields. A question that is there more than once gets a number (nth) and the ids of all of them (same),
     so each one can have its own answer."""
-    fields = mark_education(frame.evaluate(SCAN_JS))
+    fields = mark_work(mark_education(frame.evaluate(SCAN_JS)))
     asked = [f for f in fields if f["kind"] != "file" and f["label"]]
     times, seen = Counter(question_key(f["label"]) for f in asked), Counter()
     for f in asked:

@@ -2,7 +2,7 @@
 
 Order for every question:
   1. legal attestations (config/answers.py NEVER_ANSWER)  -> left for you; then what you answered for this job from Discord
-  2. dates of your education, rules in config/answers.py    -> filled from resume.json
+  2. your work history and the dates of your education, rules in config/answers.py    -> filled from resume.json
   3. answers you typed before (learned_answers.json)
   4. long REQUIRED free-text questions                     -> drafted by the local model (you review)
   5. anything else that is REQUIRED                        -> the job is parked (a normal run) or you are asked in
@@ -21,6 +21,8 @@ from applying.answers.learned import load_learned, remember
 from applying.answers.matching import CHOICE_KINDS, fit, label_key, pick_decline, question_key
 from applying.answers.place import choose_place
 from applying.answers.school import choose_school
+from applying.answers.ssn import as_asked
+from applying.answers.work_history import work_answer
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.run.notify import ping
 from config.answers import ANSWER_RULES, NEVER_ANSWER
@@ -59,7 +61,8 @@ class Answerer:
         """(value, source) for one field. value None = left for you; "" = deliberately blank.
 
         field: {"label", "kind", "options", "required"}   (no "required" key = treated as required)
-               "section": "education" for a field in an education block (applying/answers/education.py)
+               "section": "education" for a field in an education block (applying/answers/education.py), "work" for one of a job
+               in your work history, with its "part" and "job" (applying/answers/work_history.py); "max": the most characters it takes
                "search" (dropdowns you can type in): search(text) -> the options that brings up
         source: rule | given (by you, for this job) | other (your school isn't listed) | learned | draft | asked | blank | never | skipped | unknown
         Raises Blocked when a required question has no answer and parking is on (applying/park_reasons.py).
@@ -70,18 +73,28 @@ class Answerer:
             return None, "never"
         given = _saved(self.job.get("given") or {}, question_key(label, field.get("nth")))   # you answered this one for this job, from Discord
         if given is not None:
-            value = fit(given, kind, options)
+            value = fit(as_asked(given, label, field.get("max")), kind, options)
             if value is not None:
                 return value, "given"
+        work = field.get("section") == "work"   # a job of your work history: nothing but that job answers it, and nothing is remembered
+        if work and (required or self.answer_optional or field["job"]["required"]):
+            value = work_answer(self.resume, {**field, "options": options})
+            if value == "":
+                return "", "blank"
+            fitted = fit(value, kind, options) if value else None
+            if value and fitted is None and options and field.get("search"):
+                fitted = fit(value, kind, field["search"](value) or options)
+            if fitted is not None:
+                return fitted, "rule"
         if not required and not self.answer_optional:
             return None, "skipped"      # ANSWER_OPTIONAL_FIELDS is off: optional fields stay blank
 
         date = date_answer(self.education, {**field, "options": options})
         if date:
             return date, "rule"
-        unclear = unclear_date(label, field.get("section"))   # "End date year" of a job: no rule or saved answer fits
+        unclear = work or unclear_date(label, field.get("section"))   # "End date year" of a job: no rule or saved answer fits
 
-        left = False
+        left = work   # never drafted
         for pattern, answer in [] if unclear else ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
                 result = self._from_rule(answer, kind, options, field.get("search"), label, bool(field.get("number")), field)
@@ -96,7 +109,7 @@ class Answerer:
             key = f"education {key}"   # in an education block: kept apart from the same question about a job
         learned = None if unclear else _saved(self.learned, key)
         if learned is not None:
-            value = fit(learned, kind, options)
+            value = fit(as_asked(learned, label, field.get("max")), kind, options)
             if value is not None:
                 return value, "learned"
 

@@ -12,10 +12,12 @@ from applying import question_pictures
 from applying.answers.engine import Answerer
 from applying.answers.matching import question_key
 from applying.answers.review import review_page
+from applying.answers.ssn import hidden, is_ssn
 from applying.park_reasons import Blocked, UNKNOWN_QUESTION
 from applying.report import BOX_LEFT, DRAFTED, Report, set_doubts_aside
 from applying.sites.dropdowns import close_dropdown, open_combobox_options, search_combobox, set_field, tick as tick_box
 from applying.sites.form_scan_js import BESIDE_JS
+from applying.sites.job_blocks import add_job_blocks
 from applying.sites.phone_box import asks_for_code, only_country_code, type_number, with_country_code
 from applying.sites.redrawn_form import Redrawn, fill_all, is_gone, no_file, scan
 from applying.submit import checkbox_rules, policy
@@ -46,7 +48,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
     report = Report()
     resume_done = False
     letter_text = _letter_text(letter_file)
-    fields = scan(frame)
+    fields = add_job_blocks(frame, scan(frame), answerer.resume)
     run_log.log("FORM", "scan", fields=len(fields), resume=resume_file.name if resume_file else None,
                cover_letter=letter_file.name if letter_file else None)
 
@@ -120,6 +122,7 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
                 search = lambda text: searched.append(text) or search_combobox(frame, loc(f["id"]), text)   # long lists show the rest as you type
             value, source = answerer.answer({"label": label, "kind": kind, "options": options, "search": search,
                                              "section": f.get("section"), "nth": f.get("nth"), "beside": f.get("beside") or "", "number": f.get("number"),
+                                             "part": f.get("part"), "job": f.get("job"), "max": f.get("max"),
                                              "required": bool(f["required"] or country_code)})   # always give the number
 
             if kind == "combobox" and (value is None or value == ""):
@@ -150,9 +153,10 @@ def fill_form(frame, answerer: Answerer, resume_file: Path | None, letter_file: 
             else:
                 set_field(frame, f, value)
 
-            shown = value if len(value) <= 60 else value[:57] + "..."
+            private = is_ssn(label)
+            shown = hidden(value) if private else value if len(value) <= 60 else value[:57] + "..."
             report.filled.append((label, shown, source))
-            report.entries.append(dict(label=label, kind=kind, options=list(options), value=value, source=source, f=f))
+            report.entries.append(dict(label=label, kind=kind, options=list(options), value=value, source=source, f=f, **({"shown": shown} if private else {})))
             run_log.log("FORM", "filled", field=label, kind=kind, source=source, value=shown)
             pacing.field_pause(frame, full_auto())
             if source == "draft" and not policy.drafted_ok():   # AUTO_SUBMIT_DRAFTED = True trusts drafts in --full-auto

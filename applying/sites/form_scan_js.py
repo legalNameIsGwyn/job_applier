@@ -102,6 +102,8 @@ SCAN_JS = r"""
     return '';
   };
 
+  const NOT_CHOSEN = /^(select|choose|please select|--|(month|year|day|mm|dd|yy(yy)?)$)/i;   // what a dropdown says before you choose
+
   document.querySelectorAll('[data-aj]').forEach(e => e.removeAttribute('data-aj'));  // ids from an earlier scan
   const out = [], radios = {}, groups = new Map();
   let n = 0;
@@ -160,9 +162,9 @@ SCAN_JS = r"""
     if (t === 'checkbox') { out.push({ id, kind: 'checkbox', label, required, options: [], value: c.checked ? 'on' : '' }); continue; }
     if (t === 'file') { out.push({ id, kind: 'file', label: label + ' ' + (c.name || '') + ' ' + (c.id || ''), required, options: [], value: '' }); continue; }
     if (c.tagName === 'SELECT') {
-      const options = [...c.options].filter(o => !o.disabled && o.value !== '' && !/^(select|choose|please select|--)/i.test(o.text.trim())).map(o => o.text.trim());
-      const cur = c.selectedIndex >= 0 && c.value !== '' ? c.options[c.selectedIndex].text.trim() : '';
-      out.push({ id, kind: 'select', label, required, options, value: cur });
+      const options = [...c.options].filter(o => !o.disabled && o.value !== '' && !NOT_CHOSEN.test(o.text.trim())).map(o => o.text.trim());
+      const cur = c.selectedIndex >= 0 && c.value !== '' ? c.options[c.selectedIndex].text.trim() : '';   // Taleo gives "Select One..." a value too
+      out.push({ id, kind: 'select', label, required, options, value: NOT_CHOSEN.test(cur) ? '' : cur });
       continue;
     }
     const combo = c.getAttribute('role') === 'combobox' || c.getAttribute('aria-haspopup') === 'listbox'
@@ -170,7 +172,7 @@ SCAN_JS = r"""
     const chosen = combo && !c.value ? shownChoice(c) : '';
     if (chosen && label.length > chosen.length && label.endsWith(chosen)) label = label.slice(0, -chosen.length).trim();   // "Country United States"
     out.push({ id, kind: c.tagName === 'TEXTAREA' ? 'textarea' : (combo ? 'combobox' : 'text'),
-               label, required, options: [], number: t === 'number', value: c.value || (/^(select|choose|please select)\b/i.test(chosen) ? '' : chosen) });
+               label, required, options: [], number: t === 'number', max: c.maxLength > 0 ? c.maxLength : null, value: c.value || (/^(select|choose|please select)\b/i.test(chosen) ? '' : chosen) });
   }
   for (const key in radios) {
     const members = radios[key];

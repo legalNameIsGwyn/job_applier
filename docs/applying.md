@@ -411,6 +411,14 @@ is never filled from a rule or an earlier answer, and what you type there is not
 program notices, lists the boxes again, puts the answers back and goes on. If the form never settles, the boxes that are
 left are listed under "NEEDS YOUR ATTENTION". Self-test: `python -m tests.form_filling`
 
+**Work history.** Blocks with an employer, title, dates, duties and reason for leaving are filled from `experience` in
+`resume.json`, one block per job, newest first; the form's "Add Work Experience" button is used for the next ones. A job you
+still have gets no end date. A reason for leaving is only filled when that job has `reason_for_leaving`; otherwise you are
+asked. Nothing in a block is made up or remembered. Self-test: `python -m tests.work_history`
+
+A saved social security number is typed as 123-45-6789, or without dashes when the form says so. Logs, reports and the
+answers in Discord show it as hidden; the picture of the form still shows what the form shows.
+
 Rules in `config\answers.py` (filled from `resume.json`), then answers you typed before (`data\learned_answers.json`,
 shared by all profiles), then long "why us?" questions drafted by the local model (read them; they're flagged), then
 it asks you in the terminal and remembers the answer. Gender, race, veteran, disability, nationality, sexual orientation

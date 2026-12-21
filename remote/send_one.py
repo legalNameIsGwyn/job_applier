@@ -68,7 +68,7 @@ def answer_list(pages: list) -> list[dict]:
     """Every answer on every page, in full."""
     found = []
     for number, report in enumerate(pages, 1):
-        full = {e["label"]: e["value"] for e in report.entries}
+        full = {e["label"]: e.get("shown", e["value"]) for e in report.entries}
         found += [dict(page=number, label=label, value=full.get(label, value), source=source) for label, value, source in report.filled]
         found += [dict(page=number, label="File attached", value=name, source="file") for name in report.uploaded]
     return found

@@ -86,7 +86,7 @@ phrases; bridge lines may use them, and anything written there is treated as a t
 like `Norfolk, VA` (city, then state): a form's state field is filled from the second part. Only list things that are
 true; documents and form answers are built only from this file.
 
-`contact.county` ("Orange") and `reason_for_leaving` of a job you left are optional. They only answer form questions about them; without
+`contact.county` ("Orange") and `reason_for_leaving` of a job are optional (some forms want one for the job you have now too). They only answer form questions about them; without
 them, such a question is left for you.
 
 `contact.linkedin` and `self_identification` are optional. `self_identification` is private: it only answers

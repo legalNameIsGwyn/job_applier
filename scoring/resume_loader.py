@@ -98,11 +98,16 @@ def resume_values(resume: dict, place: str | None = None) -> dict:
         value = (value or "").strip()
         return value if not value or value.startswith("http") else f"{base}{value}"
 
+    given = (resume.get("legal_name") or resume.get("name", "")).split()[:-1]   # "Ana Maria D Cruz" -> Ana Maria
+    while len(given) > 1 and len(given[-1].strip(".")) == 1:
+        given.pop()
+
     return {
         "first": words[0] if words else "",
         "last": words[-1] if words else "",
         "full": resume.get("name", ""),
         "legal_name": resume.get("legal_name") or resume.get("name", ""),
+        "legal_first": " ".join(given) or (words[0] if words else ""),
         "email": contact.get("email", ""),
         "phone": contact.get("phone", ""),
         "phone_national": phone_national,
