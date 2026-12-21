@@ -364,6 +364,11 @@ To have the program fill one after all: `python apply.py --sign-in` (jobs not on
 doesn't help: the program's browser has its own cookies. The terminal shows you the page's address, then you press Enter,
 and it fills the rest. The window stays signed in for a while, so that employer's next job may need nothing.
 
+When a page asks for nothing but your **email address** before the form, the program types it and presses Continue (or Next, Apply, Sign in).
+If a form follows, it fills it. If a password follows, the job counts as one that needs a sign-in. If the site emails you a code, it waits
+for you to type it. It doesn't press a button that makes an account, and where you must agree to something first, it types the email and
+leaves the rest to you. Self-test: `python -m tests.email_step`
+
 ### Answering questions
 
 **Required and optional questions.** A **required** question with no rule, learned answer or draft **parks the job**

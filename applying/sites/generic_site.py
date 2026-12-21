@@ -5,6 +5,7 @@ It uses the same form scanner as the Greenhouse / Lever / Ashby filler, and adds
 employer sites need:
 
   - opens the posting and presses Apply if the form isn't on the page yet
+  - where a page wants only your email address, types it and goes on (applying/sites/email_step.py)
   - if the site asks you to sign in or create an account, pauses so YOU do it in the browser window
     (the login is kept in the saved browser profile; the code never sees a password)
   - fills every field it has an answer for, then either clicks Next / Continue (GENERIC_AUTO_ADVANCE,
@@ -21,6 +22,7 @@ from urllib.parse import urlsplit
 from applying.park_reasons import can_help, NO_FORM, SIGN_IN, stop_for_questions, stop_or_ask
 from applying.run.notify import ping
 from applying.sites.carry_on import pick_button
+from applying.sites.email_step import pass_email_step
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
 from applying.sites.form_scan_js import SCAN_JS
 from applying.sites.popups import clear_popups, popup_note
@@ -93,6 +95,8 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
     for step in range(1, max_steps + 1):
         page.wait_for_timeout(1500)
         clear_popups(page, ask)
+        if find_form_frame(page, visible_only=True) is None and pass_email_step(page, answerer.values.get("email", ""), ask):
+            clear_popups(page, ask)
 
         if needs_sign_in(page):
             reply = stop_or_ask(SIGN_IN, "\n  This site wants you to sign in or create an account. Do that in the "

@@ -2,6 +2,7 @@
 
 import re
 
+from applying.sites.email_step import email_step
 from applying.sites.popups import clear_popups
 from applying.sites.steps import visible
 from runtime import run_log
@@ -103,6 +104,9 @@ def open_generic_form(page, url, timeout_ms=30000):
             if frame or needs_sign_in(page):
                 run_log.log("GENERIC", "form found" if frame else "sign-in page found", url=page.url, attempt=attempt + 1)
                 return frame
+            if email_step(page)[0] is not None:   # only your email first: the filler types it (applying/sites/email_step.py)
+                run_log.log("GENERIC", "email page found", url=page.url, attempt=attempt + 1)
+                return None
             page.wait_for_timeout(500)
         if not press_apply(page, "GENERIC"):
             break
