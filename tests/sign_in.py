@@ -1,0 +1,146 @@
+"""Checks that jobs needing a sign-in come last, and that you get the page to sign in on. Run it:  python -m tests.sign_in
+
+The database is a temporary one, nothing is opened in a browser and nothing is sent.
+"""
+
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import applying.parked as parked_run
+import applying.run_pass as run_pass
+from applying.sign_in import last, mark, marked, needs_sign_in
+from db import remote as db_remote
+from db.apply_queries import get_candidates, parked_jobs
+from db.engine import get_engine, session_scope
+from db.models import Job, JobScore
+from db.sign_in_sites import known, site
+from db.writes import init_db, record_application, record_parked
+from remote.messages import help_message
+from remote.what_you_need import history_text
+from views import ui
+
+
+def check(label: str, got, wanted) -> None:
+    assert got == wanted, f"{label}: got {got!r}, wanted {wanted!r}"
+    print(f"ok  {label}")
+
+
+def whole_run() -> None:
+    """A run with only sign-in jobs: they are parked with their link, and no browser is opened."""
+    saved = {k: getattr(run_pass, k) for k in ("init_db", "auto_sync", "get_candidates", "drop_filtered", "find_employer_links", "resolve_via_linkedin", "check_open", "open_profile", "full_auto", "show_parked_summary")}
+    kept, parks, opened = parked_run.record_parked, [], []
+    job = dict(title="Clerk", company="Acme", job_url="https://x.test/9", apply_url="https://acme.wd5.myworkdayjobs.com/x/job/1", match_score=8.0, sign_in=False)
+    run_pass.init_db = run_pass.auto_sync = run_pass.show_parked_summary = run_pass.find_employer_links = run_pass.resolve_via_linkedin = lambda *a, **k: None
+    run_pass.get_candidates, run_pass.drop_filtered, run_pass.check_open = lambda *a, **k: [job], lambda jobs: jobs, lambda link: "open"
+    run_pass.open_profile = lambda p: opened.append(1)
+    parked_run.record_parked = lambda url, reason, detail="", **more: parks.append((url, reason, more["apply_url"]))
+    wanted = [("https://x.test/9", "sign-in needed", job["apply_url"])]
+    try:
+        for auto, only in ((True, False), (False, False), (True, True)):
+            parks.clear()
+            run_pass.full_auto = lambda: auto
+            result = run_pass.run(5, 5, 7, parallel=1, sign_in_only=only)
+            check(f"a run (full-auto {auto}, --sign-in {only}): parked with its link, nothing opened", (parks, opened, result.handled), (wanted, [], 1))
+        parks.clear()
+        run_pass.run(5, 5, 7, list_only=True, parallel=1)
+        check("--list parks nothing", parks, [])
+    finally:
+        parked_run.record_parked = kept
+        for k, v in saved.items():
+            setattr(run_pass, k, v)
+
+
+def main() -> None:
+    check("Workday always needs a sign-in", (needs_sign_in({}, "workday"), needs_sign_in({"ats": "Workday"}), needs_sign_in({}, "greenhouse")), (True, True, False))
+    check("so does a job parked at a sign-in page, or one you marked", (needs_sign_in({"reason": "sign-in needed"}), needs_sign_in({"sign_in": True}), needs_sign_in({"reason": "unknown required question"})), (True, True, False))
+    run_pass._cfg.SIGN_IN_SITES = []
+    import applying.sign_in as sign_in
+    sign_in._cfg.SIGN_IN_SITES = []
+    check("SIGN_IN_SITES = []: Workday is like any other site", needs_sign_in({}, "workday"), False)
+    sign_in._cfg.SIGN_IN_SITES = ["workday"]
+    check("last keeps the order of each part", last([1, 2, 3, 4, 5], lambda n: n % 2 == 0), ([1, 3, 5], [2, 4]))
+
+    asked = set()
+    run_pass.known = lambda: asked
+    ready = [({"title": "A"}, "l", "workday"), ({"title": "B"}, "l", "greenhouse"), ({"title": "C", "sign_in": True}, "l", "lever"), ({"title": "D"}, "l", "ashby")]
+    split = lambda rows: tuple([r[0]["title"] for r in part] for part in run_pass.split_sign_ins(rows))
+    check("a run: without the sign-in jobs while there are others", split(ready), (["B", "D"], ["A", "C"]))
+    check("nothing else left: still not opened", split([ready[0], ready[2]]), ([], ["A", "C"]))
+    asked.add("schooljobs.com")
+    check("another job on a site that asked before", split([({"title": "S"}, "https://www.schooljobs.com/careers/x/jobs/2", "custom"), ready[1]]), (["B"], ["S"]))
+    for url, wanted in [("https://recruiting2.ultipro.com/A/JobBoard/1", "ultipro.com"), ("https://jobs.town.ca.us/1", "town.ca.us"), ("https://boards.greenhouse.io/acme/jobs/1", None), ("https://www.indeed.com/viewjob?jk=1", None), (None, None)]:
+        check(f"the site of {url}", site(url), wanted)
+    whole_run()
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
+        before, db = str(Path(name) / "before.sqlite"), str(Path(name) / "jobs.sqlite")
+        init_db(before)
+        with session_scope(before) as s:
+            s.add(Job(job_url="https://x.test/old", title="Old", company="Acme"))
+        get_engine(before).dispose()
+        old = sqlite3.connect(before)   # a database from before this change: jobs has no sign_in column
+        old.execute("ALTER TABLE jobs DROP COLUMN sign_in")
+        old.commit()
+        old.close()
+        shutil.copy(before, db)
+        init_db(db)
+        check("an old database gets the column, and its jobs count as not marked", [r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(jobs)")].count("sign_in"), 1)
+        with session_scope(db) as s:
+            check("the old job is there, not marked", bool(s.query(Job).filter_by(job_url="https://x.test/old").one().sign_in), False)
+            for n in range(1, 5):
+                job = Job(job_url=f"https://x.test/{n}", title=f"Job {n}", company="Acme", site="linkedin")
+                s.add(job)
+                s.flush()
+                s.add(JobScore(job_id=job.id, profile_id=1, status="scored", match_score=9 - n, scored_at=datetime.now() - timedelta(hours=1)))
+        check("mark", (mark("https://x.test/1", db_path=db), mark("https://x.test/nope", db_path=db), [j["job_url"] for j in marked(db)]), (True, False, ["https://x.test/1"]))
+        rows = get_candidates(5, 7, set, db_path=db)
+        check("the mark comes with the job", {r["job_url"]: r["sign_in"] for r in rows}, {"https://x.test/1": True, "https://x.test/2": False, "https://x.test/3": False, "https://x.test/4": False})
+        check("unmark", (mark("https://x.test/1", False, db), marked(db)), (True, []))
+
+        record_parked("https://x.test/1", "sign-in needed", "acme.test", db_path=db)
+        record_parked("https://x.test/2", "unknown required question", db_path=db)
+        record_parked("https://x.test/3", "application form not found", ats="workday", db_path=db)
+        record_parked("https://x.test/4", "application form not found", db_path=db)
+        mark("https://x.test/4", db_path=db)
+        found = {j["job_url"]: needs_sign_in(j) for j in db_remote.parked(db_path=db)}
+        check("parked jobs: parked at a sign-in, Workday, and marked", found, {"https://x.test/1": True, "https://x.test/2": False, "https://x.test/3": True, "https://x.test/4": True})
+
+        with session_scope(db) as s:
+            s.add_all([Job(job_url="https://x.test/5", title="Job 5", company="Acme"), Job(job_url="https://x.test/6", title="Job 6", company="Acme")])
+        record_parked("https://x.test/5", "sign-in needed", apply_url="https://www.schooljobs.com/careers/a/jobs/1", ats="custom", db_path=db)
+        record_parked("https://x.test/5", "error while filling", "window closed", db_path=db)
+        record_parked("https://x.test/6", "application form not found", apply_url="https://schooljobs.com/careers/b/jobs/2", ats="custom", db_path=db)
+        found = {j["job_url"][-1]: needs_sign_in(j) for j in db_remote.parked(db_path=db)}
+        check("another reason later doesn't make it forget, and the site is remembered", (found["5"], found["6"], known(db)), (True, True, {"schooljobs.com"}))
+        for n in "56":
+            record_application(f"https://x.test/{n}", "skipped", db_path=db)
+        shown = []
+        parked_run.parked_jobs = lambda url=None: parked_jobs(url, db)
+        parked_run.init_db = parked_run.auto_sync = lambda *a: None
+        parked_run.ui = SimpleNamespace(**{k: getattr(ui, k) for k in dir(ui) if not k.startswith("_")})
+        parked_run.ui.job_head = lambda title, *a: shown.append(title.split()[-1])
+        parked_run.ui.decision = parked_run.ui.note = parked_run.ui.heading = parked_run.ui.show = lambda *a, **k: None
+        parked_run.run_parked(5, list_only=True)
+        check("apply.py --parked: the best score first, sign-ins last", shown, ["2", "1", "3", "4"])
+        shown.clear()
+        parked_run.run_parked(5, list_only=True, sign_in_only=True)
+        check("apply.py --parked --sign-in", shown, ["1", "3", "4"])
+
+    state = {"token": "t", "reason": "sign-in needed", "detail": "acme.test", "sent": False, "until": 1e10, "address": "https://acme.test/login"}
+    embed, view = help_message({"id": 1, "title": "Clerk"}, state)
+    check("Discord: the page to sign in on, and where", ("https://acme.test/login" in embed.description, "program's window" in embed.description, "Done, go on" in [c.label for c in view.children]), (True, True, True))
+    embed, _view = help_message({"id": 1, "title": "Clerk"}, {**state, "address": "javascript:alert(1)"})
+    check("only a real web address is shown", "javascript" in embed.description, False)
+    embed, _view = help_message({"id": 1, "title": "Clerk"}, {**state, "reason": "application form not found"})
+    check("and only at a sign-in", "acme.test/login" in embed.description, False)
+    resume = {"experience": [{"role": "Clerk", "company": "Corner Shop", "years": "11/2025 - Present", "bullets": ["Served people."]}], "education": [{"school": "State", "degree": "BS"}]}
+    check("your work history as text", history_text(resume), "Employer: Corner Shop\nJob title: Clerk\nDates: 11/2025 - Present\nDuties:\nServed people.\n\nSchool: State\nDegree: BS")
+    print("\nAll sign-in checks passed.")
+
+
+if __name__ == "__main__":
+    main()

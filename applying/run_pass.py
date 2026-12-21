@@ -5,12 +5,13 @@ import db.tracking as tracking
 from applying.submit import policy
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FILL_ERROR
+from applying.park_reasons import Blocked, FILL_ERROR, SIGN_IN
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.links.employer_links import find_employer_links, target_for
 from applying.links.linkedin_lookup import resolve_via_linkedin
 from applying.run.scheduler import PassResult, run_loop
+from applying.sign_in import last, needs_sign_in
 from applying.one_job import apply_to_job, check_open, document_files
 from applying.parked import offer_parked, park_job, show_parked_summary
 from applying.terminal import show_result, warn
@@ -22,6 +23,7 @@ from filtering.title_company import filter_reason
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop, stop_requested
 from db.apply_queries import get_candidates
+from db.sign_in_sites import known, site
 from db.writes import init_db, record_application
 from db.active_profile import active_profile_name
 from documents.naming import job_folder
@@ -47,9 +49,24 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
     return keep
 
 
-def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS, submit=False) -> PassResult:
+def split_sign_ins(ready: list[tuple]) -> tuple[list[tuple], list[tuple]]:
+    """(the jobs to fill, those that need a sign-in), each (job, link, ats) in their order."""
+    sites = known() if ready else set()
+    return last(ready, lambda r: needs_sign_in(r[0], r[2]) or site(r[1]) in sites)
+
+
+def hand_over(signs: list[tuple], parked: list) -> None:
+    """Jobs that need a sign-in go on the parked list without being opened: Discord gives you the link and what you need."""
+    for number, (job, link, ats) in enumerate(signs, 1):
+        park_job(job, link, ats, Blocked(SIGN_IN, "not opened: you apply yourself"), number, len(signs), parked)
+    if signs:
+        ui.note(f"{len(signs)} job(s) need you to sign in, so they are not opened. Discord gives you the link and what you need: /show sign-in jobs")
+
+
+def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS, submit=False, sign_in_only=False) -> PassResult:
     """One apply pass. Returns a PassResult for the --full-auto loop: how many jobs got a status, whether too many
-    failed in a row, and whether a stop ended the pass. Attended runs ignore it."""
+    failed in a row, and whether a stop ended the pass. Attended runs ignore it.
+    Jobs that need a sign-in are parked without opening them (hand_over); sign_in_only=True (apply.py --sign-in) opens only them."""
     init_db()
     policy.reset_tally()
     policy.set_floor(min_score)   # AUTO_SUBMIT_MIN_SCORE = None follows this run's minimum score
@@ -92,8 +109,14 @@ def run(limit, min_score, days, include_opened=False, url=None, list_only=False,
             if status == "maybe_closed":
                 warn("The page text mentions the job being closed. Not recorded as closed; check it when the form opens.")
             ready.append((job, link, ats))
+    if not url:
+        others, signs = split_sign_ins(ready)
+        ready = signs if sign_in_only and not full_auto() else others   # --sign-in at the keyboard: you sign in in the program's window
+        if not list_only and ready is others:
+            hand_over(signs, parked)
+            handled += len(signs)
     ui.show()
-    ui.tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled.")
+    ui.tag("APPLY", f"{len(ready)} of {len(jobs)} job(s) can be filled" + (" that need a sign-in." if sign_in_only and not url else "."))
 
     if list_only or not ready or limit <= 0:
         show_parked_summary(parked)
@@ -205,7 +228,7 @@ def scrape_new_jobs() -> int:
 def run_unattended_loop(args) -> bool:
     """--full-auto: apply, scrape, repeat. The rules (backoff, minimum gap, trouble, breaker) are in applying/run/scheduler.py.
     Each cycle gets its LinkedIn allowance (budget.start_cycle). False = the circuit breaker ended the run."""
-    return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1),
+    return run_loop(lambda: run(args.top, args.min_score, args.days, args.include_opened, None, False, 1, sign_in_only=args.sign_in),
                     scrape_new_jobs, profile=active_profile_name(), cycles=args.cycles, on_cycle=daily_limits.start_cycle)
 
 

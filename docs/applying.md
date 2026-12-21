@@ -344,6 +344,26 @@ Whatever it finds is saved once per job. A lookup that fails is tried up to `LIN
 - **Already handled:** a job with an application row (applied, skipped, closed) or a `status` in the applications list is skipped.
 - **Filters:** jobs your current filter rules would skip (blocked titles and companies, years of experience) are left out of each run, even if they were scored before you added the rule. `python -m tools.recheck_jobs --filters` marks them filtered for good.
 
+### Jobs that need a sign-in
+
+You sign in to employers' sites yourself; the program never types a password. Those jobs are **not opened**: a
+run puts them on the parked list, and Discord gives you what you need to apply yourself. A job counts when:
+
+- its site is in `SIGN_IN_SITES` (`config\apply_settings.py`; Workday, which wants an account for each employer)
+- it met a sign-in page before, or another job on the same site did (all of schooljobs.com, for example)
+- you marked it: `python -m tools.signin mark JOB` (`unmark` takes it back; `python -m tools.signin` lists them and the sites)
+
+When a job in Discord turns out to need a sign-in, it is set aside at once instead of waiting for you.
+
+In Discord they come when no other job is left, or after `/show sign-in jobs`. You get the application page and the posting as links,
+the resume and cover letter (a button makes them when there are none), and your answers to copy. `answers.txt` has all of them with your
+work history. Your social security number is never in it. Apply in any browser, then tap **I applied** or **It's closed**.
+
+To have the program fill one after all: `python apply.py --sign-in` (jobs not on the parked list yet) or
+`python apply.py --parked --sign-in`. It opens them in its own window. At the sign-in page, sign in **in the program's browser window**, which it brings to the front. Signing in in Firefox or on your phone
+doesn't help: the program's browser has its own cookies. The terminal shows you the page's address, then you press Enter,
+and it fills the rest. The window stays signed in for a while, so that employer's next job may need nothing.
+
 ### Answering questions
 
 **Required and optional questions.** A **required** question with no rule, learned answer or draft **parks the job**

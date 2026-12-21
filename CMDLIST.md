@@ -31,6 +31,8 @@ Every command takes `--profile NAME`.
 | `python apply.py --top 3` | Fill the 3 best applications in the browser (you press Submit; add `--submit` with `--url` to have it clicked for you) |
 | `python apply.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
+| `python apply.py --sign-in` | Open the jobs that need you to sign in, in the program's window (add `--parked` for the parked ones). Elsewhere they are never opened: `/show sign-in jobs` in Discord gives you the links |
+| `python -m tools.signin mark JOB` | Mark a job as needing a sign-in (`unmark`, or no command to list them) |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |
 | `python apply.py --full-auto` | Unattended loop: never asks, parks what needs you; applies, scrapes, repeats until you stop it |
 | `python apply.py --full-auto --cycles 1` | The loop, ending after 1 scrape (`--cycles 0` = apply to what is there, never scrape) |

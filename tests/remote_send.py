@@ -16,6 +16,7 @@ import applying.one_job as one_job
 import applying.sites.standard_form as standard_form
 import remote.send_one as send_one
 from applying.answers.engine import Answerer
+from applying.sign_in import mark
 from db import remote as db_remote
 from db.apply_queries import parked_jobs
 from db.engine import get_engine, session_scope
@@ -70,6 +71,7 @@ def main() -> None:
         submit_flow.SUBMIT_CONFIRM_WAIT_SECONDS = 2
         (base / "job").mkdir()
         send_one.CHECK_STILL_OPEN = False
+        send_one.mark = lambda url: mark(url, db_path=db)
         send_one.target_for = lambda job: (job["job_url"], job["ats"], None)
         send_one.parked = lambda app_id: db_remote.parked(app_id, db)
         send_one.parked_jobs = lambda url: parked_jobs(url, db)
@@ -83,7 +85,7 @@ def main() -> None:
         browser = p.chromium.launch(headless=True)
         number = [0]
 
-        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop", help_minutes=0.4):
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop", help_minutes=0.4, sign_in=True):
             """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
             number[0] += 1
             url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
@@ -127,7 +129,7 @@ def main() -> None:
                     return real(self, how_long)
                 send_one.Approval.wait = wait
             try:
-                result = send_one.send(app_id, lambda: context, folder, minutes, help_minutes)
+                result = send_one.send(app_id, lambda: context, folder, minutes, help_minutes, sign_in)
             finally:
                 if in_browser:
                     send_one.Approval.wait = asks
@@ -239,6 +241,17 @@ def main() -> None:
             check("you stop: it stays parked", (result["result"], job["status"], job["reason"], "token" in seen), ("parked", "parked", "sign-in needed", False))
             result, job, sent, seen, _f = attempt("signin", say("yes"), helper=lambda *a: "sent")
             check("you submitted it yourself: recorded, nothing is pressed", (result["result"], job["status"], sent), ("applied", "applied", 0))
+            result, job, sent, seen, _f = attempt("signin", say("yes"), sign_in=False)
+            check("nobody knew it needed a sign-in: set aside at once, without asking", (result["result"], job["reason"], job["sign_in"], seen.get("help"), sent), ("parked", "sign-in needed", True, None, 0))
+
+            def closed(self, minutes):
+                raise RuntimeError("Target page, context or browser has been closed")
+            real, send_one.Approval.wait = send_one.Approval.wait, closed
+            try:
+                result, job, sent, seen, _f = attempt("signin", say("yes"))
+            finally:
+                send_one.Approval.wait = real
+            check("you closed the window there: it still counts as a sign-in job", (job["reason"], job["sign_in"]), ("error while filling", True))
 
         def missing() -> None:
             result, job, sent, seen, _f = attempt("upload", say("no"), helper=lambda *a: "go")

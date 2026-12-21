@@ -59,6 +59,7 @@ BROWSER_MINIMIZED = True   # --full-auto only (chromium): the browser window sta
 AUTO_ADVANCE = True        # click Next/Continue on its own when nothing on the page needs you (every site with a multi-page form)
 MAX_FORM_PAGES = 12        # most pages to walk through on one application
 WORKDAY_AUTO_ADVANCE = None   # None = follow AUTO_ADVANCE. True or False here decides just for Workday
+SIGN_IN_SITES = ["workday"]   # sites that always need you to sign in: their jobs are not opened, you get the link in Discord (applying/sign_in.py). Sites that asked for a sign-in before are added by themselves. [] = only those
 WORKDAY_MAX_STEPS = None      # None = follow MAX_FORM_PAGES
 GENERIC_AUTO_ADVANCE = None   # the same two, for every other site ("generic")
 GENERIC_MAX_STEPS = None

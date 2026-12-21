@@ -25,7 +25,8 @@ from applying.browser import open_profile
 from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FILL_ERROR, NoAnswer, SentByYou, set_helper, SUBMIT_NO_BUTTON, TRY_AGAIN
+from applying.park_reasons import Blocked, FILL_ERROR, NoAnswer, SentByYou, set_helper, SIGN_IN, SUBMIT_NO_BUTTON, TRY_AGAIN
+from applying.sign_in import mark
 from applying.submit.find_button import set_picked
 from config.apply_settings import CHECK_STILL_OPEN
 from db.active_profile import active_profile_name, select_profile
@@ -89,7 +90,8 @@ class Approval:
     """Shows a form to you and waits for your answer: before the Submit click (called by apply_to_job), and where a page
     needs you (help, called through applying.park_reasons.get_help)."""
 
-    def __init__(self, app_id: int, folder: Path, minutes: float, help_minutes: float = 30):
+    def __init__(self, app_id: int, folder: Path, minutes: float, help_minutes: float = 30, sign_in: bool = True):
+        self.sign_in = sign_in   # you know this job needs a sign-in, so you are asked for it. False = set the job aside instead
         self.app_id, self.folder, self.minutes, self.help_minutes = app_id, folder, minutes, help_minutes
         self.token, self.shots, self.why_not, self.declined = "", [], "you didn't approve it", False
         self.later = self.skip = False   # you said: keep it for later, or skip the job for good
@@ -113,6 +115,10 @@ class Approval:
     def help(self, reason: str, detail: str, sent: bool) -> bool:
         """A page needs you: show it here and on Discord, and wait. True = go on from what is in the browser now; after Submit
         (sent) that means it wasn't sent, and the form is filled and shown to you again. Raises NoAnswer when the time is up."""
+        if reason == SIGN_IN:
+            mark(next(iter(parked(self.app_id)))["job_url"])   # now, because closing the window ends the try with another reason
+            if not self.sign_in and not sent:
+                raise Blocked(reason, detail)
         show_window(self.page)
         picture = self.folder / f"help_{secrets.token_hex(3)}.jpg"
         try:
@@ -121,7 +127,7 @@ class Approval:
             run_log.log("REMOTE", "no screenshot", error=type(e).__name__)
         ui.tag("DISCORD", f"This page needs you: {reason}{f' ({detail})' if detail else ''}. Fix it in the browser, then tap the button in Discord.", "warn")
         self.token = secrets.token_hex(8)
-        self.state("help", reason=reason, detail=detail, sent=sent, shots=[picture.name] if picture.exists() else [],
+        self.state("help", reason=reason, detail=detail, sent=sent, address=self.page.url.split("?")[0].split("#")[0][:500], shots=[picture.name] if picture.exists() else [],
                    until=time.time() + self.help_minutes * 60)
         say = self.reply_to_help()
         if say is None:
@@ -212,10 +218,10 @@ class Approval:
         return False
 
 
-def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: float = 30) -> dict:
+def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: float = 30, sign_in: bool = True) -> dict:
     """Fill, ask, submit. Returns {"result", "detail"}; result is applied | submitted-unverified | parked | closed | not-sent | error.
     open_context() gives a browser context manager-free: it is closed here."""
-    approval = Approval(app_id, folder, minutes, help_minutes)
+    approval = Approval(app_id, folder, minutes, help_minutes, sign_in)
     set_picked()
     approval.state("filling")
     found = next(iter(parked(app_id)), None)
@@ -297,7 +303,7 @@ def main() -> None:
     try:
         with sync_playwright() as p:
             result = send(args.app_id, lambda: open_profile(p), folder, float(getattr(_cfg, "REMOTE_APPROVAL_MINUTES", 15)),
-                          float(getattr(_cfg, "REMOTE_HELP_MINUTES", 30)))
+                          float(getattr(_cfg, "REMOTE_HELP_MINUTES", 30)), sign_in=False)   # it turns out to need a sign-in: set it aside, and you get the link (remote/sign_in_desk.py)
     except KeyboardInterrupt:
         sent = next((j["status"] for j in parked(args.app_id)), "parked") == "submitting"
         result = dict(result="error" if sent else "stopped", detail="you stopped it after Submit was pressed. Check your email before applying again" if sent else "")

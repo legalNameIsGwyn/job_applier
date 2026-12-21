@@ -18,6 +18,7 @@ from discord.ext import tasks
 
 import config.apply_settings as _cfg
 from applying import question_pictures
+from applying.sign_in import needs_sign_in
 from applying.park_reasons import PAGE_CLOSED, SUBMIT_UNCONFIRMED
 from db.models import utcnow
 from db.remote import parked, settle, skip_parked, UNSURE
@@ -26,6 +27,7 @@ from remote.documents import attachments
 from remote.indeed_desk import IndeedDesk
 from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE, unsure_message
 from remote.send_one import folder_for
+from remote.sign_in_desk import SignInDesk
 from runtime import last_run, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
 
@@ -103,8 +105,10 @@ class Bot(discord.Client):
         self.setting = getattr(_cfg, "REMOTE_JOBS", "auto")
         self.only_run: bool = state["only_run"] if state.get("setting") == self.setting and "only_run" in state else self.setting == "run"   # True = only the newest run's jobs
         self.told_end: str = state.get("told_end") or ""       # the run whose jobs you have been through
+        self.only_sign_in: bool = bool(state.get("only_sign_in"))   # /show sign-in jobs: only those, until you /show something else
         self.touched = 0.0                                     # when you last did something with the current job
         self.just_started = True
+        self.by_hand = SignInDesk(self)       # parked jobs that need a sign-in: you apply to those yourself too
         self.indeed = IndeedDesk(self)        # /indeed: jobs you apply to yourself
 
     def add_commands(self) -> None:
@@ -136,8 +140,8 @@ class Bot(discord.Client):
             await self.show_next(interaction)
 
         @self.tree.command(name="show", description="Which parked jobs to ask about, until the next full-auto run")
-        @app_commands.describe(jobs="Only the jobs of the newest run, or all of them")
-        @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all")])
+        @app_commands.describe(jobs="Only the jobs of the newest run, all of them, or only the ones that need you to sign in")
+        @app_commands.choices(jobs=[app_commands.Choice(name="this run", value="run"), app_commands.Choice(name="all jobs", value="all"), app_commands.Choice(name="sign-in jobs", value="signin")])
         async def show(interaction: discord.Interaction, jobs: app_commands.Choice[str]) -> None:
             await self.choose_jobs(interaction, jobs.value)
 
@@ -192,7 +196,7 @@ class Bot(discord.Client):
 
     def save(self) -> None:
         settings.write(STATE, {"since": self.since.isoformat(), "current": self.current, "later": self.later, "drafts": self.drafts, "posted": self.old_posts,
-                               "run_seen": self.run_seen, "only_run": self.only_run, "setting": self.setting, "told_end": self.told_end}, self.folder)
+                               "run_seen": self.run_seen, "only_run": self.only_run, "setting": self.setting, "told_end": self.told_end, "only_sign_in": self.only_sign_in}, self.folder)
 
     # ---- one job at a time
     @tasks.loop(seconds=POLL_SECONDS)
@@ -228,6 +232,8 @@ class Bot(discord.Client):
         run_log.log("DISCORD", "a new run", started=self.run_seen, only_its_jobs=self.only_run)
 
     def in_view(self, job: dict) -> bool:
+        if self.only_sign_in:
+            return needs_sign_in(job)
         return not (self.only_run and self.run_seen) or job["updated_at"] >= datetime.fromisoformat(self.run_seen)
 
     def to_do(self) -> list[dict]:
@@ -235,7 +241,7 @@ class Bot(discord.Client):
         return [j for j in parked() if j["reason"] not in QUIET_REASONS and self.later.get(str(j["id"])) != inbox.version(j)]
 
     def older(self) -> int:
-        return sum(not self.in_view(j) for j in self.to_do())
+        return sum(not self.in_view(j) and not needs_sign_in(j) for j in self.to_do())
 
     async def tell_run_done(self) -> None:
         """You are through with the run's jobs: say so once, and offer the older ones. They don't come by themselves."""
@@ -250,6 +256,12 @@ class Bot(discord.Client):
         if not self.allowed(interaction):
             return await self.refuse(interaction)
         self.look_for_run()
+        if which == "signin":
+            self.only_sign_in = True
+            self.save()
+            await interaction.response.send_message(f"Only the jobs that need you to sign in: {len(self.waiting())} waiting for you. `/show all jobs` brings the others back.", ephemeral=True)
+            return self.soon()
+        self.only_sign_in = False
         if which == "run" and not self.run_seen:
             return await interaction.response.send_message("No full-auto run has been noted yet, so I show all jobs.", ephemeral=True)
         self.only_run = which == "run"
@@ -264,8 +276,12 @@ class Bot(discord.Client):
         self.soon()
 
     def waiting(self) -> list[dict]:
-        """The jobs to ask you about, most useful first: questions, then newly parked ones, then the best score."""
-        jobs = [j for j in self.to_do() if self.in_view(j)]
+        """The jobs to ask you about, most useful first: questions, then newly parked ones, then the best score.
+        Jobs that need a sign-in are left out until no other job is left, of any run, or you asked for them (/show sign-in jobs)."""
+        jobs = self.to_do()
+        others = [j for j in jobs if not needs_sign_in(j)]
+        if self.only_sign_in or others:
+            jobs = [j for j in (jobs if self.only_sign_in else others) if self.in_view(j)]
         return sorted(jobs, key=lambda j: (not inbox.has_open(j), not j["questions"], j["updated_at"] < self.since, -j["score"]))
 
     async def ask_if_sent(self) -> bool:
@@ -295,6 +311,11 @@ class Bot(discord.Client):
         jobs, stay, held = self.waiting(), None, False
         if self.current:
             stay = next((j for j in self.to_do() if j["id"] == self.current["id"]), None)
+            if stay and needs_sign_in(stay) and stay["id"] not in [j["id"] for j in jobs]:
+                await self.edit(self.current["message"], f"{name_of(stay)}: needs you to sign in, so it waits until no other job is left. `/show sign-in jobs` brings it back")
+                self.current = stay = None
+                self.save()
+        if self.current:
             same = stay and inbox.version(stay) == self.current["version"]
             held = bool(stay) and (self.current.get("held") or self.current["version"] in ("", ASKED))   # you tried it: it stays until it is sent, skipped or set to Later
             if same and self.just_started:
@@ -316,7 +337,8 @@ class Bot(discord.Client):
         job = stay or next(iter(jobs), None)
         if job is None:
             return
-        message = await self.ping(**self.card(job, self.questions(job), waiting=len([j for j in jobs if j["id"] != job["id"]])))
+        more = len([j for j in jobs if j["id"] != job["id"]])
+        message = await self.by_hand.show(job, more) if needs_sign_in(job) else await self.ping(**self.card(job, self.questions(job), waiting=more))
         self.current, self.touched = {"id": job["id"], "version": inbox.version(job), "message": message.id, "held": held}, time.time()
         self.save()
         run_log.log("DISCORD", "asking", job=job["job_url"], questions=len(job["questions"]))
@@ -414,8 +436,15 @@ class Bot(discord.Client):
             await interaction.response.send_modal(DraftNote(self, job, items[number], number))
         elif action == "change":
             await self.show(interaction, job, items, int(interaction.data["values"][0]))
+        elif action == "fill" and needs_sign_in(job):   # an older message: this kind is never opened now
+            await interaction.response.edit_message(content=f"{name_of(job)} needs you to sign in. What you need is below.", embed=None, view=None, attachments=[])
+            await self.by_hand.show(job)
         elif action == "fill":
             await self.fill_now(interaction, job, items)
+        elif action in ("handapplied", "handclosed"):
+            await self.by_hand.finish(interaction, job, action.removeprefix("hand"))
+        elif action == "handdocs":
+            await self.by_hand.make(interaction, job)
         elif action == "later":
             self.later[str(app_id)] = version
             self.save()

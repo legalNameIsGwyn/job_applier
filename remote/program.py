@@ -11,6 +11,7 @@ from config.settings import PROJECT_DIR
 from remote.window import open_window, Window
 from runtime import control_file, daily_limits, run_lock, run_log
 
+COLLECT_SECONDS, MAKE_SECONDS = 90, 1200   # remote/what_you_need.py, without and with making documents
 DRAFT_SECONDS = 300       # a draft that isn't there by then won't come
 FILLING = "remote send"   # the lock of remote/send_one.py: the bot's own work, not a run
 
@@ -47,6 +48,23 @@ def indeed(profile: str, jobs: int, session: str) -> Window:
     if profile not in profiles():
         raise ValueError(f"there is no profile called {profile}")
     return open_window(f"Hanapply Indeed jobs - {profile}", ["-m", "remote.indeed_jobs", "--profile", profile, "--session", session, "--top", str(jobs)])
+
+
+async def what_you_need(job: dict, make: bool = False) -> dict:
+    """The documents and answers for a job you apply to yourself (remote/what_you_need.py), collected out of sight. Never raises."""
+    child = None
+    try:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "remote.what_you_need", str(job["id"]), "--profile", job["profile"], *(["--make"] if make else []), cwd=str(PROJECT_DIR),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out, _ = await asyncio.wait_for(child.communicate(), MAKE_SECONDS if make else COLLECT_SECONDS)
+        return json.loads(out.decode("ascii", "replace").strip().splitlines()[-1])
+    except Exception as e:
+        run_log.log("ERROR", "what you need", application=job["id"], error=type(e).__name__, message=str(e)[:300])
+        return dict(documents=[], answers=[], history="", problem="they could not be collected, see the log")
+    finally:
+        if child and child.returncode is None:
+            child.kill()
 
 
 async def draft(job: dict, ask: dict) -> dict:

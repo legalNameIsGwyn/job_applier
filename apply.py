@@ -60,6 +60,7 @@ if __name__ == "__main__":
     parser.add_argument("--login", nargs="?", const="linkedin", choices=["linkedin", "indeed"],
                         help="open the saved browser on a sign-in page so you can log in by hand")
     parser.add_argument("--parked", action="store_true", help="work through the jobs set aside because they needed you (--list shows them, --url picks one)")
+    parser.add_argument("--sign-in", action="store_true", help="open the jobs that need you to sign in, in the program's window (Workday, parked at a sign-in page, or marked with tools.signin); with --parked too")
     parser.add_argument("--list", action="store_true", help="show what would be filled; open nothing")
     parser.add_argument("--parallel", type=int, default=PARALLEL_JOBS, help="applications open at once, each in its own window (1 = one at a time here)")
     parser.add_argument("--submit", action="store_true", help="with --url: after you review the filled form, click Submit for you when you answer y (on Workday and other multi-page sites, once the form reaches its last page)")
@@ -94,7 +95,7 @@ if __name__ == "__main__":
         if args.login:
             login(args.login)
         elif args.parked:
-            run_parked(args.top, args.url, args.list, min_score=args.min_score)
+            run_parked(args.top, args.url, args.list, min_score=args.min_score, sign_in_only=args.sign_in)
         else:
             if args.recheck_links:
                 init_db()
@@ -108,7 +109,7 @@ if __name__ == "__main__":
                     if not run_unattended_loop(args):   # apply, scrape, repeat until you stop it
                         finish(EXIT_ERROR)              # the circuit breaker ended it
                 else:
-                    run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel, args.submit)
+                    run(args.top, args.min_score, args.days, args.include_opened, args.url, args.list, args.parallel, args.submit, sign_in_only=args.sign_in)
     except KeyboardInterrupt:
         request_stop()
     except Exception:

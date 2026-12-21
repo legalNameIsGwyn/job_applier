@@ -178,7 +178,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
         clear_popups(page, ask)
         if _needs_sign_in(page):
             stop_or_ask(SIGN_IN, "\n  Sign in or create your account for this employer in the browser window "
-                        "(first time only), then press Enter here: ", ask, detail=urlsplit(page.url).netloc)
+                        f"(first time only):\n    {page.url.split('?')[0]}\n  then press Enter here: ", ask, detail=urlsplit(page.url).netloc)
             page.wait_for_timeout(2000)
             if _needs_sign_in(page):
                 show("  Still on the sign-in page; stopping. Run again after you are signed in.")

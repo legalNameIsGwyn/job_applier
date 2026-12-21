@@ -127,7 +127,8 @@ def job_message(job: dict, items: list[dict], number: int | None = None, waiting
 
 
 WHAT_TO_DO = {
-    SIGN_IN: "Sign in there, or create the account. The browser remembers it for next time. **Never send a password here.**",
+    SIGN_IN: "Sign in there yourself, in the program's window: it is in front now. Signing in in Firefox or your phone doesn't count, the program's browser has its own. "
+             "No account yet? Create it there. The window remembers you for a while. **Never send a password here.**",
     NO_FORM: "Go to the page with the application form there (press its Apply button, close what is in the way).",
 }
 
@@ -151,6 +152,8 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
         add_button(view, "It went through", STYLE.success, f"hanap:sent:{key}")
         add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}")
     else:
+        if state["reason"] == SIGN_IN and str(state.get("address", "")).startswith("https://"):
+            parts.append(f"The page: {plain(state['address'], 500)}")
         parts.append("The browser window is open on your computer. " + WHAT_TO_DO.get(state["reason"], "Fix this page there. Don't press Submit: I show you the form first."))
         parts.append("Then tap **Done, go on**, and I fill the rest.")
         add_button(view, "Done, go on", STYLE.success, f"hanap:go:{key}")

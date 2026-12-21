@@ -107,7 +107,7 @@ and as text you can read in Discord.
 
 ## When a page needs you
 
-A sign-in, a missing Apply button or a field it can't fill doesn't end the try. The bot sends a picture of the page and waits up
+A missing Apply button or a field it can't fill doesn't end the try. The bot sends a picture of the page and waits up
 to `REMOTE_HELP_MINUTES` (30); without an answer the job stays parked. Fix the page in the browser window on your computer, then tap:
 
 | Button | What happens |
@@ -119,6 +119,8 @@ to `REMOTE_HELP_MINUTES` (30); without an answer the job stays parked. Fix the p
 Don't press Submit there yourself unless you want to send it: the bot shows you the filled form first.
 Sometimes a site asks for a code or a bot check after Submit. Finish that in the browser, then tap **It went through** or
 **It didn't, keep it for later**. Passwords, codes and bot checks are always yours to do, on the computer. Never send a password in Discord.
+A job that needs a sign-in isn't opened (one that turns out to need it is set aside). When no other job is left, or after `/show sign-in jobs`,
+you get its links, documents and answers to copy, and you apply yourself. See [Jobs that need a sign-in](applying.md#jobs-that-need-a-sign-in).
 
 ## When Submit didn't work
 

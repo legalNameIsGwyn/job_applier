@@ -96,7 +96,7 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
 
         if needs_sign_in(page):
             reply = stop_or_ask(SIGN_IN, "\n  This site wants you to sign in or create an account. Do that in the "
-                                "browser window (first time only), then press Enter here (q = stop): ", ask,
+                                f"browser window (first time only):\n    {page.url.split('?')[0]}\n  then press Enter here (q = stop): ", ask,
                                 detail=urlsplit(page.url).netloc)
             if reply.strip().lower().startswith("q"):
                 return "stopped"

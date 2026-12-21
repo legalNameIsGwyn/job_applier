@@ -18,9 +18,10 @@ from db.engine import get_engine, session_scope
 from db.models import Job, Tracking
 from db.writes import init_db, record_application, record_parked
 from docx import Document
-from remote import inbox, program
+from remote import inbox, program, sign_in_desk
 from remote.documents import words as text_of
 from remote.messages import button_id
+from remote.sign_in_desk import answers_file
 from applying import question_pictures
 
 OWNER, CHANNEL = 11, 22
@@ -37,6 +38,14 @@ QUESTIONS = [{"label": "Favourite colour", "kind": "select", "options": ["Red", 
 def check(label: str, got, wanted) -> None:
     assert got == wanted, f"{label}: got {got!r}, wanted {wanted!r}"
     print(f"ok  {label}")
+
+
+need, asked = dict(documents=[], answers=[], history="", problem=""), []   # what a sign-in job gets, and who asked for it
+
+
+async def what_you_need(job, make=False) -> dict:
+    asked.append((job["id"], make))
+    return dict(need)
 
 
 class Channel:
@@ -126,6 +135,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
         return c
 
     # ---- one job at a time, with its question
+    program.what_you_need = what_you_need
     runs = []
     program.runs = lambda: runs
     await bot.refresh()
@@ -323,13 +333,13 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     check("Approve counts once", (replies[-1], "isn't waiting" in again.text(), any("Submitted" in m.text for m in channel.messages)), ("yes", True, True))
 
     # ---- jobs that are stuck
-    check("the next job is stuck: it offers to fix it with you", ("sign-in needed" in channel.last.embed.description, db_remote.parked(job_id)[0]["status"]), (True, "applied"))
+    check("the next job is stuck: it offers to fix it with you, and the one that needs a sign-in waits", (bot.current["id"], db_remote.parked(job_id)[0]["status"]), (by_url(2)["id"], "applied"))
     first = bot.current["id"]
     posts = len(channel.messages)
     await click(channel.last.buttons["Later"])
     await until(lambda: len(channel.messages) > posts)
     second = bot.current["id"]
-    check("Later brings the next one", second != first and second != by_url(4)["id"], True)
+    check("Later brings the next one: the sign-in, last", (second, "needs you to sign in" in channel.last.embed.description, "Open it and fix it with me" in channel.last.buttons), (by_url(3)["id"], True, False))
     again = app.Bot(OWNER, CHANNEL, folder=folder)
     again.channel = channel
     posts = len(channel.messages)
@@ -401,7 +411,7 @@ async def unsettled(bot, channel, click, db: str, plans: list, replies: list) ->
 
     async def fill(n, result, status=None, tap=None, step="waiting") -> int:
         """Show job n alone, tap Open it, go through one step, and end with `result`. Another job waits behind it."""
-        record_parked(f"https://x.test/{n}", "sign-in needed", db_path=db)
+        record_parked(f"https://x.test/{n}", "application form not found", db_path=db)
         await bot.refresh()
         mine[n] = bot.current["id"]
         record_parked("https://x.test/23", "unknown required question", db_path=db, questions=[{"label": "Shoe size", "kind": "text", "options": []}])
@@ -481,7 +491,7 @@ async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
     await bot.refresh()
     check("nothing parked: nothing asked", bot.current, None)
 
-    record_parked("https://x.test/5", "sign-in needed", db_path=db)
+    record_parked("https://x.test/5", "application form not found", db_path=db)
     await bot.refresh()
     check("a stuck job is shown when nothing has a question", bot.current["id"], find(5)["id"])
     record_parked("https://x.test/6", "unknown required question", "Shoe size", db_path=db, questions=shoe)
@@ -495,6 +505,57 @@ async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
     bot.touched = 0
     await bot.refresh()
     check("a job with an open question is never taken away", bot.current["id"], find(6)["id"])
+
+    # jobs that need a sign-in are left out while there are others
+    with session_scope(db) as s:
+        s.add(Job(job_url="https://x.test/30", title="Members only", company="Acme"))
+    before = bot.current
+    record_parked("https://x.test/30", "sign-in needed", "jobs.example.test", db_path=db)
+    record_parked("https://x.test/30", "error while filling", "window closed", db_path=db)
+    members = find(30)["id"]
+    check("a job that met a sign-in page is left out, also when the last try ended another way", members in [j["id"] for j in bot.waiting()], False)
+    bot.current = {"id": members, "version": "", "message": 1}   # you just tried it
+    await bot.refresh()
+    check("and it doesn't come back after you tried it: the next job does", (bot.current["id"] != members, "needs you to sign in" in channel.edits[-1][1]), (True, True))
+    c = Click()
+    await bot.choose_jobs(c, "signin")
+    check("/show sign-in jobs: only those", ([j["id"] for j in bot.waiting()], "1 waiting" in c.text()), ([members], True))
+    await bot.choose_jobs(Click(), "all")
+    check("/show all jobs: left out again", members in [j["id"] for j in bot.waiting()], False)
+    # what you get for it: links, documents, answers to copy
+    job = db_remote.parked(members)[0]
+    letter = folder / "Resume.docx"
+    document = Document()
+    document.add_paragraph("My resume")
+    document.save(str(letter))
+    need.update(documents=[str(letter)], answers=[["Zip code", "23510"], ["Social Security Number", "123456789"]], history="Employer: Corner Shop")
+    c = await click(button_id("fill", job))
+    await until(lambda: "I applied" in channel.last.buttons)
+    check("an old Open button doesn't open it: you get what you need", ("sign in" in c.text(), bot.filling, asked[-1]), (True, None, (members, False)))
+    check("the documents, the answers and no social security number", (channel.messages[-2].files, channel.last.files, "23510" in channel.last.embed.description, "123456789" in channel.last.embed.description),
+          (["Resume.docx", "Resume.txt"], ["answers.txt"], True, False))
+    check("there are documents, so none are made", "Make the documents" in channel.last.buttons, False)
+    text = answers_file(job, need).fp.read().decode()
+    check("answers.txt has the links and the work history", ("Corner Shop" in text, job["link"] in text, "123456789" in text), (True, True, False))
+    need.update(documents=[])
+    await click(button_id("fill", job))
+    await until(lambda: "Make the documents" in channel.last.buttons)
+    need.update(documents=[str(letter)])
+    card = channel.last
+    c = await click(card.buttons["Make the documents"])
+    await until(lambda: channel.last.files == ["Resume.docx", "Resume.txt"])
+    check("missing documents are made when you ask", ("few minutes" in c.text(), asked[-1]), (True, (members, True)))
+    c = await click(card.buttons["I applied"], user=99)
+    check("a stranger can't say you applied", (db_remote.parked(members)[0]["status"], "owner" in c.text()), ("parked", True))
+    c = await click(card.buttons["I applied"])
+    with session_scope(db) as s:
+        tracked = s.query(Tracking).join(Job, Job.id == Tracking.job_id).filter(Job.job_url == "https://x.test/30").count()
+    check("I applied: recorded and tracked", (db_remote.parked(members)[0]["status"], tracked, "Applied" in c.text()), ("applied", 1, True))
+    c = await click(card.buttons["I applied"])
+    check("only once", "out of date" in c.text(), True)
+    need.update(documents=[], answers=[], history="")
+    bot.current = before
+    bot.save()
 
     # a full-auto run starts
     began[0] = datetime.now(app.utcnow().tzinfo) + timedelta(days=1)
@@ -581,6 +642,9 @@ def main() -> None:
         db_remote.parked = app.parked = parked
         app.skip_parked = lambda app_id: real[1](app_id, db)
         app.settle = lambda app_id, sent, reason: real[4](app_id, sent, reason, db)
+        finish = db_remote.finish_by_hand
+        sign_in_desk.finish_by_hand = lambda app_id, status: finish(app_id, status, db)
+        sign_in_desk.daily_limits = SimpleNamespace(record_apply=lambda *args: None)   # not your real count of today
         inbox.questions = lambda job, file=learned: real[2](job, file)
         inbox.save_answer = lambda job, item, text, file=learned, path=db: real[3](job, item, text, file, path)
         app.run_log.log = lambda *args, **more: None

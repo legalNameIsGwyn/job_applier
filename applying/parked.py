@@ -5,7 +5,8 @@ from collections import Counter
 import config.apply_settings as _cfg
 import db.tracking as tracking
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked
+from applying.park_reasons import Blocked, SIGN_IN
+from applying.sign_in import needs_sign_in
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.links.employer_links import target_for
@@ -57,6 +58,7 @@ def show_parked_summary(parked: list[dict]) -> None:
 
 def offer_parked(parked: list[dict]) -> None:
     """After a normal run: do the jobs parked in this run now? PARKED_AFTER_RUN = "ask" (y/n), "auto" (no question) or "never"."""
+    parked = [p for p in parked if p["reason"] != SIGN_IN]   # you apply to those yourself
     mode = str(PARKED_AFTER_RUN).strip().lower()
     if not parked or mode == "never" or full_auto():   # unattended: nobody to ask, so the jobs stay parked
         return
@@ -119,20 +121,28 @@ def refresh_old_parked(jobs: list[dict], min_score: float) -> list[dict]:
     return sorted((j for j in jobs if j["job_url"] not in gone), key=lambda j: -j["match_score"])
 
 
-def run_parked(limit: int, url: str | None = None, list_only: bool = False, only: set | None = None, min_score: float = MIN_SCORE) -> None:
+def run_parked(limit: int, url: str | None = None, list_only: bool = False, only: set | None = None, min_score: float = MIN_SCORE, sign_in_only: bool = False) -> None:
     """apply.py --parked: the jobs set aside earlier, best score first. You are here, so a blocker asks you
     instead of parking the job again."""
     init_db()
     set_parking(False)
     if not list_only:
         auto_sync()
-    jobs = sorted(parked_jobs(url), key=lambda j: -j["match_score"])   # ties stay oldest first
+    jobs = sorted(parked_jobs(url), key=lambda j: (needs_sign_in(j), -j["match_score"]))   # sign-ins last; ties stay oldest first
+    if sign_in_only and not url:
+        jobs = [j for j in jobs if needs_sign_in(j)]
+    elif not url and not list_only:
+        others = [j for j in jobs if not needs_sign_in(j)]
+        if len(others) < len(jobs):
+            ui.note(f"{len(jobs) - len(others)} job(s) that need you to sign in are left out. Discord gives you their links: /show sign-in jobs. "
+                    "Or sign in in the program's window:  python apply.py --parked --sign-in")
+        jobs = others
 
     if only is not None:   # offer_parked: just the jobs parked in the run that just ended
         jobs = [j for j in jobs if j["job_url"] in only]
 
     if not jobs:
-        ui.tag("APPLY", "That job isn't on the parked list." if url else "The parked list is empty.")
+        ui.tag("APPLY", "That job isn't on the parked list." if url else "No parked jobs to open.")
         return
     
     if not list_only and limit > 0:
