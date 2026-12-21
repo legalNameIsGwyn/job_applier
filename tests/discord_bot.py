@@ -15,7 +15,7 @@ import discord
 import remote.discord_app as app
 from db import remote as db_remote
 from db.engine import get_engine, session_scope
-from db.models import Job
+from db.models import Job, Tracking
 from db.writes import init_db, record_application, record_parked
 from docx import Document
 from remote import inbox, program
@@ -224,7 +224,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
         async def wait(self):
             for token, state, _last in self.steps:
                 app.settings.write("state.json", {"token": token, "shots": [], "until": 1e10, "doubts": [["Why?", "drafted"]], "sent": False, "reason": "sign-in needed", "detail": "x", "buttons": [{"n": 1, "text": "Save", "enabled": True}, {"n": 2, "text": "Send", "enabled": True}, {"n": 3, "text": "Grey", "enabled": False}],
-                                   "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)], "state": state, "documents": [str(folder / "Jane_Resume.docx"), str(folder / "gone.docx")]}, self.folder)
+                                   **({"sent": True, "reason": "the site rejected the submission"} if state == "rejected" else {}), "answers": [{"page": 1, "label": f"Q{n}", "value": "**x** " * 99, "source": "draft"} for n in range(60)], "state": "help" if state == "rejected" else state, "documents": [str(folder / "Jane_Resume.docx"), str(folder / "gone.docx")]}, self.folder)
                 while app.settings.read("reply.json", self.folder).get("token") != token:
                     await asyncio.sleep(0.01)
                 replies.append(app.settings.read("reply.json", self.folder)["say"])
@@ -384,8 +384,88 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     c = Click()
     await bot.list_parked(c)
     check("/parked lists all of them", c.text().splitlines()[0], "2 parked job(s)")
+    await unsettled(bot, channel, click, db, plans, replies)
     await queue(bot, channel, click, folder, db, runs)
     await bot.close()
+
+
+async def unsettled(bot, channel, click, db: str, plans: list, replies: list) -> None:
+    """A job you tried stays until it is sent, skipped or set to Later. Only then the next one comes."""
+    with session_scope(db) as s:
+        for n in range(20, 24):
+            s.add(Job(job_url=f"https://x.test/{n}", title=f"Tester {n}", company="Acme"))
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
+    await bot.refresh()
+    mine = {}
+
+    async def fill(n, result, status=None, tap=None, step="waiting") -> int:
+        """Show job n alone, tap Open it, go through one step, and end with `result`. Another job waits behind it."""
+        record_parked(f"https://x.test/{n}", "sign-in needed", db_path=db)
+        await bot.refresh()
+        mine[n] = bot.current["id"]
+        record_parked("https://x.test/23", "unknown required question", db_path=db, questions=[{"label": "Shoe size", "kind": "text", "options": []}])
+
+        def end(_say):
+            if status:
+                record_application(f"https://x.test/{n}", status, db_path=db)
+            return result
+        plans.append([(f"t{n}", step, end)])
+        await click(channel.last.buttons["Open it and fix it with me"])
+        await until(lambda: ("Fix it and show me again" if tap else "Approve and submit") in channel.last.buttons)
+        if tap == "Skip this job":
+            c = await click(channel.last.buttons[tap])
+            check("skipping from the form asks first", ("Skip this job?" in c.text(), [r for r in replies if r == "drop"]), (True, []))
+            await click(c.buttons()["Yes, skip it for good"])
+        else:
+            await click(channel.last.buttons[tap or "Approve and submit"])
+        await until(lambda: bot.filling is None)
+        await bot.refresh()
+        return mine[n]
+
+    job = await fill(20, {"result": "not-sent", "detail": "no answer within 15 minutes"})
+    check("not sent: the same job comes back, not the next", bot.current["id"], job)
+    bot.touched = 0
+    await bot.refresh()
+    again = app.Bot(OWNER, CHANNEL, folder=bot.folder)
+    again.channel = channel
+    await again.refresh()
+    check("and it stays, also after a restart", (bot.current["id"], again.current["id"]), (job, job))
+    bot.current = again.current
+    await click(channel.last.buttons["Later"])
+    await until(lambda: bot.current and bot.current["id"] != job)
+    check("Later brings the next one", "Shoe size" in channel.last.embed.description, True)
+    app.skip_parked(bot.current["id"])
+    await bot.refresh()
+
+    job = await fill(21, {"result": "submitted-unverified", "detail": "x"}, "submitted-unverified")
+    check("not confirmed: it asks whether it went through", ("Did it go through?" in channel.last.embed.title, bot.current["id"], channel.last.pings), (True, job, [OWNER]))
+    posts, card = len(channel.messages), channel.last
+    await bot.refresh()
+    again = app.Bot(OWNER, CHANNEL, folder=bot.folder)
+    again.channel = channel
+    await again.refresh()
+    check("once, and no other job comes", len(channel.messages), posts)
+    await click(card.buttons["It went through"], user=99)
+    check("a stranger can't say so", db_remote.parked(job)[0]["status"], "submitted-unverified")
+    await click(card.buttons["It didn't"])
+    await until(lambda: bot.current["version"] != app.ASKED)
+    check("it didn't: the same job is back", (bot.current["id"], db_remote.parked(job)[0]["status"], "Skip this job" in channel.last.buttons), (job, "parked", True))
+    record_application("https://x.test/21", "submitted-unverified", db_path=db)
+    bot.current["version"] = ""
+    await bot.refresh()
+    await click(channel.last.buttons["It went through"])
+    await until(lambda: bot.current and bot.current["id"] != job)
+    with session_scope(db) as s:
+        tracked = [t.stage for t in s.query(Tracking).filter_by(job_url="https://x.test/21")]
+    check("it went through: applied, tracked, and the next one comes", (db_remote.parked(job)[0]["status"], tracked, "Shoe size" in channel.last.embed.description), ("applied", ["applied"], True))
+    app.skip_parked(bot.current["id"])
+    await bot.refresh()
+
+    job = await fill(22, {"result": "parked", "detail": "x", "skip": True}, tap="Skip this job", step="rejected")
+    check("rejected: you can fix it, or skip it", ("the site rejected" in next(m for m in reversed(channel.messages) if "Fix it and show me again" in m.buttons).embed.description, replies[-1], db_remote.parked(job)[0]["status"], bot.current["id"] != job),
+          (True, "drop", "skipped", True))
+    bot.later.clear()
 
 
 async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
@@ -494,12 +574,13 @@ def main() -> None:
                 s.add(Job(job_url=f"https://x.test/{n}", title=f"Tester {n}", company="**Acme** @everyone"))
         record_parked("https://x.test/1", "unknown required question", "Favourite colour", db_path=db, questions=QUESTIONS)
         record_parked("https://x.test/2", "application form not found", db_path=db)
-        real = db_remote.parked, db_remote.skip_parked, inbox.questions, inbox.save_answer
+        real = db_remote.parked, db_remote.skip_parked, inbox.questions, inbox.save_answer, db_remote.settle
 
         def parked(app_id=None):
             return real[0](app_id, db)
         db_remote.parked = app.parked = parked
         app.skip_parked = lambda app_id: real[1](app_id, db)
+        app.settle = lambda app_id, sent, reason: real[4](app_id, sent, reason, db)
         inbox.questions = lambda job, file=learned: real[2](job, file)
         inbox.save_answer = lambda job, item, text, file=learned, path=db: real[3](job, item, text, file, path)
         app.run_log.log = lambda *args, **more: None

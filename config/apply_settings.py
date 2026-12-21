@@ -98,7 +98,7 @@ DRAFT_SELF_CHECK = True    # True = the model checks each draft against your res
 
 # ------------------------------------------------------------ jobs that need you
 PARK_BLOCKED = True   # True = a job that needs you (sign-in, no Apply button, unknown required question) is parked on a saved list and the run moves on; False = pause and ask you instead
-NOTIFY_BEEP = True    # one short beep when the program is waiting for you: a question, a sign-in, a form to review (Windows only); a parked job makes no sound
+NOTIFY_BEEP = False    # one short beep when the program is waiting for you: a question, a sign-in, a form to review (Windows only); a parked job makes no sound
 PARKED_AFTER_RUN = "ask"   # when a normal run ends with jobs it parked: "ask" = ask y/n whether to do them now, "auto" = start them with no question, "never" = leave them for apply.py --parked
 
 REMOTE_JOBS = "auto"           # Discord bot: which parked jobs it asks you about. "auto" = all of them, and only the newest run's once a --full-auto run starts; "run" = always only the newest run's; "all" = always all (/show in Discord changes it until the next run)

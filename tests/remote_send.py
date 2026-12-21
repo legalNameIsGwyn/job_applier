@@ -35,6 +35,8 @@ PAGES = {
         <template id=second><label for=z>Zip code *</label><input type=text id=z><label for=c>City *</label><input type=text id=c><label for=m>Email *</label>
         <input type=email id=m><button onclick="fetch('/sent'); {DONE}">Submit application</button></template>""",
     "silent": FORM + "<button onclick=\"fetch('/sent')\">Submit application</button>",
+    "picky": FORM + f"""<label for=ph>Phone</label><input type=tel id=ph><p id=err></p><button onclick="fetch('/sent');
+        if (ph.value) {{ {DONE} }} else {{ err.textContent = 'Phone can\\'t be blank'; ph.required = true }}">Submit application</button>""",
     "nobutton": FORM + "<button>Save draft</button>",
     "send": FORM + f"<div style='height:3000px'></div><button onclick=\"fetch('/wrong')\">Save draft</button><button disabled>Check</button><button id=go onclick=\"fetch('/sent'); {DONE}\">Send</button>",
     "upload": FORM + f"<label for=r>Resume *</label><input type=file id=r required><label for=v>Photo of you *</label><input type=file id=v required><button onclick=\"fetch('/sent'); {DONE}\">Submit application</button>",
@@ -81,7 +83,7 @@ def main() -> None:
         browser = p.chromium.launch(headless=True)
         number = [0]
 
-        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop"):
+        def attempt(kind: str, reply, given=True, ats="adp", minutes=0.4, helper=lambda state, folder: "stop", in_browser="", picker=lambda state: "stop", help_minutes=0.4):
             """One parked job, filled; reply(state, folder, url) plays the bot once the form waits. -> (result, status, Submit clicks, state)"""
             number[0] += 1
             url, folder, sent, seen = f"{URL}{number[0]}", base / str(number[0]), [], {}
@@ -102,7 +104,9 @@ def main() -> None:
                     if state.get("state") == "help" and state["token"] not in helped:
                         helped.add(state["token"])
                         seen.setdefault("help", []).append((state["reason"], state["sent"], len(state["shots"])))
-                        settings.write("reply.json", {"token": state["token"], "say": helper(state, folder)}, folder)
+                        word = helper(state, folder)
+                        if word:   # None = you don't answer
+                            settings.write("reply.json", {"token": state["token"], "say": word}, folder)
                     if state.get("state") == "choose" and state["token"] not in helped:
                         helped.add(state["token"])
                         seen.setdefault("choose", []).append(state)
@@ -123,7 +127,7 @@ def main() -> None:
                     return real(self, how_long)
                 send_one.Approval.wait = wait
             try:
-                result = send_one.send(app_id, lambda: context, folder, minutes, 0.4)
+                result = send_one.send(app_id, lambda: context, folder, minutes, help_minutes)
             finally:
                 if in_browser:
                     send_one.Approval.wait = asks
@@ -203,8 +207,28 @@ def main() -> None:
             check("the button changed after you approved: nothing is pressed", (result["result"], "has changed" in result["detail"], job["status"], sent), ("parked", True, "parked", 0))
 
         def unconfirmed() -> None:
-            result, job, sent, _seen, _f = attempt("silent", say("yes"))
-            check("no confirmation page: recorded as unverified, never as applied", (result["result"], job["status"], sent), ("submitted-unverified", "submitted-unverified", 1))
+            result, job, sent, seen, _f = attempt("silent", say("yes"))
+            check("no confirmation page, and you say it didn't go through: parked, never applied", (result["result"], job["status"], sent), ("parked", "parked", 1))
+            check("you were asked, and said later", ([h[:2] for h in seen["help"]], result["later"]), ([("no confirmation after Submit", True)], True))
+            for word, wanted in (("sent", ("applied", "applied")), (None, ("submitted-unverified", "submitted-unverified"))):
+                result, job, sent, seen, _f = attempt("silent", say("yes"), helper=lambda *a: word, help_minutes=0.4 if word else 0.03)
+                check(f"no confirmation, and you say {word}", (result["result"], job["status"], sent), (*wanted, 1))
+
+        def rejected() -> None:
+            asked = []
+
+            def yes(state, folder, url):
+                asked.append({a["label"]: a["value"] for a in state["answers"]})
+                say("yes")(state, folder, url)
+            result, job, sent, seen, _f = attempt("picky", yes, helper=lambda *a: "go")
+            check("a field was missing: it is filled, you approve again, and it is sent", ([h[:2] for h in seen["help"]], ["Phone" in a for a in asked], result["result"], job["status"], sent),
+                  ([("the site rejected the submission", True)], [False, True], "applied", "applied", 2))
+            turns = iter(["yes", "no"])
+            result, job, sent, seen, _f = attempt("picky", lambda state, folder, url: say(next(turns))(state, folder, url), helper=lambda *a: "go")
+            check("not approved the second time: it isn't pressed again", (result["result"], job["status"], sent), ("not-sent", "parked", 1))
+            for word, flags in (("stop", (True, False)), ("drop", (False, True)), (None, (False, False))):
+                result, job, sent, seen, _f = attempt("picky", say("yes"), helper=lambda *a: word, help_minutes=0.4 if word else 0.03)
+                check(f"rejected, and you say {word}", (result["result"], job["status"], result["later"], result["skip"], sent), ("parked", "parked", *flags, 1))
 
         def sign_in() -> None:
             enter = "app.innerHTML = document.getElementById('second').innerHTML"
@@ -228,7 +252,7 @@ def main() -> None:
                 result, job, sent, seen, _f = attempt("code", say("yes"), helper=lambda *a: say_after)
                 check(f"a security code after Submit, then you say {say_after}", (result["result"], job["status"], [h[1] for h in seen["help"]], sent), (*wanted, [True], 1))
 
-        checks = [approved, refused, silence, elsewhere, unfinished, pick, unconfirmed, sign_in, missing, code]
+        checks = [approved, refused, silence, elsewhere, unfinished, pick, unconfirmed, rejected, sign_in, missing, code]
         try:
             for one in checks:
                 if not only or one.__name__ in only:

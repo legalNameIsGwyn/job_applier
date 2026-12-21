@@ -34,6 +34,8 @@ SUBMIT_NO_BUTTON = "Submit button not found"
 SUBMIT_CAPTCHA = "bot check after Submit"
 SUBMIT_CODE = "security code needed to finish"
 SUBMIT_REJECTED = "the site rejected the submission"
+SUBMIT_UNCONFIRMED = "no confirmation after Submit"
+TRY_AGAIN = (SUBMIT_REJECTED, SUBMIT_UNCONFIRMED)   # the form may still be there: it can be fixed and sent again
 
 
 class Blocked(Exception):
@@ -50,6 +52,10 @@ class Blocked(Exception):
 
     def __str__(self) -> str:
         return f"{self.reason}: {self.detail}" if self.detail else self.reason
+
+
+class NoAnswer(Blocked):
+    """You were asked for help, and the time was up."""
 
 
 class SentByYou(Exception):
@@ -70,7 +76,7 @@ def can_help() -> bool:
 
 def get_help(reason: str, detail: str = "", sent: bool = False) -> None:
     """Ask you to fix something in the browser and wait. Returns when you say go on. Raises Blocked when you stop or don't
-    answer, SentByYou when you sent the application yourself. sent=True: Submit was already pressed."""
+    answer (then it is a NoAnswer), SentByYou when you sent the application yourself. sent=True: Submit was already pressed."""
     _log("HELP", reason, detail=detail or None)
     if not _helper(reason, detail, sent):
         raise Blocked(reason, detail)

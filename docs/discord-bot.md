@@ -56,7 +56,8 @@ answers on that page, and they go through Discord like the rest.
 - **Change an answer** goes back to a question, once all of them are answered.
 - **Later** goes on with the next job. `/next` brings back the ones you set to Later.
 - **Skip this job** takes it off the parked list for good.
-- A job with an open question stays on screen until you are done with it. One without, such as a job that only waits for your **Fill it
+- A job with an open question stays on screen until you are done with it. So does a job you tried to fill: the next one comes only once it is
+  submitted, skipped or set to Later. One you haven't tried and that has no question, such as a job that only waits for your **Fill it
   and show me**, makes room when another job has a question, once you haven't touched it for 5 minutes. It goes back in line.
 - When the bot starts again, it shows you the current job again.
 - A job that is stuck without a question has **Open it and fix it with me**: see [When a page needs you](#when-a-page-needs-you).
@@ -99,8 +100,8 @@ and as text you can read in Discord.
 - A tap counts only for the very form it was shown under. **Don't submit**, or no answer within `REMOTE_APPROVAL_MINUTES` (15),
   means nothing is sent and the job stays parked.
 - Drafts and remarks of the answer review are listed under "Look at these". Read them before you approve.
-- Afterwards the bot says what the site answered. **Submitted, not confirmed** means Submit was pressed but the page didn't say it
-  was received: check your email before you apply again.
+- Afterwards the bot says what the site answered. Where it didn't go through, or the page didn't say so, you
+  are asked what to do: see [When Submit didn't work](#when-submit-didnt-work).
 - **Stop** under the message, `/stop`, or Ctrl-C in that window ends it at once.
 - Forms are filled one at a time, and never while `apply.py` is running: both need the browser.
 
@@ -118,6 +119,21 @@ to `REMOTE_HELP_MINUTES` (30); without an answer the job stays parked. Fix the p
 Don't press Submit there yourself unless you want to send it: the bot shows you the filled form first.
 Sometimes a site asks for a code or a bot check after Submit. Finish that in the browser, then tap **It went through** or
 **It didn't, keep it for later**. Passwords, codes and bot checks are always yours to do, on the computer. Never send a password in Discord.
+
+## When Submit didn't work
+
+When the site shows an error after Submit (a required field was blank, for example), or nothing says the application was received, you get a
+picture of the page and the browser stays open:
+
+| Button | What happens |
+|---|---|
+| **Fix it and show me again** | It fills what is missing and shows you the form. Submit is pressed again only after you approve it again |
+| **It went through** | The job is recorded as applied |
+| **It didn't, keep it for later** | The job stays parked, and the next one comes |
+| **Skip this job** | It asks once more, then takes the job off the list for good |
+
+Without a confirmation, check your email before you tap **Fix it and show me again**, so you don't apply twice. If you don't answer in
+`REMOTE_HELP_MINUTES`, the browser closes and the bot asks **Did it go through?** The next job waits for your answer. `/next` goes on without it.
 
 ## When it can't tell which button is Submit
 

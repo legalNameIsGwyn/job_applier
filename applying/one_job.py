@@ -9,7 +9,7 @@ from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, SUBMIT_NO_BUTTON, can_help, get_help
+from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, SUBMIT_NO_BUTTON, SUBMIT_UNCONFIRMED, NoAnswer, can_help, get_help
 from runtime.run_mode import parking_enabled
 from applying.report import open_questions, save_fill_report, set_fixed_aside
 from applying.sites.carry_on import AGAIN, keep_filling, wants_again
@@ -150,37 +150,48 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
                 capture(report)
                 stop_for_questions(report)
         if approve is not None:
-            while True:
-                try:
-                    problem = unattended_block(outcome, pages_filled)
-                    if problem:
-                        raise problem
-                    if not form_found:
-                        raise Blocked(FILLER_STOPPED, "the form is not at its last page")
-                    find_submit_button(page)   # raises Blocked when there is nothing to press: don't ask you for nothing
+            while True:   # once more each time you say: it wasn't sent, fix it
+                while True:
+                    try:
+                        problem = unattended_block(outcome, pages_filled)
+                        if problem:
+                            raise problem
+                        if not form_found:
+                            raise Blocked(FILLER_STOPPED, "the form is not at its last page")
+                        find_submit_button(page)   # raises Blocked when there is nothing to press: don't ask you for nothing
+                        break
+                    except Blocked as blocked:
+                        if not can_help() or blocked.reason == PAGE_CLOSED:
+                            raise
+                        if blocked.reason == SUBMIT_NO_BUTTON and hasattr(approve, "pick_button"):
+                            if approve.pick_button(page, blocked.detail):   # raises Blocked when you stop
+                                continue   # looks once more whether it is still there, then you see the form
+                        else:
+                            get_help(blocked.reason, blocked.detail)   # raises Blocked when you stop
+                        for report in pages_filled:
+                            set_fixed_aside(report)
+                        if blocked.reason != FIELDS_NEED_YOU:
+                            outcome = refill()
+                            form_found = outcome == "review"
+                result = "opened"
+                if approve(page, pages_filled) is not True:
                     break
-                except Blocked as blocked:
-                    if not can_help() or blocked.reason == PAGE_CLOSED:
-                        raise
-                    if blocked.reason == SUBMIT_NO_BUTTON and hasattr(approve, "pick_button"):
-                        if approve.pick_button(page, blocked.detail):   # raises Blocked when you stop
-                            continue   # looks once more whether it is still there, then you see the form
-                    else:
-                        get_help(blocked.reason, blocked.detail)   # raises Blocked when you stop
-                    for report in pages_filled:
-                        set_fixed_aside(report)
-                    if blocked.reason != FIELDS_NEED_YOU:
-                        outcome = refill()
-                        form_found = outcome == "review"
-            result = "opened"
-            if approve(page, pages_filled) is True:
                 result = "error"       # until the page says what happened
                 status, seen = click_submit(page, job, url, ats)
-                if status is None:
-                    if can_help():   # a code to type or a bot check: you can finish it in the browser
-                        get_help(seen.reason, seen.detail, sent=True)
+                if status == "applied" or (status and not can_help()):
+                    result = status
+                    break
+                if not can_help():
                     raise Blocked(seen.reason, seen.detail)
-                result = status
+                try:   # a missing field, a code, a bot check, or no confirmation: you see the page and say how it goes on
+                    get_help(seen.reason or SUBMIT_UNCONFIRMED, seen.detail, sent=True)
+                except NoAnswer:
+                    if status is None:
+                        raise
+                    result = status    # it may have been sent: never put back on the parked list by itself
+                    break
+                outcome = refill()     # you said it was not sent: fill what is missing, then you approve it again
+                form_found = outcome == "review"
         elif full_auto():   # nobody is here to answer: park what needs you, submit or record the rest, as SUBMIT_MODE says
             problem = unattended_block(outcome, pages_filled)
             if problem:

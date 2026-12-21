@@ -6,7 +6,7 @@ after the bot is restarted.
 
 import discord
 
-from applying.park_reasons import NO_FORM, SIGN_IN
+from applying.park_reasons import NO_FORM, SIGN_IN, SUBMIT_UNCONFIRMED, TRY_AGAIN
 from remote import inbox
 
 BLUE, AMBER, GREEN, GREY = 0x5865F2, 0xE0A030, 0x3BA55D, 0x808080
@@ -136,7 +136,17 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
     """A page needs you while the form is being filled. The browser window is open on the computer."""
     view, key = discord.ui.View(timeout=None), f"{job['id']}:{state['token']}:0"
     parts = [f"**{plain(state['reason'], 100)}**" + (f": {plain(state['detail'], 400)}" if state["detail"] else "")]
-    if state["sent"]:
+    if state["sent"] and state["reason"] in TRY_AGAIN:
+        unsure = state["reason"] == SUBMIT_UNCONFIRMED
+        parts.append(("Submit was pressed, but I can't tell whether it went through. Look at the picture, the browser window on your computer, or your email." if unsure
+                      else "Submit was pressed, but the site didn't take it. Something on the form is probably missing or wrong.")
+                     + "\n\n**Fix it and show me again**: I fill what is missing and show you the form before I press Submit once more. What I can't fill, you can fix in the browser window first."
+                     + (" Only tap it when you are sure it was **not** sent." if unsure else ""))
+        add_button(view, "It went through", STYLE.success if unsure else STYLE.secondary, f"hanap:sent:{key}", 0)
+        add_button(view, "Fix it and show me again", STYLE.secondary if unsure else STYLE.success, f"hanap:go:{key}", 0)
+        add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}", 1)
+        add_button(view, "Skip this job", STYLE.secondary, f"hanap:askdrop:{key}", 1)
+    elif state["sent"]:
         parts.append("Submit was pressed, but the site wants something more. Finish it in the browser window on your computer, then tell me how it went.")
         add_button(view, "It went through", STYLE.success, f"hanap:sent:{key}")
         add_button(view, "It didn't, keep it for later", STYLE.secondary, f"hanap:stop:{key}")
@@ -148,6 +158,17 @@ def help_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View
         add_button(view, "Stop, do it later", STYLE.secondary, f"hanap:stop:{key}")
     parts.append(f"I wait until <t:{int(state['until'])}:t>.")
     return discord.Embed(title=f"I need you: {plain(job['title'], 180)}", description="\n\n".join(parts)[:4096], colour=AMBER), view
+
+
+def unsure_message(job: dict) -> tuple[discord.Embed, discord.ui.View]:
+    """Submit was pressed and the browser is closed, but nobody knows whether it went through. The next job waits for this."""
+    view = discord.ui.View(timeout=None)
+    add_button(view, "It went through", STYLE.success, f"hanap:went:{job['id']}:x:0")
+    add_button(view, "It didn't", STYLE.secondary, f"hanap:wentnot:{job['id']}:x:0")
+    add_link(view, job)
+    return discord.Embed(title=f"Did it go through? {plain(job['title'], 180)}", colour=AMBER,
+                         description=f"**{plain(job['company'], 100)}**\n\nSubmit was pressed, but the site didn't confirm it. Check your email or the site, then tell me. "
+                                     "If it didn't go through, you can try again, set it to Later or skip it. The next job comes after this one."), view
 
 
 def choose_message(job: dict, state: dict) -> tuple[discord.Embed, discord.ui.View]:

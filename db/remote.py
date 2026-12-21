@@ -8,6 +8,10 @@ from config.settings import DB_PATH
 from db.engine import session_scope
 from db.models import Application, Job, JobScore, Profile, utcnow
 from db.query_helpers import json_dict, json_list
+from db.tracking import log_applied
+from db.writes import record_parked
+
+UNSURE = ("submitting", "submitted-unverified")   # Submit was pressed, and nobody knows yet whether it went through
 
 
 def parked(app_id: int | None = None, db_path=DB_PATH) -> list[dict]:
@@ -39,3 +43,20 @@ def skip_parked(app_id: int, db_path=DB_PATH) -> bool:
             return False
         app.status, app.note, app.updated_at = "skipped", "skipped from Discord", utcnow()
         return True
+
+
+def settle(app_id: int, sent: bool, reason: str, db_path=DB_PATH) -> bool:
+    """You looked whether an unconfirmed application went through. sent: it is applied and tracked; otherwise it is parked
+    again with `reason`. False if it isn't unconfirmed any more."""
+    with session_scope(db_path) as s:
+        app = s.get(Application, app_id)
+        if app is None or app.status not in UNSURE:
+            return False
+        url, ats, profile = s.get(Job, app.job_id).job_url, app.ats, app.profile_id
+        if sent:
+            app.status, app.note, app.updated_at = "applied", "you confirmed it in Discord", utcnow()
+    if sent:
+        log_applied(url, ats=ats, db_path=db_path, profile_id=profile)
+    else:
+        record_parked(url, reason, "you said it didn't go through", db_path=db_path)
+    return True

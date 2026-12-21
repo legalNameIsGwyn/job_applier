@@ -20,7 +20,7 @@ CODE_TEXT = (r"(enter|type|input) (the |your )?(security|verification|confirmati
              r"|(security|verification) code (was|has been) (sent|emailed)|we (sent|emailed) (you )?a (security |verification )?code")
 ERROR_TEXT = (r"please (fix|correct|review|complete|fill)|\b(is|are) required\b|errors? (found|occurred|below)"
               r"|there (was|were) (a |an |\d+ )?(problem|errors?)|something went wrong|unable to submit"
-              r"|could not (be )?submit|must be (completed|filled)")
+              r"|could not (be )?submit|must be (completed|filled)|(can['’]?t|cannot|can not|must not) be (left )?(blank|empty)|\bis (invalid|not valid)\b")
 
 
 @dataclass

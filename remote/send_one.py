@@ -5,8 +5,8 @@ They talk through two small files in data/remote/APPLICATION_ID/:
 
     state.json    written here: "filling", "help" (a page needs you), "choose" (which button submits?), "waiting" (with the
                   screenshots and answers), "done"
-    reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent for help,
-                  or the number of the button you picked
+    reply.json    written by the bot when you tap a button: {"token", "say"}   say: yes | no, or go | stop | sent | drop for
+                  help, or the number of the button you picked
 
 Every question to you has a new random token, so a tap on an older message can't approve a newer form. No reply within
 REMOTE_APPROVAL_MINUTES, a reply with another token, or a crash all mean the same: nothing is submitted.
@@ -25,7 +25,7 @@ from applying.browser import open_profile
 from applying.terminal import print_report
 from applying.links.employer_links import target_for
 from applying.one_job import apply_to_job, check_open
-from applying.park_reasons import Blocked, FILL_ERROR, SentByYou, set_helper, SUBMIT_NO_BUTTON
+from applying.park_reasons import Blocked, FILL_ERROR, NoAnswer, SentByYou, set_helper, SUBMIT_NO_BUTTON, TRY_AGAIN
 from applying.submit.find_button import set_picked
 from config.apply_settings import CHECK_STILL_OPEN
 from db.active_profile import active_profile_name, select_profile
@@ -92,6 +92,7 @@ class Approval:
     def __init__(self, app_id: int, folder: Path, minutes: float, help_minutes: float = 30):
         self.app_id, self.folder, self.minutes, self.help_minutes = app_id, folder, minutes, help_minutes
         self.token, self.shots, self.why_not, self.declined = "", [], "you didn't approve it", False
+        self.later = self.skip = False   # you said: keep it for later, or skip the job for good
         self.page = None    # the tab the filler works in
         self.picked = ""    # what the button you picked as Submit says
 
@@ -110,7 +111,8 @@ class Approval:
         return self.page
 
     def help(self, reason: str, detail: str, sent: bool) -> bool:
-        """A page needs you: show it here and on Discord, and wait. True = go on from what is in the browser now."""
+        """A page needs you: show it here and on Discord, and wait. True = go on from what is in the browser now; after Submit
+        (sent) that means it wasn't sent, and the form is filled and shown to you again. Raises NoAnswer when the time is up."""
         show_window(self.page)
         picture = self.folder / f"help_{secrets.token_hex(3)}.jpg"
         try:
@@ -122,8 +124,14 @@ class Approval:
         self.state("help", reason=reason, detail=detail, sent=sent, shots=[picture.name] if picture.exists() else [],
                    until=time.time() + self.help_minutes * 60)
         say = self.reply_to_help()
-        if say != "go" or sent:
+        if say is None:
+            raise NoAnswer(reason, detail)
+        if say != "go" or (sent and reason not in TRY_AGAIN):
             return False
+        if sent:
+            job = next(iter(parked(self.app_id)))
+            record_parked(job["job_url"], reason, detail)   # you said it wasn't sent: it can be approved again
+            self.shots = []
         self.follow_tab()
         return True
 
@@ -134,6 +142,7 @@ class Approval:
         self.state("filling")
         if say == "sent":
             raise SentByYou()
+        self.later, self.skip = say == "stop", say == "drop"
         return say
 
     def follow_tab(self) -> None:
@@ -236,7 +245,7 @@ def send(app_id: int, open_context, folder: Path, minutes: float, help_minutes: 
             status = "applied"
         except Blocked as blocked:
             record_parked(job["job_url"], blocked.reason, blocked.detail, apply_url=link, ats=ats, questions=blocked.questions)
-            return dict(result="parked", detail=str(blocked))
+            return dict(result="parked", detail=str(blocked), later=approval.later, skip=approval.skip)
         except Exception as e:
             now = next(iter(parked(app_id)))["status"]
             run_log.log("ERROR", "remote send failed", job=job["job_url"], status=now, message=str(e)[:300])

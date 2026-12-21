@@ -18,13 +18,13 @@ from discord.ext import tasks
 
 import config.apply_settings as _cfg
 from applying import question_pictures
-from applying.park_reasons import PAGE_CLOSED
+from applying.park_reasons import PAGE_CLOSED, SUBMIT_UNCONFIRMED
 from db.models import utcnow
-from db.remote import parked, skip_parked
+from db.remote import parked, settle, skip_parked, UNSURE
 from remote import inbox, program, settings
 from remote.documents import attachments
 from remote.indeed_desk import IndeedDesk
-from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE
+from remote.messages import add_button, approval_message, choose_message, drafting_message, help_message, job_message, name_of, older_view, plain, run_view, stop_view, STYLE, unsure_message
 from remote.send_one import folder_for
 from runtime import last_run, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
@@ -34,12 +34,13 @@ POLL_SECONDS = 10
 FORM_SECONDS = 1                    # how often to look what the form being filled needs
 BUSY_SECONDS = 3                    # how often to look whether apply.py has let go of the browser
 QUIET_MINUTES = 5                   # a job you touched this recently isn't taken away from you
+ASKED = "unsure"                    # the version of the current job while you are asked whether it went through
 QUIET_REASONS = {"held by a filter", PAGE_CLOSED}   # nothing for you to fix: only /parked lists them
 NEEDED_RIGHTS = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
-OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked", "stopped": "⏹️ Stopped",
+OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked", "skipped": "Skipped", "stopped": "⏹️ Stopped",
             "not-sent": "Not submitted", "error": "⚠️ Something went wrong"}
 REPLIES = {"yes": ("waiting", "Approved. Submitting..."), "no": ("waiting", "Not submitting it."), "go": ("help", "Going on..."),
-           "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it."),
+           "stop": ("help", "Stopped."), "sent": ("help", "Noted: you submitted it."), "drop": ("help", "Skipped for good."),
            "press": ("choose", "Picked. Next I show you the filled form. Nothing is pressed before you approve it.")}
 
 
@@ -267,11 +268,35 @@ class Bot(discord.Client):
         jobs = [j for j in self.to_do() if self.in_view(j)]
         return sorted(jobs, key=lambda j: (not inbox.has_open(j), not j["questions"], j["updated_at"] < self.since, -j["score"]))
 
+    async def ask_if_sent(self) -> bool:
+        """The job you tried was submitted without a confirmation: the next one waits until you say how it went (or /next)."""
+        if self.current["version"] not in ("", ASKED):
+            return False
+        job = next(iter(parked(self.current["id"])), None)
+        if job is None or job["status"] not in UNSURE:
+            return False
+        if not self.current["version"] and not run_lock.holders():   # once, and not while its form is still open
+            embed, view = unsure_message(job)
+            message = await self.ping(embed=embed, view=view)
+            self.current = {"id": job["id"], "version": ASKED, "message": message.id}
+            self.save()
+        return True
+
+    async def went_through(self, interaction, app_id: int, sent: bool) -> None:
+        if not settle(app_id, sent, SUBMIT_UNCONFIRMED):
+            return await interaction.response.send_message("That one is settled already.", ephemeral=True)
+        run_log.log("DISCORD", "settled", application=app_id, sent=sent)
+        await interaction.response.edit_message(content="✅ Noted: it went through." if sent else "OK, it is parked again.", view=None)
+        self.soon()
+
     async def ask_next(self) -> None:
-        jobs, stay = self.waiting(), None
+        if self.current and await self.ask_if_sent():
+            return
+        jobs, stay, held = self.waiting(), None, False
         if self.current:
             stay = next((j for j in self.to_do() if j["id"] == self.current["id"]), None)
             same = stay and inbox.version(stay) == self.current["version"]
+            held = bool(stay) and (self.current.get("held") or self.current["version"] in ("", ASKED))   # you tried it: it stays until it is sent, skipped or set to Later
             if same and self.just_started:
                 why = "moved down"   # the bot was started again: you may have missed it
             elif same:
@@ -283,7 +308,7 @@ class Bot(discord.Client):
             job = stay or next(iter(parked(self.current["id"])), None)
             why = why if stay or same else "for later" if job and job["status"] == "parked" else job["status"] if job else ""
             await self.edit(self.current["message"], f"{name_of(job)}: {why}" if job else "This job is gone from the database.")
-            if stay and same and not (inbox.has_open(stay) and self.in_view(stay)):
+            if stay and same and not held and not (inbox.has_open(stay) and self.in_view(stay)):
                 stay = None   # a restart: the first in line, which may be another one
             self.current = None
             self.save()
@@ -292,14 +317,14 @@ class Bot(discord.Client):
         if job is None:
             return
         message = await self.ping(**self.card(job, self.questions(job), waiting=len([j for j in jobs if j["id"] != job["id"]])))
-        self.current, self.touched = {"id": job["id"], "version": inbox.version(job), "message": message.id}, time.time()
+        self.current, self.touched = {"id": job["id"], "version": inbox.version(job), "message": message.id, "held": held}, time.time()
         self.save()
         run_log.log("DISCORD", "asking", job=job["job_url"], questions=len(job["questions"]))
 
     def give_way(self, current: dict, jobs: list[dict]) -> bool:
-        """Should the job on screen make room? Never while it has a question for you and belongs to what you asked for, nor
+        """Should the job on screen make room? Never once you tried it, nor while it has a question for you and belongs to what you asked for, nor
         right after you did something with it. Otherwise yes, when a job that does belong has more to ask."""
-        if not jobs or jobs[0]["id"] == current["id"] or time.time() - self.touched < QUIET_MINUTES * 60:
+        if self.current.get("held") or not jobs or jobs[0]["id"] == current["id"] or time.time() - self.touched < QUIET_MINUTES * 60:
             return False
         return not self.in_view(current) or (not inbox.has_open(current) and inbox.has_open(jobs[0]))
 
@@ -354,6 +379,12 @@ class Bot(discord.Client):
         self.touched = time.time()
         if action == "older":
             return await self.choose_jobs(interaction, "all", edit=True)
+        if action == "askdrop":
+            view = discord.ui.View(timeout=None)
+            add_button(view, "Yes, skip it for good", STYLE.danger, f"hanap:drop:{app_id}:{version}:0")
+            return await interaction.response.send_message("Skip this job?", view=view, ephemeral=True)
+        if action in ("went", "wentnot"):
+            return await self.went_through(interaction, app_id, action == "went")
         if action in REPLIES:
             return await self.reply_to_form(interaction, app_id, version, action, number)
         if action == "stoprun":
@@ -491,7 +522,6 @@ class Bot(discord.Client):
         except Exception as e:
             print(f"[DISCORD] Filling failed: {type(e).__name__}: {e}", flush=True)
             run_log.log("ERROR", "discord fill", application=app_id, error=type(e).__name__, message=str(e)[:300])
-            self.set_aside(app_id)
         finally:
             self.filling = self.form = None
         await self.refresh()
@@ -561,10 +591,13 @@ class Bot(discord.Client):
         state = settings.read("state.json", folder_for(app_id))
         if state.get("state") != "done":
             state = {"result": "stopped", "detail": ""} if self.put_off else {"result": "error", "detail": "the program that fills the form stopped. If you had approved it, check your email before trying again"}
+        if state.get("skip") and skip_parked(app_id):
+            question_pictures.forget(job["job_url"])
+            state = {"result": "skipped"}
         await self.tell_result(job, state, asked)
         after = next(iter(parked(app_id)), None)
-        if after and after["status"] == "parked" and not state.get("declined") and not inbox.has_open(after):
-            self.set_aside(app_id)   # nothing new to ask you: go on with the next job
+        if after and after["status"] == "parked" and (state.get("later") or (self.put_off and not inbox.has_open(after))):
+            self.set_aside(app_id)   # you said Later or Stop. Anything else: the same job comes back, and you decide
 
     async def tell_result(self, job: dict, state: dict, asked: list) -> None:
         result, detail = state.get("result") or "error", state.get("detail") or ""
@@ -668,7 +701,7 @@ class Bot(discord.Client):
         if self.indeed.on:
             return await self.indeed.show_again(interaction)
         if self.current:
-            await self.edit(self.current["message"], "Moved down.")
+            await self.edit(self.current["message"], "Not confirmed: check it by hand." if self.current["version"] == ASKED else "Moved down.")
             self.current = None
         elif not self.waiting():   # bring back the ones you set to Later, of the jobs you are asked about
             self.later = {str(j["id"]): self.later[str(j["id"])] for j in parked() if str(j["id"]) in self.later and not self.in_view(j)}

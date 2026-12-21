@@ -25,6 +25,7 @@ def _selftest() -> None:
     check("nothing changed", classify(after(), form), UNVERIFIED)
     check("old legend is not an error", classify(after(text=form.text + "\n* indicates a required field"), form), UNVERIFIED)
     check("new error text", classify(after(text=form.text + "\nFirst name is required"), form), PROBLEM, SUBMIT_REJECTED)
+    check("a blank field", classify(after(text=form.text + "\nPhone can't be blank"), form), PROBLEM, SUBMIT_REJECTED)
     check("invalid fields", classify(after(invalid=2), form), PROBLEM, SUBMIT_REJECTED)
     check("bot check frame", classify(after(challenges=1), form), PROBLEM, SUBMIT_CAPTCHA)
     check("bot check words", classify(after(text=form.text + "\nPlease verify you are human"), form), PROBLEM, SUBMIT_CAPTCHA)
