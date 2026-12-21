@@ -9,7 +9,7 @@ from db.active_profile import current_profile_id
 from db.engine import session_scope
 from db.models import Application, Job, JobScore
 from db.query_helpers import days_ago, json_dict, json_list, on_score, status_handled
-from db.sign_in_sites import known_in, site
+from db.sign_in_sites import blocked_in, known_in, site
 
 
 def application_statuses(statuses=("applied", "closed"), db_path: str = DB_PATH) -> dict[str, str]:
@@ -69,12 +69,13 @@ def parked_jobs(url: str | None = None, db_path: str = DB_PATH) -> list[dict]:
              .order_by(Application.parked_at, Application.id))
         if url:
             q = q.where(Job.job_url == url)
-        sites = known_in(s)
+        sites, walls = known_in(s), blocked_in(s)
         return [dict(title=j.title, company=j.company, location=j.location, job_url=j.job_url,
                      description=j.description, salary=j.salary, apply_url=a.apply_url or j.apply_url, ats=a.ats,
                      match_score=score or 0.0, reason=a.park_reason or "", detail=a.park_detail or "", questions=json_list(a.park_questions), given=json_dict(a.given_answers),
                      tries=a.park_tries or 0, parked_at=a.parked_at, search_location=place or "",
-                     sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, by_hand=bool(j.by_hand))
+                     sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, by_hand=bool(j.by_hand),
+                     bot_site=site(a.apply_url or j.apply_url) in walls)
                 for j, a, score, place in s.execute(q).all()]
 
 

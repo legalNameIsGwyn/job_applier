@@ -2,14 +2,15 @@
 
 A job needs a sign-in when its site is in SIGN_IN_SITES (Workday: an account for each employer), when it or another job on the same site
 met a sign-in page before (db/sign_in_sites.py), or when you marked it (python -m tools.signin mark JOB). Jobs you chose to send yourself (by_hand: a site that stops bots, say)
-are handed over the same way, and never opened again, not even by apply.py --sign-in. Discord shows them
+are handed over the same way, and never opened again, not even by apply.py --sign-in. So are jobs that met a bot check, and every job on a
+site that stopped the bot before (bot_site; python -m tools.signin clear SITE undoes that). Discord shows them
 when nothing else is left, or after /show sign-in jobs. apply.py --sign-in opens them in the program's window, where you sign in and it fills.
 """
 
 from sqlalchemy import select
 
 import config.apply_settings as _cfg
-from applying.park_reasons import BY_HAND, SIGN_IN
+from applying.park_reasons import SIGN_IN, STOPS_BOTS
 from config.settings import DB_PATH
 from db.engine import session_scope
 from db.models import Job
@@ -26,8 +27,8 @@ def needs_sign_in(job: dict, ats: str | None = None) -> bool:
 
 
 def by_hand(job: dict) -> bool:
-    """You said you send this one yourself."""
-    return bool(job.get("by_hand")) or job.get("reason") == BY_HAND
+    """You said you send this one yourself, it met a bot check, or its site stopped the bot before."""
+    return bool(job.get("by_hand")) or job.get("reason") in STOPS_BOTS or bool(job.get("bot_site"))
 
 
 def last(items: list, is_sign_in) -> tuple[list, list]:

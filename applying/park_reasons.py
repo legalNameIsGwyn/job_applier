@@ -36,6 +36,8 @@ SUBMIT_CODE = "security code needed to finish"
 SUBMIT_REJECTED = "the site rejected the submission"
 SUBMIT_UNCONFIRMED = "no confirmation after Submit"
 BY_HAND = "you send it yourself"   # you chose to (a site that stops bots, say): never opened again, Discord hands it over like a sign-in job
+BOT_SITE = "the site stops bots"   # not opened: this site showed a bot check before, or you sent one of its jobs yourself (db/sign_in_sites.py)
+STOPS_BOTS = (BOT_CHECK, SUBMIT_CAPTCHA, BY_HAND)   # what makes a job yours to send, and its site one that stops bots
 TRY_AGAIN = (SUBMIT_REJECTED, SUBMIT_UNCONFIRMED)   # the form may still be there: it can be fixed and sent again
 
 

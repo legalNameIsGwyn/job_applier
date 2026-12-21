@@ -12,15 +12,15 @@ from types import SimpleNamespace
 
 import applying.parked as parked_run
 import applying.run_pass as run_pass
-from applying.sign_in import last, mark, marked, needs_sign_in
+from applying.sign_in import by_hand, last, mark, marked, needs_sign_in
 from db import remote as db_remote
 from db.apply_queries import get_candidates, parked_jobs
 from db.engine import get_engine, session_scope
 from db.models import Job, JobScore
-from db.sign_in_sites import known, site
+from db.sign_in_sites import blocked, clear, known, site
 from db.writes import init_db, record_application, record_parked
 from remote.messages import help_message
-from remote.sign_in_desk import hand_card
+from remote.sign_in_desk import hand_card, why_yours
 from remote.what_you_need import history_text
 from views import ui
 
@@ -58,6 +58,30 @@ def whole_run() -> None:
             setattr(run_pass, k, v)
 
 
+def sites_that_stop_bots(db: str) -> None:
+    """A bot check makes that job yours, and every other job on its site, until you clear the site."""
+    with session_scope(db) as s:
+        s.add_all([Job(job_url=f"https://x.test/{n}", title=f"Job {n}", company="Acme") for n in (7, 8, 9, 10)])
+    icims = lambda n, who="acme": f"https://careers-{who}.icims.com/jobs/{n}/job"
+    record_parked("https://x.test/7", "bot or human check", "careers-acme.icims.com: a Cloudflare check", apply_url=icims(7), ats="icims", db_path=db)
+    record_parked("https://x.test/8", "unknown required question", apply_url=icims(8, "other"), ats="icims", db_path=db)
+    record_parked("https://x.test/9", "bot or human check", apply_url="https://boards.greenhouse.io/acme/jobs/9", ats="greenhouse", db_path=db)
+    record_parked("https://x.test/10", "unknown required question", apply_url="https://boards.greenhouse.io/acme/jobs/10", ats="greenhouse", db_path=db)
+    rows = lambda: {j["job_url"].rsplit("/", 1)[1]: j for j in db_remote.parked(db_path=db)}
+    found = rows()
+    check("a bot check: that job and its site's other jobs are yours; a board many employers share is not remembered",
+          ([by_hand(found[n]) for n in ("7", "8", "9", "10")], "icims.com" in blocked(db), "greenhouse.io" in blocked(db)), ([True, True, True, False], True, False))
+    check("--parked sees it the same way", {j["job_url"].rsplit("/", 1)[1]: by_hand(j) for j in parked_jobs(db_path=db) if j["job_url"][-1] in "78"}, {"7": True, "8": True})
+    check("Discord says why", ("showed a bot check" in why_yours(found["7"]), "icims.com stopped the bot before" in why_yours(found["8"]), "tools.signin clear icims.com" in why_yours(found["8"])), (True, True, True))
+    check("clear: only a site that stopped the bot", (clear("nowhere.test", db), clear(" ICIMS.com", db), "icims.com" in blocked(db)), (False, True, False))
+    found = rows()
+    check("cleared: its other jobs come back, the one that met the check stays yours", (by_hand(found["7"]), by_hand(found["8"])), (True, False))
+    record_application("https://x.test/7", "applied", db_path=db)
+    check("finishing an old one doesn't bring the site back", "icims.com" in blocked(db), False)
+    record_parked("https://x.test/8", "bot check after Submit", apply_url=icims(8, "other"), ats="icims", db_path=db)
+    check("a new bot check there: remembered again", ("icims.com" in blocked(db), by_hand(rows()["8"])), (True, True))
+
+
 def main() -> None:
     check("Workday always needs a sign-in", (needs_sign_in({}, "workday"), needs_sign_in({"ats": "Workday"}), needs_sign_in({}, "greenhouse")), (True, True, False))
     check("so does a job parked at a sign-in page, or one you marked", (needs_sign_in({"reason": "sign-in needed"}), needs_sign_in({"sign_in": True}), needs_sign_in({"reason": "unknown required question"})), (True, True, False))
@@ -68,14 +92,25 @@ def main() -> None:
     sign_in._cfg.SIGN_IN_SITES = ["workday"]
     check("last keeps the order of each part", last([1, 2, 3, 4, 5], lambda n: n % 2 == 0), ([1, 3, 5], [2, 4]))
 
-    asked = set()
-    run_pass.known = lambda: asked
+    asked, walls = set(), set()
+    run_pass.known, run_pass.blocked = (lambda: asked), (lambda: walls)
     ready = [({"title": "A"}, "l", "workday"), ({"title": "B"}, "l", "greenhouse"), ({"title": "C", "sign_in": True}, "l", "lever"), ({"title": "D"}, "l", "ashby")]
     split = lambda rows: tuple([r[0]["title"] for r in part] for part in run_pass.split_sign_ins(rows))
     check("a run: without the sign-in jobs while there are others", split(ready), (["B", "D"], ["A", "C"]))
     check("nothing else left: still not opened", split([ready[0], ready[2]]), ([], ["A", "C"]))
     asked.add("schooljobs.com")
     check("another job on a site that asked before", split([({"title": "S"}, "https://www.schooljobs.com/careers/x/jobs/2", "custom"), ready[1]]), (["B"], ["S"]))
+    walls.add("icims.com")
+    stopped = [({"title": "I", "company": "Acme", "job_url": "https://x.test/i"}, "https://careers-acme.icims.com/jobs/1/job", "icims"), ready[1]]
+    check("a job on a site that stopped the bot: not opened either", (split(stopped), stopped[0][0].get("bot_site"), by_hand(stopped[0][0])), ((["B"], ["I"]), True, True))
+    parks, kept = [], parked_run.record_parked
+    parked_run.record_parked = lambda url, reason, detail="", **more: parks.append((url, reason, detail))
+    try:
+        run_pass.hand_over([stopped[0], ({"title": "W", "company": "Acme", "job_url": "https://x.test/w"}, "https://a.wd5.myworkdayjobs.com/x/job/1", "workday")], [])
+    finally:
+        parked_run.record_parked = kept
+    check("handed over, saying why", parks, [("https://x.test/i", "the site stops bots", "icims.com stopped the bot before"), ("https://x.test/w", "sign-in needed", "not opened: you apply yourself")])
+    walls.clear()
     for url, wanted in [("https://recruiting2.ultipro.com/A/JobBoard/1", "ultipro.com"), ("https://jobs.town.ca.us/1", "town.ca.us"), ("https://boards.greenhouse.io/acme/jobs/1", None), ("https://www.indeed.com/viewjob?jk=1", None), (None, None)]:
         check(f"the site of {url}", site(url), wanted)
     whole_run()
@@ -140,6 +175,7 @@ def main() -> None:
         check("one you send yourself is never opened, not even by --sign-in, also after another reason", (shown, needs_sign_in(next(j for j in parked_jobs(db_path=db) if j["job_url"].endswith("/3")))), (["1", "4"], True))
         rows = [j for j in db_remote.parked(db_path=db) if j["job_url"].endswith("/3")]
         check("and Discord says so", "You send this one yourself" in hand_card({**rows[0], "link": "https://acme.test"}, dict(documents=[], answers=[], history="", problem=""))[0].description, True)
+        sites_that_stop_bots(db)
 
     state = {"token": "t", "reason": "sign-in needed", "detail": "acme.test", "sent": False, "until": 1e10, "address": "https://acme.test/login"}
     embed, view = help_message({"id": 1, "title": "Clerk"}, state)

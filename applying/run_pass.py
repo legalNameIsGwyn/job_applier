@@ -5,7 +5,7 @@ import db.tracking as tracking
 from applying.submit import policy
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, BY_HAND, FILL_ERROR, SIGN_IN
+from applying.park_reasons import Blocked, BOT_SITE, BY_HAND, FILL_ERROR, SIGN_IN, STOPS_BOTS
 from runtime.run_mode import set_parking
 from applying.browser import open_profile
 from applying.links.employer_links import find_employer_links, target_for
@@ -23,7 +23,7 @@ from filtering.title_company import filter_reason
 from sheet.auto_sync import auto_sync
 from runtime.stop_flag import request_stop, stop_requested
 from db.apply_queries import get_candidates
-from db.sign_in_sites import known, site
+from db.sign_in_sites import blocked, known, site
 from db.writes import init_db, record_application
 from db.active_profile import active_profile_name
 from documents.naming import job_folder
@@ -50,18 +50,30 @@ def drop_filtered(jobs: list[dict]) -> list[dict]:
 
 
 def split_sign_ins(ready: list[tuple]) -> tuple[list[tuple], list[tuple]]:
-    """(the jobs to fill, those that need a sign-in), each (job, link, ats) in their order."""
-    sites = known() if ready else set()
+    """(the jobs to fill, those that need a sign-in or go to you), each (job, link, ats) in their order.
+    A job on a site that stopped the bot before gets bot_site: it goes to you, never opened."""
+    sites, walls = (known(), blocked()) if ready else (set(), set())
+    for job, link, _ats in ready:
+        if site(link) in walls:
+            job["bot_site"] = True
     return last(ready, lambda r: needs_sign_in(r[0], r[2]) or site(r[1]) in sites)
 
 
 def hand_over(signs: list[tuple], parked: list) -> None:
     """Jobs that need a sign-in go on the parked list without being opened: Discord gives you the link and what you need."""
     for number, (job, link, ats) in enumerate(signs, 1):
-        why = Blocked(BY_HAND, "you said you send it yourself") if by_hand(job) else Blocked(SIGN_IN, "not opened: you apply yourself")
+        if job.get("by_hand") or job.get("reason") in STOPS_BOTS:
+            why = Blocked(BY_HAND, "you said you send it yourself")
+        elif job.get("bot_site"):
+            why = Blocked(BOT_SITE, f"{site(link)} stopped the bot before")
+        else:
+            why = Blocked(SIGN_IN, "not opened: you apply yourself")
         park_job(job, link, ats, why, number, len(signs), parked)
-    if signs:
-        ui.note(f"{len(signs)} job(s) need you to sign in, so they are not opened. Discord gives you the link and what you need: /show sign-in jobs")
+    yours = sum(by_hand(job) for job, _link, _ats in signs)
+    if len(signs) > yours:
+        ui.note(f"{len(signs) - yours} job(s) need you to sign in, so they are not opened. Discord gives you the link and what you need: /show sign-in jobs")
+    if yours:
+        ui.note(f"{yours} job(s) are yours to send (the site stops bots), so they are not opened. Discord gives you the link and what you need.")
 
 
 def run(limit, min_score, days, include_opened=False, url=None, list_only=False, parallel=PARALLEL_JOBS, submit=False, sign_in_only=False) -> PassResult:

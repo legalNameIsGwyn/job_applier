@@ -205,3 +205,11 @@ class StatusHistory(Base):
     changed_by: Mapped[str] = mapped_column(String, default="")      # "sheet" or "program"
     changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class SiteMark(Base):
+    """A site you cleared (python -m tools.signin clear SITE): its bot checks from before no longer send its other jobs to you (db/sign_in_sites.py)."""
+    __tablename__ = "site_marks"
+
+    site: Mapped[str] = mapped_column(String, primary_key=True)
+    cleared_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

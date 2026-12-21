@@ -6,8 +6,9 @@ import io
 import discord
 
 from applying.answers.ssn import is_ssn
-from applying.park_reasons import BY_HAND
+from applying.park_reasons import BOT_CHECK, BY_HAND, SUBMIT_CAPTCHA
 from db.remote import finish_by_hand
+from db.sign_in_sites import site
 from remote import inbox, program
 from remote.documents import attachments
 from remote.indeed_desk import code
@@ -27,9 +28,21 @@ def answers_for(job: dict, need: dict) -> list[list[str]]:
     return [[q, a] for q, a in need["answers"] + own if not is_ssn(q)]
 
 
+def why_yours(job: dict) -> str:
+    if job.get("by_hand") or job.get("reason") == BY_HAND:
+        return "✋ You send this one yourself, so I don't open it again."
+    if job.get("reason") in (BOT_CHECK, SUBMIT_CAPTCHA):
+        return "🤖 The site showed a bot check, so I don't open it again."
+    if job.get("bot_site"):
+        name = site(job.get("link"))
+        return (f"🤖 {plain(name or 'This site', 80)} stopped the bot before, so I don't open its jobs."
+                + (f" To let me try it again: `python -m tools.signin clear {name}`" if name else ""))
+    return "🔑 This one needs you to sign in, so I don't open it."
+
+
 def hand_card(job: dict, need: dict, waiting: int = 0) -> tuple[discord.Embed, discord.ui.View]:
     parts = [f"**{plain(job['company'], 100)}** · score {job['score']:g} · {job['profile']}",
-             "✋ You send this one yourself, so I don't open it again." if job.get("by_hand") or job.get("reason") == BY_HAND else "🔑 This one needs you to sign in, so I don't open it."]
+             why_yours(job)]
     parts[-1] += " Apply there yourself, in any browser, with what is here. Then tell me how it went."
     if not need["documents"]:
         parts.append("⚠️ No resume and cover letter for this job" + (f": {plain(need['problem'], 250)}" if need["problem"] else " yet."))
