@@ -131,6 +131,9 @@ or under the filled form instead of approving it. Nothing is submitted, the wind
 and the answers to copy, like for a [job that needs a sign-in](applying.md#jobs-that-need-a-sign-in). Then tap **I applied**. That job is
 never opened by the program again.
 
+The site is remembered too: once it showed a bot check, or you sent one of its jobs yourself, its other jobs come to you this way
+without being opened, after all the others. The card says so (🤖). `python -m tools.signin clear SITE` lets the program try that site again.
+
 ## When Submit didn't work
 
 When the site shows an error after Submit (a required field was blank, for example), or nothing says the application was received, you get a

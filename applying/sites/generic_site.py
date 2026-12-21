@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 from applying.park_reasons import can_help, NO_FORM, SIGN_IN, stop_for_questions, stop_or_ask
 from applying.run.notify import ping
+from applying.sites.bot_wall import stop_at_wall
 from applying.sites.carry_on import pick_button
 from applying.sites.email_step import pass_email_step
 from applying.sites.find_form import find_form_frame, needs_sign_in, open_generic_form
@@ -111,6 +112,12 @@ def _run_application(page, link, answerer, resume_file, letter_file, ask=ui.ask,
             frame = find_form_frame(page, visible_only=True)
 
         frame = find_form_frame(page, visible_only=True) or frame
+        if frame is None:
+            wall = stop_at_wall(page, ask)   # a bot check instead of a form: parked as one, not as "form not found"
+            if wall == "stop":
+                return "stopped"
+            if wall:
+                frame = find_form_frame(page, visible_only=True)
         if frame is None:
             reply = stop_or_ask(NO_FORM, "  I can't find a form on this page. Get to the application form in the "
                                 "browser, then press Enter (q = stop): ", ask, detail=urlsplit(page.url).netloc + popup_note(page))

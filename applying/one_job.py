@@ -9,11 +9,12 @@ from applying.submit.find_button import find_submit_button
 from applying.answers.engine import Answerer
 from applying.links.ats_detect import GENERIC_SITES
 from runtime.run_mode import full_auto
-from applying.park_reasons import Blocked, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, SUBMIT_NO_BUTTON, SUBMIT_UNCONFIRMED, NoAnswer, can_help, get_help
+from applying.park_reasons import Blocked, BOT_CHECK, FIELDS_NEED_YOU, FILLER_STOPPED, NO_FORM, PAGE_CLOSED, stop_for_questions, SentByYou, SUBMIT_NO_BUTTON, SUBMIT_UNCONFIRMED, NoAnswer, can_help, get_help
 from runtime.run_mode import parking_enabled
 from applying.report import open_questions, save_fill_report, set_fixed_aside
 from applying.sites.carry_on import AGAIN, keep_filling, wants_again
-from applying.sites.find_form import open_standard_form
+from applying.sites.bot_wall import stop_at_wall
+from applying.sites.find_form import find_form_frame, open_standard_form
 from applying.sites.standard_form import fill_form
 from applying.run.notify import ping
 from applying.submit.submit_flow import ask_submit, auto_submit, click_submit
@@ -131,6 +132,12 @@ def apply_to_job(context, job: dict, url: str, ats: str, ask=ask_you, answerer=N
             except Exception:
                 body = ""
             closed = closed_in_text(body[:20000]) and frame is None
+            if frame is None and not closed:
+                wall = stop_at_wall(page, ask)   # a bot check instead of a form: parked as one, not as "form not found"
+                if wall == "stop":
+                    raise Blocked(BOT_CHECK, "you stopped at the bot check")
+                if wall:
+                    frame = find_form_frame(page, visible_only=True)
             if closed:
                 outcome = "closed"
                 warn(CLOSED_TEXT)

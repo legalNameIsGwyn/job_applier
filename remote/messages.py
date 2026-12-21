@@ -6,7 +6,7 @@ after the bot is restarted.
 
 import discord
 
-from applying.park_reasons import NO_FORM, SIGN_IN, SUBMIT_UNCONFIRMED, TRY_AGAIN
+from applying.park_reasons import BOT_CHECK, NO_FORM, SIGN_IN, SUBMIT_UNCONFIRMED, TRY_AGAIN
 from remote import inbox
 
 BLUE, AMBER, GREEN, GREY = 0x5865F2, 0xE0A030, 0x3BA55D, 0x808080
@@ -134,6 +134,8 @@ WHAT_TO_DO = {
     SIGN_IN: "Sign in there yourself, in the program's window: it is in front now. Signing in in Firefox or your phone doesn't count, the program's browser has its own. "
              "No account yet? Create it there. The window remembers you for a while. **Never send a password here.**",
     NO_FORM: "Go to the page with the application form there (press its Apply button, close what is in the way).",
+    BOT_CHECK: "The site checks for bots instead of showing the form, and I don't solve those. **I'll send it myself** gives you the link and what you need, "
+               "and the site's other jobs come to you the same way. If you get past it in the program's window, tap Done, go on.",
 }
 
 

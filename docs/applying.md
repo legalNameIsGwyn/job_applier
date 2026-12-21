@@ -363,6 +363,14 @@ work history. Your social security number is never in it. Apply in any browser, 
 example) or under the filled form. The window closes, nothing is submitted, and you get the same links, documents and answers as for a
 sign-in job, at once. Such a job is never opened again, not by a run and not by `--sign-in`.
 
+The program also remembers the **site**. After a bot check there, or a job of its own you chose to send yourself, its other jobs are
+not opened either: they go to you in Discord the same way, after every other job. A page that checks for bots before the form
+(Cloudflare's "Just a moment", "Access denied", "verify you are human", a CAPTCHA where the form should be) counts as a bot check, not as
+"form not found". A check that goes by itself within a few seconds is waited for. The program never tries to solve one.
+`python -m tools.signin` lists the sites. To let the program try one again: `python -m tools.signin clear icims.com`. Its other jobs
+come back; one that met the check or that you chose to send stays yours. Boards many employers share (Greenhouse, Lever, Ashby) are never
+remembered as a whole.
+
 To have the program fill one after all: `python apply.py --sign-in` (jobs not on the parked list yet) or
 `python apply.py --parked --sign-in`. It opens them in its own window. At the sign-in page, sign in **in the program's browser window**, which it brings to the front. Signing in in Firefox or on your phone
 doesn't help: the program's browser has its own cookies. The terminal shows you the page's address, then you press Enter,
