@@ -11,10 +11,22 @@
   <button id="fill" class="main" disabled>Fill this form</button>
   <section id="result" hidden>
     <p id="job"></p>
+    <div id="details">
+    <p id="trouble" class="problem"></p>
+    <form id="posting" hidden>
+      <p>To make a resume and cover letter for this job, say which one it is:</p>
+      <label for="title">Job title</label><input id="title" required>
+      <label for="company">Company</label><input id="company" required>
+      <label for="location">Location</label><input id="location">
+      <label for="description">Job description (at least 40 words)</label><textarea id="description" rows="6" required></textarea>
+      <button>Make the documents</button>
+    </form>
     <h2 id="needsTitle"></h2>
     <ul id="needs"></ul>
     <details><summary id="filledTitle"></summary><ul id="filled"></ul></details>
     <p class="quiet">Check the answers, then press Next or Submit yourself. On a new page of the form, press Fill again.</p>
+    </div>
+    <button id="applied" hidden>I submitted this application</button>
   </section>
   <script src="popup.js"></script>
 </body>

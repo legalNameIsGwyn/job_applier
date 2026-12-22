@@ -66,7 +66,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self._refused():
             return
-        if self.path != "/answers":
+        route = self.server.routes.get(self.path)
+        if route is None:
             return self._reply(404, dict(error="There is nothing here."))
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -76,9 +77,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(asked, dict):
                 raise ValueError("not an object")
             with self.server.one_at_a_time:
-                answer = self.server.answer(asked)
+                answer = route(asked)
         except ValueError as e:
-            return self._reply(400, dict(error=f"The helper couldn't read the form ({e})."))
+            return self._reply(400, dict(error=f"The helper couldn't use what the page sent ({e})."))
         except Exception as e:   # keep listening; the extension shows it
             run_log.log("ERROR", "autofill", error=type(e).__name__, message=str(e)[:300])
             return self._reply(500, dict(error=f"The helper had a problem: {type(e).__name__}: {str(e)[:200]}"))
@@ -86,12 +87,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Helper(ThreadingHTTPServer):
-    """answer(request) -> reply is called for one form at a time."""
+    """routes: {path: function(request) -> reply}, called one at a time."""
     daemon_threads = True
     allow_reuse_address = False   # on Windows it would let a second program listen on the same port
 
-    def __init__(self, answer, profile: str, key: str, port: int = PORT):
-        self.answer, self.profile, self.key = answer, profile, key
+    def __init__(self, routes: dict, profile: str, key: str, port: int = PORT):
+        self.routes, self.profile, self.key = routes, profile, key
         self.one_at_a_time = threading.Lock()
         super().__init__((HOST, port), Handler)
 

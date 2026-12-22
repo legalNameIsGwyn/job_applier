@@ -33,10 +33,24 @@ On the next page of the form, press Fill again. What is already filled in is nev
 | Your work history | Filled from `resume.json`. When the form asks for your jobs, its own "Add Work Experience" is pressed for each one |
 | Optional questions | Left blank, as `ANSWER_OPTIONAL_FIELDS` says |
 | Required questions without an answer | Left for you. What you type isn't saved for next time yet |
-| Resume and cover letter files | Attach them yourself for now |
+| Resume and cover letter | The job's own are attached, or made first when it has none (see below) |
+| Other files, such as a transcript | Attach them yourself |
 | Boxes to tick, signatures and legal statements | Always left for you |
 
-The helper looks for the job by the page's link. If the job isn't in your database, questions about pay and about having worked
+### The job, and its documents
+
+When the form asks for a resume or a cover letter and the job has none yet, the helper makes them. That takes the model a while: the
+popup says what it is doing, and you can go on with the form or close the popup meanwhile. If you go to another page of the form
+before they are ready, press Fill again there.
+
+A job that isn't in your database is read from its posting, scored and saved like any other, but marked as one you send yourself, so
+a run never applies to it as well. If the page doesn't say which job it is, the popup asks you for the title, the company and the
+description. When you already have the same job from another site, that one is used.
+
+After you submit, open the popup and press **I submitted this application**. That records it as applied and starts tracking it, so
+it isn't offered again.
+
+The helper looks for the job by the page's link. Until the job is in your database, questions about pay and about having worked
 there before are left for you, because their answers depend on the posting and the company.
 
 ## Who can reach your details
@@ -51,8 +65,9 @@ The key is in `data\autofill_key.txt`. To get a new one, stop the helper, delete
 
 - **"The helper isn't running"**: start it, then open the popup again.
 - **"The key doesn't match"**: paste the key from the helper's window.
+- **"No documents: ..."**: the reason follows. Often Ollama isn't running. Press Fill again once it is.
 - **It filled nothing on a form you can see**: every question may be optional, or already filled in.
-- **After changing `config\` files**: restart the helper. `resume.json` and saved answers are read each time.
+- **After changing `config\` files**: restart the helper. `resume.json` and saved answers are read each time. Documents that were already made stay as they are.
 - **After changing `applying\sites\form_scan_js.py`**: run `python -m autofill.fields_js` (also after changing how `dropdowns.py` or `job_blocks.py` recognize things), then press Reload on the `about:debugging` page.
 
 Self-tests: `python -m tests.autofill`, and `python -m tests.firefox_extension` (in a hidden Firefox with an empty profile; stop the helper first).

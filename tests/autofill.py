@@ -3,15 +3,22 @@
 No browser, no model, and your database, answers and key are not touched.
 """
 
+import base64
 import http.client
 import json
+import os
 import tempfile
 import threading
+import time
 from pathlib import Path
+
+os.environ["JOBS_DB"] = str(Path(tempfile.mkdtemp()) / "jobs.sqlite")   # before anything reads the settings: never your own database
 
 from autofill import fields_js
 from autofill.find_job import find_job, link_keys
+from autofill.new_job import posting_link
 from autofill.plan import make_plan, read_fields
+from autofill.posting import read_posting
 from autofill.server import Helper, load_key
 from tests.form_filling import RESUME
 
@@ -43,12 +50,12 @@ def answers() -> None:
         field(3, "Are you legally authorized to work in the U.S.?", "radio", options=yes_no),
         field(4, "Will you require sponsorship?", "select", options=yes_no),
         field(5, "What is your favorite color?"), field(6, "Mobile Number", value="+1"),
-        field(7, "I certify that this is true", "checkbox"), field(8, "Signature"), field(9, "Resume", "file"),
+        field(7, "I certify that this is true", "checkbox"), field(8, "Signature"), field(9, "Transcript", "file"),
         field(10, "Signature list", "combobox"), field(11, "Subscribe", "checkbox", required=False), field(12, "Email address", max=5)])
     check("rules answer what they can", fill, {"First Name": "Jane", "Are you legally authorized to work in the U.S.?": 0,
                                                "Will you require sponsorship?": 1, "Mobile Number": "+1 757-555-0123"})
     check("the rest of the required ones is left to you", sorted(needs),
-          sorted(["What is your favorite color?", "I certify that this is true", "Signature", "Resume", "Signature list", "Email address"]))
+          sorted(["What is your favorite color?", "I certify that this is true", "Signature", "Transcript", "Signature list", "Email address"]))
     check("a saved answer is used", plan([field(0, "Favorite color?")], learned='{"favorite color": "Blue"}')[0], {"Favorite color?": "Blue"})
     asks = [field(0, "What is your desired salary?"), field(1, "Have you ever worked for this company?", "radio", options=yes_no)]
     check("pay and past employers, for a job it knows", set(plan(asks)[0]), {a["label"] for a in asks})
@@ -94,6 +101,91 @@ def _saved(text: str) -> Path:
     return file
 
 
+def files() -> None:
+    made = make_plan([field(0, "Attach", "file"), field(1, "Resume/CV", "file"), field(2, "Cover Letter", "file", False), field(3, "Profile photo", "file"),
+                      field(4, "Cover letter", "textarea", False), field(5, "Other", "file")], JOB, RESUME, Path("no such file"))
+    check("where the documents go", [(f["id"], f["which"], f["text"]) for f in made["files"]],
+          [("0", "resume", False), ("1", "resume", False), ("2", "letter", False), ("4", "letter", True)])
+    check("other files are yours", [f["id"] for f in made["needs"]], ["3", "5"])
+    made = make_plan([field(0, "Resume", "file", value="mine.pdf")], JOB, RESUME, Path("no such file"))
+    check("a file you attached stays", (made["files"], made["needs"]), ([], []))
+
+
+DESCRIPTION = "<p>We need a <b>clerk</b>.</p><ul><li>Answer the phone</li><li>File papers</li></ul><p>" + "Good work here. " * 20 + "</p>"
+POSTING = {"@context": "https://schema.org", "@graph": [{"@type": "WebPage"}, {
+    "@type": "JobPosting", "title": "Clerk &amp; Typist", "description": DESCRIPTION, "hiringOrganization": {"@type": "Organization", "name": "Beta Inc"},
+    "jobLocation": [{"address": {"addressLocality": "Norfolk", "addressRegion": "VA"}}],
+    "baseSalary": {"currency": "USD", "value": {"minValue": 20, "maxValue": 24.5, "unitText": "HOUR"}}}]}
+
+
+def postings() -> None:
+    found, enough = read_posting(dict(blocks=["not data", json.dumps(POSTING)]))
+    check("the job is read from the page's data", (found["title"], found["company"], found["location"], found["salary"], enough),
+          ("Clerk & Typist", "Beta Inc", "Norfolk, VA", "$20 - $24.50 an hour", True))
+    check("its description as text", found["description"].splitlines()[:3], ["We need a clerk.", "- Answer the phone", "- File papers"])
+    page = f'<html><script type="application/ld+json">{json.dumps(POSTING)}</script></html>'
+    check("or from the posting's own page", read_posting(dict(blocks=[], html=page))[1], True)
+    found, enough = read_posting(dict(blocks=[], title="Clerk", company="Beta", text="word " * 500))
+    check("a page without it is only a suggestion", (found["title"], enough), ("Clerk", False))
+    check("what you typed counts", read_posting(dict(typed=dict(title="Clerk", company="Beta", description="word " * 50)))[1], True)
+    check("nonsense is no posting", read_posting([1])[1], False)
+    check("the link that is saved", posting_link("https://jobs.lever.co/acme/1a/apply?lever-source=x&id=5#top"), "https://jobs.lever.co/acme/1a?id=5")
+
+
+def new_job() -> None:
+    """A job you didn't have: saved, scored, its documents made, and marked as applied. The model and the documents are stand-ins."""
+    from docx import Document
+    import autofill.documents as docs
+    import autofill.new_job as saving
+    import autofill.routes as routes
+    from db.active_profile import select_profile
+    from db.job_queries import job_state
+    from db.tracking import get_tracking
+    select_profile()
+    folder = Path(tempfile.mkdtemp()) / "beta"
+    scored = []
+
+    def make(job: dict) -> None:
+        folder.mkdir()
+        fields = docs.name_fields(docs.load_resume(), job)
+        for name in (docs.RESUME_FILENAME, docs.COVER_LETTER_FILENAME):
+            doc = Document()
+            doc.add_paragraph("Dear team")
+            doc.save(str(folder / f"{docs.render_name(name, fields)}.docx"))
+
+    saving.score_and_blend = lambda job, _cal: scored.append(job) or ({"match_score": 7.0, "matched_skills": [], "gaps": []}, 7.0, 7.0, None)
+    docs.create_application, docs.job_folder, routes.job_folder = make, lambda _job: folder, lambda _job: folder
+    docs.run_lock.holders = lambda: [{}]   # as if a run were going: the applications sheet is left alone
+    helper = routes.Routes()
+    page = dict(url="https://jobs.lever.co/beta/9z/apply?lever-source=x")
+
+    def finish(number: str) -> dict:
+        for _ in range(200):
+            told = helper.task(dict(task=number))
+            if told["state"] != "working":
+                return told
+            time.sleep(0.02)
+        raise AssertionError("the task never ended")
+
+    check("without a posting you are asked", "missing" in helper.prepare(dict(page, posting={})), True)
+    done = finish(helper.prepare(dict(page, posting=dict(blocks=[json.dumps(POSTING)])))["task"])
+    check("the documents are made", (done["state"], done["error"], sorted(done["files"]), done["files"]["letter"]["text"]), ("done", "", ["letter", "resume"], "Dear team"))
+    check("and sent whole", base64.b64decode(done["files"]["resume"]["data"])[:2], b"PK")
+    link = "https://jobs.lever.co/beta/9z"
+    told = helper.answers(dict(page, fields=[field(0, "What is your desired salary?")]))
+    check("the job is known from then on", (told["job"]["title"], told["job"]["status"], len(told["fill"])), ("Clerk & Typist", None, 1))
+    from db.apply_queries import get_candidates
+    check("a run leaves it to you", get_candidates(0, 9, set, url=link)[0]["by_hand"], True)
+    finish(helper.prepare(dict(page))["task"])
+    check("it is scored once", len(scored), 1)
+    twin = dict(url="https://beta.example/careers/77", posting=dict(blocks=[json.dumps(POSTING)]))
+    finish(helper.prepare(twin)["task"])
+    check("the same job on another site isn't saved twice", (len(scored), helper.answers(dict(twin, fields=[]))["job"]["title"]), (1, "Clerk & Typist"))
+    check("you applied", (helper.applied(page)["job"]["status"], job_state(link)["application_status"], get_tracking(link)["stage"]), ("applied",) * 3)
+    failed = finish(helper.tasks.add("x", lambda _say: 1 / 0))
+    check("a failure is told, and the next task still runs", (failed["state"], finish(helper.tasks.add("y", lambda _say: {}))["state"]), ("failed", "done"))
+
+
 def links() -> None:
     def same(a: str, b: str) -> bool:
         return bool(link_keys(a) & link_keys(b))
@@ -128,7 +220,7 @@ def server() -> None:
     with tempfile.TemporaryDirectory() as folder:
         key = load_key(Path(folder) / "key.txt")
         check("the key is kept", load_key(Path(folder) / "key.txt"), key)
-    helper = Helper(lambda asked: {"got": asked}, "admin", key, port=0)
+    helper = Helper({"/answers": lambda asked: {"got": asked}}, "admin", key, port=0)
     threading.Thread(target=helper.serve_forever, daemon=True).start()
     port = helper.server_address[1]
 
@@ -159,8 +251,11 @@ def server() -> None:
 def main() -> None:
     answers()
     dropdowns()
+    files()
     links()
+    postings()
     lookup()
+    new_job()
     server()
     check("the extension's scanner is up to date (python -m autofill.fields_js)", fields_js.FILE.read_text(encoding="utf-8"), fields_js.text())
     print("\nAll helper checks passed.")

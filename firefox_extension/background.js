@@ -3,7 +3,8 @@ const HELPER = 'http://127.0.0.1:47653';   // the same port as in autofill/serve
 const START = 'python -m tools.autofill';
 const ROUNDS = 150;   // each one fills what is known, or opens or searches one dropdown
 const TRIES = 3;      // for a question whose answer the site clears, as when it builds the form again
-const results = new Map();   // tab -> what the last Fill did
+const results = new Map();   // tab -> what the last Fill did, or is doing
+const pause = ms => new Promise(next => setTimeout(next, ms));
 
 class Problem extends Error {
   constructor(message, kind = 'problem') { super(message); this.kind = kind; }
@@ -73,7 +74,7 @@ async function fillForm(tab, frameId, did) {
         did.filled.set(key, { label: a.label, shown: a.shown, source: a.source });
         if (kind === 'combobox') did.kept.add(key);   // it was seen to stay; not every site shows a scan what is chosen
       }
-      await new Promise(next => setTimeout(next, 400));
+      await pause(400);
       continue;
     }
     if (plan.look) { await inFrame(tab.id, frameId, call('look', plan.look)); continue; }
@@ -83,45 +84,130 @@ async function fillForm(tab, frameId, did) {
   const stuck = plan.fill.filter(a => !did.kept.has(keys.get(a.id)))
     .map(a => ({ id: a.id, label: a.label, why: did.why.get(keys.get(a.id)) || 'the site keeps clearing the answer' }));
   for (const s of stuck) did.filled.delete(keys.get(s.id));
-  return [...plan.needs, ...stuck].sort((a, b) => a.id - b.id);
+  return { needs: [...plan.needs, ...stuck].sort((a, b) => a.id - b.id), files: plan.files, keys };
 }
 
-async function fill(tab) {
+// ---- the resume and cover letter
+
+const HERE = { resume: 'your resume', letter: 'your cover letter' };
+const waiting = files => files.filter(f => f.required).map(f => ({ id: f.id, label: f.label, why: f.text ? `${HERE[f.which]} goes here` : `attach ${HERE[f.which]}` }));
+
+// What the pages say about the job. A form on a page of its own (.../apply) doesn't, so then the posting itself is read too.
+async function readPosting(run) {
+  const found = [await inFrame(run.tab.id, run.frameId, 'hanapply.posting()')];
+  if (run.frameId) found.unshift(await inFrame(run.tab.id, 0, 'hanapply.posting()').catch(() => null));
+  const pages = found.filter(Boolean), all = { ...pages[0], blocks: pages.flatMap(p => p.blocks) };
+  const link = new URL(run.tab.url), above = link.pathname.replace(/\/(apply|application)(\/.*)?$/i, '');
+  if (!all.blocks.some(b => b.includes('JobPosting')) && above !== link.pathname.replace(/\/$/, '')) {
+    try {
+      const page = await fetch(link.origin + above + link.search, { credentials: 'omit' });
+      if (page.ok) all.html = (await page.text()).slice(0, 1200000);
+    } catch (e) { /* then you are asked */ }
+  }
+  return all;
+}
+
+// Has the documents made, attaches them and goes on filling: sites often build the form again after a resume.
+async function documents(run, files, typed) {
+  report(run, 'working', { message: 'Looking up the job…', later: true });
+  const links = { url: run.tab.url, frame_url: run.frameUrl };
+  const started = await ask('/prepare', { ...links, posting: typed ? { typed } : await readPosting(run) });
+  if (started.missing) return report(run, 'done', { posting: started.missing });
+  let task;
+  for (;;) {
+    task = await ask('/task', { task: started.task });
+    if (results.get(run.tab.id) !== run.result) return;   // you pressed Fill again, or went to another page
+    if (task.state !== 'working') break;
+    report(run, 'working', { message: `${task.step}… You can go on with the form meanwhile.`, later: true });
+    await pause(1500);
+  }
+  if (task.state === 'failed') return report(run, 'done', { trouble: `No documents: ${task.error}` });
+  report(run, 'working', { message: 'Attaching the documents…' });
+  const tried = new Set();   // by question: the form can be built again after the first file
+  for (let left = files; left.length;) {
+    const file = left[0], key = run.keys.get(file.id), own = task.files[file.which];
+    tried.add(key);
+    let why = `there is no ${file.which === 'letter' ? 'cover letter' : 'resume'} for this job`;
+    if (own && file.text) why = ((await inFrame(run.tab.id, run.frameId, call('fill', [{ id: file.id, value: own.text }])))[0] || {}).why || '';
+    else if (own) why = await inFrame(run.tab.id, run.frameId, call('attach', { id: file.id, name: own.name, data: own.data }));
+    if (why) run.did.why.set(key, why); else run.did.filled.set(key, { label: file.text ? file.label : HERE[file.which], shown: own.name, source: 'file' });
+    const seen = await inFrame(run.tab.id, run.frameId, 'hanapply.scan()');
+    const plan = await ask('/answers', { ...links, fields: seen.fields, again: true });
+    run.keys = new Map(seen.fields.map(f => [f.id, f.key]));
+    left = plan.files.filter(f => !tried.has(run.keys.get(f.id)));
+  }
+  const { needs, files: still, keys } = await fillForm(run.tab, run.frameId, run.did);
+  run.needs = [...needs, ...waiting(still).filter(f => !run.did.filled.has(keys.get(f.id))).map(f => ({ ...f, why: run.did.why.get(keys.get(f.id)) || f.why }))];
+  await mark(run);
+  report(run, 'done');
+}
+
+const mark = run => inFrame(run.tab.id, run.frameId, call('mark', run.needs.map(n => n.id)));
+
+// ---- one press of Fill
+
+function report(run, state, more = {}) {
+  if (run.result && results.get(run.tab.id) !== run.result) return;   // another press took over
+  run.result = { state, url: run.tab.url, frameId: run.frameId, job: run.did.job, filled: [...run.did.filled.values()], needs: run.needs, ...more };
+  results.set(run.tab.id, run.result);
+}
+
+async function fill(run) {
   await ask('/status');   // before touching the page
-  const frameId = await findForm(tab.id);
-  await browser.tabs.insertCSS(tab.id, { frameId, file: 'marks.css', cssOrigin: 'user' });
-  const did = { asked: false, job: null, tries: new Map(), kept: new Set(), why: new Map(), filled: new Map() };
-  const needs = await fillForm(tab, frameId, did);
-  await inFrame(tab.id, frameId, call('mark', needs.map(n => n.id)));
-  return { state: 'done', url: tab.url, frameId, job: did.job, filled: [...did.filled.values()], needs };
+  run.frameId = await findForm(run.tab.id);
+  await browser.tabs.insertCSS(run.tab.id, { frameId: run.frameId, file: 'marks.css', cssOrigin: 'user' });
+  const { needs, files, keys } = await fillForm(run.tab, run.frameId, run.did);
+  Object.assign(run, { files, keys, needs: [...needs, ...waiting(files)].sort((a, b) => a.id - b.id) });
+  run.frameUrl = await inFrame(run.tab.id, run.frameId, 'location.href');
+  await mark(run);
+  if (!files.length) return report(run, 'done');
+  await documents(run, files);
 }
 
-async function press(tabId) {
-  if ((results.get(tabId) || {}).state === 'working') return;
+const runs = new Map();   // tab -> the last press, to go on from when you say which job it is
+
+async function press(tabId, typed) {
+  const before = results.get(tabId);
+  if (before && before.state === 'working' && !before.later) return;
   const tab = await browser.tabs.get(tabId);
-  results.set(tabId, { state: 'working', url: tab.url });
+  const run = typed && runs.get(tabId) || { tab, needs: [], did: { asked: false, job: null, tries: new Map(), kept: new Set(), why: new Map(), filled: new Map() } };
+  runs.set(tabId, run);
+  run.result = null;
+  report(run, 'working', { message: 'Filling…' });
   try {
-    results.set(tabId, await fill(tab));
+    await (typed ? documents(run, run.files, typed) : fill(run));
   } catch (e) {
-    results.set(tabId, { state: 'problem', url: tab.url, kind: e.kind || 'problem',
-      message: e instanceof Problem ? e.message : `The page changed while it was being filled. Press Fill again. (${e.message})` });
+    const known = e instanceof Problem;
+    report(run, 'problem', { kind: known ? e.kind : 'problem', message: known ? e.message : `The page changed while it was being filled. Press Fill again. (${e.message})` });
   }
 }
 
-browser.tabs.onRemoved.addListener(tabId => results.delete(tabId));
+async function applied(tabId) {
+  const { result } = runs.get(tabId) || {};
+  if (!result) return;
+  const { job } = await ask('/applied', { url: result.url, frame_url: runs.get(tabId).frameUrl });
+  for (const shown of [result, results.get(tabId)]) if (shown) shown.job = job;
+}
+
+const forget = tabId => { results.delete(tabId); runs.delete(tabId); };
+browser.tabs.onRemoved.addListener(forget);
 browser.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {   // another page: the old result says nothing about it
-  if (frameId === 0 && (results.get(tabId) || {}).state !== 'working') results.delete(tabId);
+  const result = results.get(tabId);
+  if (frameId || !result || (result.state === 'working' && !result.later)) return;
+  if (result.job) results.set(tabId, { state: 'left', job: result.job }); else results.delete(tabId);   // submitting often opens another page
 });
 
 browser.runtime.onMessage.addListener(async (message, sender) => {
   if (sender.id !== browser.runtime.id || sender.url !== browser.runtime.getURL('popup.html')) return;
+  const { tabId } = message;
   if (message.do === 'status') {
     try { return { ok: true, ...await ask('/status') }; } catch (e) { return { ok: false, kind: e.kind || 'problem', message: e.message }; }
   }
-  if (message.do === 'fill') { await press(message.tabId); return results.get(message.tabId); }
-  if (message.do === 'result') return results.get(message.tabId) || null;
+  if (message.do === 'fill') { press(tabId, message.typed); return; }   // the popup asks for the result until it is done
+  if (message.do === 'result') return results.get(tabId) || null;
+  if (message.do === 'applied') { try { await applied(tabId); return ''; } catch (e) { return e.message; } }
   if (message.do === 'show') {
-    const result = results.get(message.tabId);
-    return result && result.state === 'done' ? inFrame(message.tabId, result.frameId, call('show', message.id)).catch(() => false) : false;
+    const result = results.get(tabId);
+    return result && result.frameId !== undefined ? inFrame(tabId, result.frameId, call('show', message.id)).catch(() => false) : false;
   }
 });

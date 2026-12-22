@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const send = message => browser.runtime.sendMessage(message);
-const SOURCES = { rule: 'your details', learned: 'an answer you saved', given: 'your answer for this job' };
+const SOURCES = { rule: 'your details', learned: 'an answer you saved', given: 'your answer for this job', file: 'document' };
 let tabId = null;
 
 function say(text, problem = false) {
@@ -19,18 +19,38 @@ function item(label, detail, press) {
 }
 
 function draw(result) {
-  $('result').hidden = !result || result.state !== 'done';
-  if (!result) return;
-  if (result.state === 'working') return say('Filling…');
-  if (result.state === 'problem') {
-    if (result.kind === 'key') $('keyForm').hidden = false;
-    return say(result.message, true);
-  }
-  $('job').textContent = result.job ? `${result.job.title} at ${result.job.company}` : "This job isn't in your database.";
+  const left = result.state === 'left';
+  const shown = result.state !== 'problem' && result.frameId !== undefined;
+  $('result').hidden = !shown && !left;
+  $('details').hidden = left;
+  say(left ? 'This is another page than the one that was filled.' : result.state === 'done' ? 'Done. Nothing was submitted.' : result.message, result.state === 'problem');
+  if (result.kind === 'key') $('keyForm').hidden = false;
+  if (!shown && !left) return;
+  const { job } = result, sent = job && job.status && !['parked', 'opened', 'filled'].includes(job.status);
+  $('job').textContent = job ? `${job.title} at ${job.company}` + (sent ? `. In your list as "${job.status}".` : '') : "This job isn't in your database.";
+  $('trouble').textContent = result.trouble || '';
+  $('applied').hidden = !job || !!sent || !(left || result.state === 'done');
+  if (left) return;
+  if ($('posting').hidden && result.posting) for (const name of ['title', 'company', 'location', 'description']) $(name).value = result.posting[name] || '';
+  $('posting').hidden = !result.posting;
   $('needsTitle').textContent = result.needs.length ? `${result.needs.length} for you to answer` : 'No required question is left for you';
   $('needs').replaceChildren(...result.needs.map(n => item(n.label, n.why, () => send({ do: 'show', tabId, id: n.id }))));
   $('filledTitle').textContent = `${result.filled.length} filled`;
   $('filled').replaceChildren(...result.filled.map(f => item(f.label, `${f.shown} (${SOURCES[f.source] || f.source})`)));
+}
+
+let following = 0;
+async function follow() {   // shows what is going on until it is done
+  const mine = ++following;
+  for (let last = null; mine === following;) {
+    const result = await send({ do: 'result', tabId });
+    if (!result) { $('fill').disabled = false; return; }
+    if (JSON.stringify(result) !== last) draw(result);
+    last = JSON.stringify(result);
+    $('fill').disabled = result.state === 'working' && !result.later;
+    if (result.state !== 'working') return;
+    await new Promise(next => setTimeout(next, 300));
+  }
 }
 
 async function check() {
@@ -48,25 +68,26 @@ $('keyForm').addEventListener('submit', async event => {
   await check();
 });
 
-$('fill').addEventListener('click', async () => {
+async function press(typed) {
   $('fill').disabled = true;
-  draw({ state: 'working' });
-  const result = await send({ do: 'fill', tabId });
-  $('fill').disabled = false;
-  if (result && result.state === 'done') say('Done. Nothing was submitted.');
-  draw(result);
+  $('posting').hidden = true;
+  say('Filling…');
+  await send({ do: 'fill', tabId, typed });
+  await follow();
+}
+$('fill').addEventListener('click', () => press());
+$('posting').addEventListener('submit', event => {
+  event.preventDefault();
+  press(Object.fromEntries(['title', 'company', 'location', 'description'].map(name => [name, $(name).value])));
+});
+$('applied').addEventListener('click', async () => {
+  const problem = await send({ do: 'applied', tabId });
+  if (problem) return say(problem, true);
+  await follow();
+  say('Saved: you applied to this job.');
 });
 
 (async () => {
   tabId = (await browser.tabs.query({ active: true, currentWindow: true }))[0].id;
-  if (!await check()) return;
-  let result = await send({ do: 'result', tabId });
-  while (result && result.state === 'working') {   // you closed this while it was filling
-    draw(result);
-    $('fill').disabled = true;
-    await new Promise(next => setTimeout(next, 300));
-    result = await send({ do: 'result', tabId });
-  }
-  $('fill').disabled = false;
-  if (result) { if (result.state === 'done') say('Done. Nothing was submitted.'); draw(result); }
+  if (await check() && await send({ do: 'result', tabId })) await follow();   // you closed this while it was filling
 })();

@@ -4,6 +4,7 @@ It uses the Firefox you have installed, with an empty profile of its own: yours 
 (python -m tools.autofill), because this check listens in its place. The answers are made up and nothing is sent anywhere.
 """
 
+import base64
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -88,7 +90,21 @@ LISTS = """<!DOCTYPE html><title>lists</title><style>.control { border: 1px soli
   add(); $('add').onclick = () => setTimeout(add, 200); $('other').onclick = () => { window.wrong = true; };
 </script>"""
 WORKED = dict(RESUME, experience=[dict(company="Beta", role="Cook", years="01/2022 - 03/2023"), dict(company="Gamma", role="Clerk", years="05/2020 - 12/2021")])
+# The site reads the resume and builds the form again, and takes the letter as text. The second page doesn't say which job it is.
+POSTING = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Tester"}</script>'
+DOCUMENTS = """<!DOCTYPE html><title>documents</title>POSTING<h1>Tester</h1><div id=form></div>
+<script>
+  const form = document.getElementById('form'); let kept = '';
+  const draw = () => { form.innerHTML = `<label for=r>Resume/CV *</label><input type=file id=r accept=".pdf,.docx"><span>${kept}</span>
+    <label for=n>Full Name *</label><input id=n><label for=l>Cover letter</label><textarea id=l></textarea>
+    <label for=t>Transcript *</label><input type=file id=t>`;
+    document.getElementById('r').onchange = async e => { const file = e.target.files[0]; kept = file.name; window.got = await file.text(); setTimeout(draw, 300); }; };
+  draw();
+</script>"""
+FILES = {"resume": dict(name="Jane_Doe_Resume.docx", data=base64.b64encode(b"the resume").decode()), "letter": dict(name="Letter.docx", data="", text="Dear team")}
 PAGES = {
+    "/documents": DOCUMENTS.replace("POSTING", POSTING),
+    "/unknown": DOCUMENTS.replace("POSTING", ""),
     "/lists": LISTS,
     "/form": FORM,
     "/inside": '<title>inside</title><label for=x>Search</label><input id=x><iframe src="http://localhost:PORT/form" width=900 height=700></iframe>',
@@ -215,7 +231,7 @@ class Extension:
 
     def fill(self) -> None:
         self.firefox.run("document.getElementById('fill').click();")
-        self.wait("!document.getElementById('fill').disabled && !/^Filling/.test(document.getElementById('status').textContent)")
+        self.wait("!document.getElementById('fill').disabled && !/\u2026/.test(document.getElementById('status').textContent)")
 
     def close(self) -> None:
         self.firefox("WebDriver:CloseWindow")
@@ -237,14 +253,15 @@ LISTS_FILLED = {"country": "United States", "town": "Norfolk, Virginia, United S
                 "jobs": ["Beta", "Cook", "01/2022", "Gamma", "Clerk", "05/2020", None], "wrong": False, "optional": False, "marked": ["control"], "open": 0}
 
 
-def checks(firefox: Firefox, pages: str, start_helper) -> None:
-    firefox("WebDriver:Navigate", url=pages + "/form")
-    popup = Extension(firefox)
+SAVE = "document.getElementById('key').value = args[0]; document.querySelector('#keyForm button').click();"
 
+
+# Four parts that don't depend on each other, each in a Firefox of its own, at the same time. Only the first starts without a helper.
+def first_use(firefox: Firefox, popup: Extension, pages: str, start_helper) -> None:
+    firefox("WebDriver:Navigate", url=pages + "/form")
     popup.open()
     check("it asks for the key first", firefox.run("return document.getElementById('keyForm').hidden;"), False)
-    save = "document.getElementById('key').value = args[0]; document.querySelector('#keyForm button').click();"
-    firefox.run(save, KEY)
+    firefox.run(SAVE, KEY)
     popup.wait("/isn't running/.test(document.getElementById('status').textContent)")
     check("it says so when the helper isn't running", firefox.run("return document.getElementById('fill').disabled;"), True)
     popup.close()
@@ -258,7 +275,7 @@ def checks(firefox: Firefox, pages: str, start_helper) -> None:
     check("what is left for you", needs, ["What is your favorite color?", "City", "I certify that this is true"])
     popup.close()
     check("the form is filled and not sent", firefox.run(READ), FILLED)
-    check("the page's link went along", asked[0]["url"], pages + "/form")
+    check("the page's link went along", any(a["url"] == pages + "/form" for a in asked), True)
 
     firefox("WebDriver:Navigate", url=pages + "/inside")
     popup.open()
@@ -268,12 +285,45 @@ def checks(firefox: Firefox, pages: str, start_helper) -> None:
     check("a form inside another site's page", firefox.run(READ), FILLED)
     firefox("WebDriver:SwitchToFrame")
 
+
+def dropdowns(firefox: Firefox, popup: Extension, pages: str) -> None:
     firefox("WebDriver:Navigate", url=pages + "/lists")
     popup.open()
     popup.fill()
     popup.close()
     check("dropdowns the site draws itself, and your jobs", firefox.run(READ_LISTS), LISTS_FILLED)
 
+
+def documents(firefox: Firefox, popup: Extension, pages: str) -> None:
+    read = """const w = window.wrappedJSObject || window, v = i => document.getElementById(i).value;
+        return [w.got, v('n'), v('l'), document.querySelectorAll('[data-hanapply]').length];"""
+    filled = ["the resume", "Jane Doe", "Dear team", 1]
+    firefox("WebDriver:Navigate", url=pages + "/documents")
+    popup.open()
+    popup.fill()
+    needs = firefox.run("return [...document.querySelectorAll('#needs span')].map(x => x.textContent.split(' ')[0]);")
+    check("only the other file is left for you", needs, ["Transcript"])
+    popup.close()
+    check("the documents are attached, and the form built again is filled", firefox.run(read), filled)
+    firefox("WebDriver:Navigate", url=pages + "/nothing")
+    popup.open()
+    firefox.run("document.getElementById('applied').click();")
+    popup.wait("/^Saved/.test(document.getElementById('status').textContent)")
+    check("you can say you submitted it from the next page", firefox.run("return document.getElementById('applied').hidden;"), True)
+    popup.close()
+
+    firefox("WebDriver:Navigate", url=pages + "/unknown")
+    popup.open()
+    popup.fill()
+    check("it asks which job this is", firefox.run("return [document.getElementById('posting').hidden, document.getElementById('title').value];"), [False, "Tester"])
+    firefox.run("""document.getElementById('company').value = 'Acme'; document.getElementById('description').value = 'words';
+        document.querySelector('#posting button').click();""")
+    popup.wait("/^Done/.test(document.getElementById('status').textContent) && document.getElementById('posting').hidden")
+    popup.close()
+    check("and goes on with what you say", firefox.run(read), filled)
+
+
+def refusals(firefox: Firefox, popup: Extension, pages: str) -> None:
     for page, words in (("/signin", "sign-in page"), ("/nothing", "No form")):
         firefox("WebDriver:Navigate", url=pages + page)
         popup.open()
@@ -283,7 +333,7 @@ def checks(firefox: Firefox, pages: str, start_helper) -> None:
         popup.close()
 
     popup.open()
-    firefox.run(save, "wrong")
+    firefox.run(SAVE, "wrong")
     popup.wait("/doesn't match/.test(document.getElementById('status').textContent)")
     print("ok  a wrong key is refused")
     popup.close()
@@ -295,26 +345,56 @@ def main() -> None:
     def start_helper() -> list[dict]:
         def answer(request: dict) -> dict:
             asked.append(request)
-            return dict(make_plan(request["fields"], JOB, WORKED, Path("no such file"), request["add_job"]), job=JOB)
+            return dict(make_plan(request["fields"], JOB, WORKED, Path("no such file"), request.get("add_job")), job=dict(JOB, status=None))
+        def prepare(request: dict) -> dict:
+            posting = request["posting"]
+            return dict(task="1") if posting.get("typed", {}).get("company") or posting.get("blocks") else dict(missing=dict(title=posting["title"]))
+        steps = iter(range(1000))
+        routes = {"/answers": answer, "/prepare": prepare, "/applied": lambda _asked: dict(job=dict(JOB, status="applied")),
+                  "/task": lambda _asked: dict(state="working", step="Making them") if next(steps) % 2 == 0 else dict(state="done", files=FILES)}
         try:
-            helper = Helper(answer, "admin", KEY)
+            helper = Helper(routes, "admin", KEY)
         except OSError:
-            sys.exit("Stop the helper first (Ctrl-C in its window): this check listens in its place.")
+            raise RuntimeError("Stop the helper first (Ctrl-C in its window): this check listens in its place.") from None
         started.append(helper)
         threading.Thread(target=helper.serve_forever, daemon=True).start()
         return asked
 
     pages = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
     threading.Thread(target=pages.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        firefox = Firefox(folder)
-        try:
-            firefox("Addon:Install", path=str(PROJECT_DIR / "firefox_extension"), temporary=True)
-            checks(firefox, f"http://127.0.0.1:{pages.server_address[1]}", start_helper)
-        finally:
-            firefox.close()
-            for server in started + [pages]:
-                server.shutdown()
+    address, up, problems = f"http://127.0.0.1:{pages.server_address[1]}", threading.Event(), []
+
+    def run(part) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            firefox = None
+            try:
+                firefox = Firefox(folder)
+                firefox("Addon:Install", path=str(PROJECT_DIR / "firefox_extension"), temporary=True)
+                popup = Extension(firefox)
+                if part is first_use:
+                    return part(firefox, popup, address, lambda: (start_helper(), up.set())[0])
+                if not up.wait(60):
+                    raise RuntimeError("the helper never started")
+                popup.open()
+                firefox.run(SAVE, KEY)
+                popup.wait("/^Ready/.test(document.getElementById('status').textContent)")
+                popup.close()
+                part(firefox, popup, address)
+            except BaseException:
+                problems.append(f"{part.__name__}: {traceback.format_exc()}")
+            finally:
+                if firefox:
+                    firefox.close()
+
+    parts = [threading.Thread(target=run, args=(part,)) for part in (first_use, dropdowns, documents, refusals)]
+    for part in parts:
+        part.start()
+    for part in parts:
+        part.join()
+    for server in started + [pages]:
+        server.shutdown()
+    if problems:
+        sys.exit("\n".join(problems))
     print("\nAll extension checks passed.")
 
 

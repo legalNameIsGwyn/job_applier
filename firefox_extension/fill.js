@@ -24,6 +24,7 @@ globalThis.hanapply = globalThis.hanapply || (() => {
       const ids = alike[plain(f.label)] || [], name = `${f.kind}|${f.label}`;
       f.key = `${name}|${times[name] = (times[name] || 0) + 1}`;   // stays the same when the site draws the form again
       if (ids.length > 1 || /\bleav/i.test(f.label)) f.beside = hanapplyBeside({ id: f.id, same: ids });
+      if (f.kind === 'file') { const file = find(f.id).files[0]; if (file) f.value = file.name; }
       const list = f.kind === 'combobox' && lists.get(f.key);
       if (list && list.options) Object.assign(f, { opened: true, options: list.options, searched: list.searched });
     }
@@ -210,6 +211,44 @@ globalThis.hanapply = globalThis.hanapply || (() => {
     return failed;
   };
 
+  // ---- the resume and cover letter
+  const named = (el, name) => {   // some sites empty the box but show the file's name beside it
+    if (el.files.length) return true;
+    for (let box = el.parentElement, i = 0; box && i < 5 && box.querySelectorAll('input, select, textarea').length <= 1; box = box.parentElement, i++) {
+      if (box.innerText.includes(name)) return true;
+    }
+    return false;
+  };
+  const attach = async ({ id, name, data }) => {
+    const el = find(id);
+    if (!el) return 'the page changed';
+    if (named(el, name)) return '';
+    const takes = (el.accept || '').toLowerCase();
+    if (takes && !/doc|word|\*\/\*|application\/\*/.test(takes)) return `it only takes ${takes}, and your document is a Word file`;
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)), all = new DataTransfer();
+    all.items.add(new File([bytes], name, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    el.files = all.files;
+    send(el, 'input');
+    send(el, 'change');
+    // Many sites read the resume now and build the form again: wait until it has stopped changing.
+    const count = () => document.querySelectorAll('input, select, textarea').length;
+    for (let waited = 0, still = 0, last = count(); waited < 8000 && still < 1000; waited += 250) {
+      await wait(250);
+      still = count() === last ? still + 250 : 0;
+      last = count();
+    }
+    const now = find(id);
+    return !now || named(now, name) || document.body.innerText.includes(name) ? '' : 'the site did not keep the file';
+  };
+
+  // What the page says about the job: the data it has for search engines, and otherwise its title and words.
+  const posting = () => {
+    const meta = name => (document.querySelector(`meta[property="${name}"]`) || {}).content || '';
+    const h1 = [...document.querySelectorAll('h1')].find(visible), main = document.querySelector('main, article') || document.body;
+    return { blocks: [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => s.textContent.slice(0, 200000)).slice(0, 10),
+      title: h1 ? words(h1) : meta('og:title') || document.title, company: meta('og:site_name'), text: words(main).slice(0, 20000) };
+  };
+
   // Presses the form's own "Add Work Experience". True when more boxes appeared.
   const addJob = async () => {
     const [button, ...others] = jobButtons(), count = () => document.querySelectorAll('input, select, textarea').length;
@@ -253,6 +292,6 @@ globalThis.hanapply = globalThis.hanapply || (() => {
     if (marked && !(event === 'click' && isBox(e.target) && !['radio', 'checkbox'].includes(e.target.type))) marked.removeAttribute('data-hanapply');
   }, true);
 
-  return { scan, look, fill, addJob, mark, clearMarks, show, reset: () => lists.clear() };
+  return { scan, look, fill, attach, posting, addJob, mark, clearMarks, show, reset: () => lists.clear() };
 })();
 null;   // what a script ends with is sent back, and functions can't be

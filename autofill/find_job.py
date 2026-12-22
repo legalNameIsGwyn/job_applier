@@ -10,8 +10,8 @@ from db.apply_queries import get_candidates
 from db.engine import session_scope
 from db.models import Job
 
-_TRACKING = re.compile(r"^(utm_.*|gh_src|lever-.*|source|src|ref|referrer|trk.*|refid|tracking.*|gclid|fbclid|t|iis|iisn|mode|step)$", re.I)
-_FORM_PAGE = re.compile(r"/(apply|application|apply/.*)$", re.I)   # the form of a job is one step below its posting
+TRACKING = re.compile(r"^(utm_.*|gh_src|lever-.*|source|src|ref|referrer|trk.*|refid|tracking.*|gclid|fbclid|t|iis|iisn|mode|step)$", re.I)
+FORM_PAGE = re.compile(r"/(apply|application|apply/.*)$", re.I)   # the form of a job is one step below its posting
 _GREENHOUSE = re.compile(r"(^|\.)greenhouse\.io$", re.I)
 
 
@@ -25,8 +25,8 @@ def link_keys(url: str | None) -> set[tuple]:
     if parts.scheme not in ("http", "https") or not host:
         return set()
     query = dict(parse_qsl(parts.query))
-    path = _FORM_PAGE.sub("", parts.path.rstrip("/"))
-    asked = tuple(sorted((k.lower(), v) for k, v in query.items() if not _TRACKING.match(k)))
+    path = FORM_PAGE.sub("", parts.path.rstrip("/"))
+    asked = tuple(sorted((k.lower(), v) for k, v in query.items() if not TRACKING.match(k)))
     keys = {(host, path.lower(), asked)} if path or any(re.search(r"\d", v) for _k, v in asked) else set()
     number = query.get("gh_jid")   # a Greenhouse form inside the employer's own page: only its number is the same everywhere
     if _GREENHOUSE.search(host):

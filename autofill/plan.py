@@ -20,6 +20,7 @@ from runtime import run_log
 KINDS = {"text", "textarea", "select", "radio", "checkboxes", "buttons", "combobox", "checkbox", "file"}
 CHOICES = {"select", "radio", "checkboxes", "buttons"}
 ABOUT_THE_JOB = ("@SALARY", "@WORKED_HERE")   # wrong without the posting: its pay, and which company is asking
+OTHER_FILE = re.compile(r"photo|picture|image|avatar|headshot|video|transcript|portfolio|certificat|licen[cs]e|reference|sample")
 MOST_SEARCHES = 6   # in one dropdown
 
 
@@ -51,6 +52,17 @@ def read_fields(raw) -> list[dict]:
 def _needs_the_posting(label: str) -> bool:
     rule = next((answer for pattern, answer in ANSWER_RULES if re.search(pattern, label, re.IGNORECASE)), None)
     return isinstance(rule, str) and rule in ABOUT_THE_JOB
+
+
+def _document(f: dict, resume_given: bool) -> str | None:
+    """"resume" or "letter" when that belongs in this field, as apply.py decides it: the first file box gets the resume."""
+    label = f["label"].lower()
+    if f["kind"] == "textarea":
+        return "letter" if "cover letter" in label else None
+    if "cover" in label:
+        return "letter"
+    named = bool(re.search(r"resume|\bcv\b", label))
+    return "resume" if named or not (resume_given or OTHER_FILE.search(label)) else None
 
 
 def _dropdown(f: dict, answerer: Answerer) -> dict | None:
@@ -130,14 +142,22 @@ def make_plan(raw_fields, job: dict | None, resume: dict, learned_file=LEARNED_A
     fill     [{id, label, source, shown, and value, index, or option with what to type to find it}], in page order
     needs    [{id, label, why}]: what is left for you
     look     {id, text}: a dropdown to open (text None) or search, after which it asks again. Or None
+    files    [{id, label, which: "resume" or "letter", required, text}]: where the job's documents go (text: a box for the letter's words)
     add_job  True: press the form's own "Add Work Experience" first, and ask again
     """
     fields = mark_fields(read_fields(raw_fields))
     if isinstance(add_job, dict) and _wants_a_job(fields, add_job, resume):
-        return dict(fill=[], needs=[], look=None, add_job=True)
+        return dict(fill=[], needs=[], files=[], look=None, add_job=True)
     answerer = Answerer(resume, job or {}, learned_file=learned_file, ask_unknown=False, draft_free_text=False)
-    plan = dict(fill=[], needs=[], look=None, add_job=False)
+    plan = dict(fill=[], needs=[], files=[], look=None, add_job=False)
+    resume_given = False
     for f in sorted(fields, key=lambda f: int(f["id"])):
+        which = _document(f, resume_given) if f["kind"] in ("file", "textarea") else None
+        if which:
+            resume_given = resume_given or which == "resume"
+            if not f["value"]:
+                plan["files"].append(dict(id=f["id"], label=f["label"], which=which, required=f["required"], text=f["kind"] == "textarea"))
+            continue
         try:
             found = _one(f, answerer, job is not None)
         except Look as look:   # one at a time: what you choose in the first can change the next (country, then state)
