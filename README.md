@@ -48,6 +48,7 @@ LinkedIn Easy Apply and Indeed's own forms are **not** supported (see [Not built
 | `applying\` | filling in applications: `sites\` (each kind of form), `answers\`, `links\` (finding the employer's page), `submit\`, `run\` (the unattended loop) |
 | `add_job\` | adding one job from its link |
 | `remote\` | the Discord bot |
+| `firefox_extension\`, `autofill\` | the Firefox extension that fills the form you have open, and the helper that answers it |
 | `still_open\`, `sheet\` | checking a posting is still open, and the spreadsheet |
 | `tools\` | the other commands (`python -m tools.NAME`); `profile_tools\`, `settings_tools\` and `rating\` hold the code of the three big ones |
 | `db\`, `llm\`, `runtime\`, `console\`, `views\` | shared parts: the database, the local model, locks and logs, what the terminal shows |
@@ -200,6 +201,19 @@ Set it up once: [Discord bot](docs/discord-bot.md).
 
 ---
 
+## Filling a form in your own Firefox
+
+Open a job form, press the extension's button, and it fills the required questions with your rules and saved answers. You check it
+and submit it yourself. It works while its helper is running:
+
+```powershell
+python -m tools.autofill
+```
+
+Set it up once: [Firefox extension](docs/firefox-extension.md).
+
+---
+
 ## freehire
 
 [freehire](https://freehire.me) is a free job aggregator with a public API (no key or account, for personal use).
@@ -300,6 +314,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
   offered, and how questions get answered.
 - **[Discord bot](docs/discord-bot.md)**: set it up, answer the questions of parked jobs from your phone, approve each form before it is
   sent, and start or stop a run.
+- **[Firefox extension](docs/firefox-extension.md)**: fill the form you have open in your own Firefox.
 - **[Settings](docs/settings.md)**: what is in each `config/` file, how profile overrides work, and how to change the
   console colors.
 - **[Reference](docs/reference.md)**: project layout, the `resume.json` fields, the database tables, and what isn't built yet.

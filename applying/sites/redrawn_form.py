@@ -25,9 +25,14 @@ class Redrawn(Exception):
 
 
 def scan(frame) -> list[dict]:
-    """The form's fields. A question that is there more than once gets a number (nth) and the ids of all of them (same),
-    so each one can have its own answer."""
-    fields = mark_work(mark_education(frame.evaluate(SCAN_JS)))
+    """The form's fields, as mark_fields leaves them."""
+    return mark_fields(frame.evaluate(SCAN_JS))
+
+
+def mark_fields(fields: list[dict]) -> list[dict]:
+    """Say which fields belong to an education or work history block. A question that is there more than once gets a number (nth)
+    and the ids of all of them (same), so each one can have its own answer. Also used by the Firefox extension (autofill/)."""
+    fields = mark_work(mark_education(fields))
     asked = [f for f in fields if f["kind"] != "file" and f["label"]]
     times, seen = Counter(question_key(f["label"]) for f in asked), Counter()
     for f in asked:

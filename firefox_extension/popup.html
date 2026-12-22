@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hanapply autofill</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <p id="status" role="status">Looking for the helper…</p>
+  <form id="keyForm" hidden>
+    <label for="key">Key from the helper's window</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" required>
+    <button>Save key</button>
+  </form>
+  <button id="fill" class="main" disabled>Fill this form</button>
+  <section id="result" hidden>
+    <p id="job"></p>
+    <h2 id="needsTitle"></h2>
+    <ul id="needs"></ul>
+    <details><summary id="filledTitle"></summary><ul id="filled"></ul></details>
+    <p class="quiet">Check the answers, then press Next or Submit yourself. On a new page of the form, press Fill again.</p>
+  </section>
+  <script src="popup.js"></script>
+</body>
+</html>

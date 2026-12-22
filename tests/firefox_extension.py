@@ -1,0 +1,274 @@
+"""Fills made-up forms with the extension in a hidden Firefox. Run it:  python -m tests.firefox_extension
+
+It uses the Firefox you have installed, with an empty profile of its own: yours isn't touched. Stop the helper first
+(python -m tools.autofill), because this check listens in its place. The answers are made up and nothing is sent anywhere.
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from autofill.plan import make_plan
+from autofill.server import Helper
+from config.settings import PROJECT_DIR
+from tests.form_filling import RESUME
+
+FIREFOX = ("firefox", r"C:\Program Files\Mozilla Firefox\firefox.exe", r"C:\Program Files (x86)\Mozilla Firefox\firefox.exe")
+ADDON = "autofill@hanapply.local"
+KEY = "a-key-only-for-this-check"
+JOB = {"title": "Tester", "company": "Acme", "job_url": "https://x.example/1"}
+
+FORM = """<!DOCTYPE html><title>form</title><form onsubmit="window.sent = true; return false">
+<label for=n>Full Name *</label><input id=n>
+<label for=e>Email *</label><input id=e>
+<label for=p>Phone Number *</label><input id=p value="+1">
+<label for=z>Zip code</label><input id=z>
+<label for=c>Country *</label><select id=c><option value="">Select...</option><option>Canada</option><option>United States</option></select>
+<fieldset><legend>Are you legally authorized to work in the U.S.? *</legend>
+  <label><input type=radio name=w value=y>Yes</label><label><input type=radio name=w value=n>No</label></fieldset>
+<div id=more></div>
+<div><label>Will you require sponsorship? *</label><div><button type=button aria-pressed=false>Yes</button><button type=button aria-pressed=false>No</button>
+  <input type=checkbox style="opacity:0" tabindex=-1></div></div>
+<label for=q>What is your favorite color? *</label><input id=q>
+<label for=s>City *</label><input id=s>
+<label><input type=checkbox id=t required> I certify that this is true</label>
+<button id=send>Submit</button></form>
+<script>
+  // Like a site built with React: it keeps its own copy of the value and ignores an event that brings nothing new.
+  const box = document.getElementById('n'), own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  let known = ''; window.state = '';
+  Object.defineProperty(box, 'value', { configurable: true, get() { return own.get.call(this); }, set(v) { known = v; own.set.call(this, v); } });
+  box.addEventListener('input', () => { const v = own.get.call(box); if (v !== known) { known = v; window.state = v; } });
+  document.querySelectorAll('button[aria-pressed]').forEach(b => b.onclick = () =>
+    document.querySelectorAll('button[aria-pressed]').forEach(x => x.setAttribute('aria-pressed', x === b)));
+  // This box never keeps what is typed, and a question appears after another one is answered.
+  document.getElementById('s').addEventListener('change', e => { e.target.value = ''; });
+  document.querySelector('[value=y]').addEventListener('change', () => {
+    document.getElementById('more').innerHTML = '<label for=l>Last Name *</label><input id=l>'; });
+</script>"""
+PAGES = {
+    "/form": FORM,
+    "/inside": '<title>inside</title><label for=x>Search</label><input id=x><iframe src="http://localhost:PORT/form" width=900 height=700></iframe>',
+    "/signin": "<title>signin</title><label for=u>Email *</label><input id=u><label for=w>Password *</label><input id=w type=password>",
+    "/nothing": "<title>nothing</title><p>A job description</p>",
+}
+
+
+class Pages(BaseHTTPRequestHandler):
+    def log_message(self, *_args) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        body = PAGES.get(self.path, "").replace("PORT", str(self.server.server_address[1])).encode()
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Firefox:
+    """Just enough of Marionette, Firefox's own remote control, for this check."""
+
+    def __init__(self, folder: str):
+        path = next((p for p in map(shutil.which, FIREFOX) if p), None)
+        if not path:
+            sys.exit("Firefox isn't installed where this check looks for it.")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        (Path(folder) / "user.js").write_text(f'user_pref("marionette.port", {port});\nuser_pref("app.update.enabled", false);\n'
+                                              'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n', encoding="utf-8")
+        self.program = subprocess.Popen([path, "-marionette", "-headless", "-no-remote", "-profile", folder],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        env={**os.environ, "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"})
+        self.number = 0
+        for _ in range(120):
+            try:
+                self.line = socket.create_connection(("127.0.0.1", port), timeout=30)
+                break
+            except OSError:
+                time.sleep(0.25)
+        else:
+            raise RuntimeError("Firefox did not start")
+        self._read()
+        self("WebDriver:NewSession", capabilities={})
+
+    def _read(self):
+        size = b""
+        while (byte := self.line.recv(1)) != b":":
+            if not byte:
+                raise RuntimeError("Firefox closed the connection")
+            size += byte
+        data = b""
+        while len(data) < int(size):
+            data += self.line.recv(int(size) - len(data))
+        return json.loads(data)
+
+    def __call__(self, command: str, **params):
+        self.number += 1
+        body = json.dumps([0, self.number, command, params]).encode()
+        self.line.sendall(str(len(body)).encode() + b":" + body)
+        _type, _number, error, result = self._read()
+        if error:
+            raise RuntimeError(f"{command}: {error.get('message')}")
+        return result.get("value", result) if isinstance(result, dict) else result
+
+    def run(self, script: str, *args, chrome: bool = False):
+        self("Marionette:SetContext", value="chrome" if chrome else "content")
+        try:
+            return self("WebDriver:ExecuteAsyncScript", args=list(args), sandbox="system" if chrome else None, scriptTimeout=30000,
+                        script="const done = arguments[arguments.length - 1], args = arguments;"
+                               f"(async () => {{ {script} }})().then(done, e => done('FAILED ' + e));")
+        finally:
+            self("Marionette:SetContext", value="content")
+
+    def close(self) -> None:
+        try:
+            self("Marionette:Quit", flags=["eForceQuit"])
+            self.program.wait(10)
+        except Exception:
+            self.program.kill()
+            self.program.wait(10)
+
+
+def check(label: str, got, wanted) -> None:
+    assert got == wanted, f"{label}: got {got!r}, wanted {wanted!r}"
+    print(f"ok  {label}")
+
+
+class Extension:
+    """The popup opened in a tab behind the form's tab, so it takes the form's tab for the one you are looking at."""
+
+    def __init__(self, firefox: Firefox):
+        self.firefox = firefox
+        self.form = firefox("WebDriver:GetWindowHandle")
+        self.address = firefox.run("return WebExtensionPolicy.getByID(args[0]).getURL('popup.html');", ADDON, chrome=True)
+
+    def open(self) -> None:
+        before = set(self.firefox("WebDriver:GetWindowHandles"))
+        self.firefox.run("gBrowser.addTab(args[0], {triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), inBackground: true});",
+                         self.address, chrome=True)
+        for _ in range(100):
+            new = set(self.firefox("WebDriver:GetWindowHandles")) - before
+            if new:
+                break
+            time.sleep(0.05)
+        self.firefox("WebDriver:SwitchToWindow", handle=new.pop(), focus=False)
+        self.wait("!/^Looking/.test(document.getElementById('status').textContent)")
+
+    def wait(self, condition: str) -> None:
+        for _ in range(200):
+            if self.firefox.run(f"return document.readyState === 'complete' && !!document.getElementById('status') && ({condition});") is True:
+                return
+            time.sleep(0.05)
+        raise AssertionError(f"waited too long for {condition}: {self.text()}")
+
+    def text(self) -> str:
+        return self.firefox.run("return document.body.innerText;")
+
+    def status(self) -> str:
+        return self.firefox.run("return document.getElementById('status').textContent;")
+
+    def fill(self) -> None:
+        self.firefox.run("document.getElementById('fill').click();")
+        self.wait("!document.getElementById('fill').disabled && !/^Filling/.test(document.getElementById('status').textContent)")
+
+    def close(self) -> None:
+        self.firefox("WebDriver:CloseWindow")
+        self.firefox("WebDriver:SwitchToWindow", handle=self.form, focus=True)
+
+
+READ = """const d = document, v = i => d.getElementById(i) && d.getElementById(i).value;
+return { n: v('n'), state: window.wrappedJSObject ? window.wrappedJSObject.state : window.state, e: v('e'), p: v('p'), z: v('z'), c: v('c'), l: v('l'), q: v('q'), s: v('s'),
+  w: (d.querySelector('[name=w]:checked') || {}).value, b: [...d.querySelectorAll('[aria-pressed=true]')].map(b => b.textContent),
+  t: d.getElementById('t').checked, sent: !!(window.wrappedJSObject || window).sent, marked: d.querySelectorAll('[data-hanapply]').length };"""
+FILLED = {"n": "Jane Doe", "state": "Jane Doe", "e": "jane@example.com", "p": "+1 757-555-0123", "z": "", "c": "United States", "l": "Doe", "q": "", "s": "",
+          "w": "y", "b": ["No"], "t": False, "sent": False, "marked": 3}
+
+
+def checks(firefox: Firefox, pages: str, start_helper) -> None:
+    firefox("WebDriver:Navigate", url=pages + "/form")
+    popup = Extension(firefox)
+
+    popup.open()
+    check("it asks for the key first", firefox.run("return document.getElementById('keyForm').hidden;"), False)
+    save = "document.getElementById('key').value = args[0]; document.querySelector('#keyForm button').click();"
+    firefox.run(save, KEY)
+    popup.wait("/isn't running/.test(document.getElementById('status').textContent)")
+    check("it says so when the helper isn't running", firefox.run("return document.getElementById('fill').disabled;"), True)
+    popup.close()
+
+    asked = start_helper()
+    popup.open()
+    check("it is ready", popup.status(), 'Ready, with the profile "admin".')
+    popup.fill()
+    check("the popup says what happened", popup.status(), "Done. Nothing was submitted.")
+    needs = firefox.run("return [...document.querySelectorAll('#needs span')].map(x => x.textContent);")
+    check("what is left for you", needs, ["What is your favorite color?", "City", "I certify that this is true"])
+    popup.close()
+    check("the form is filled and not sent", firefox.run(READ), FILLED)
+    check("the page's link went along", asked[0]["url"], pages + "/form")
+
+    firefox("WebDriver:Navigate", url=pages + "/inside")
+    popup.open()
+    popup.fill()
+    popup.close()
+    firefox("WebDriver:SwitchToFrame", id=0)
+    check("a form inside another site's page", firefox.run(READ), FILLED)
+    firefox("WebDriver:SwitchToFrame")
+
+    for page, words in (("/signin", "sign-in page"), ("/nothing", "No form")):
+        firefox("WebDriver:Navigate", url=pages + page)
+        popup.open()
+        popup.fill()
+        assert words in popup.status(), popup.status()
+        print(f"ok  {page}: {popup.status()}")
+        popup.close()
+
+    popup.open()
+    firefox.run(save, "wrong")
+    popup.wait("/doesn't match/.test(document.getElementById('status').textContent)")
+    print("ok  a wrong key is refused")
+    popup.close()
+
+
+def main() -> None:
+    started, asked = [], []
+
+    def start_helper() -> list[dict]:
+        def answer(request: dict) -> dict:
+            asked.append(request)
+            return dict(make_plan(request["fields"], JOB, RESUME, Path("no such file")), job=JOB)
+        try:
+            helper = Helper(answer, "admin", KEY)
+        except OSError:
+            sys.exit("Stop the helper first (Ctrl-C in its window): this check listens in its place.")
+        started.append(helper)
+        threading.Thread(target=helper.serve_forever, daemon=True).start()
+        return asked
+
+    pages = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+    threading.Thread(target=pages.serve_forever, daemon=True).start()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        firefox = Firefox(folder)
+        try:
+            firefox("Addon:Install", path=str(PROJECT_DIR / "firefox_extension"), temporary=True)
+            checks(firefox, f"http://127.0.0.1:{pages.server_address[1]}", start_helper)
+        finally:
+            firefox.close()
+            for server in started + [pages]:
+                server.shutdown()
+    print("\nAll extension checks passed.")
+
+
+if __name__ == "__main__":
+    main()
