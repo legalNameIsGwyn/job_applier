@@ -73,7 +73,9 @@ ANSWER_RULES = [
     (r"gitlab", "{gitlab_url}"),
     (r"website|portfolio|personal site", "{github_url}"),
     (r"^\W*(your |current |home )?county( of residence)?\W*$", "{county}"),
-    (r"\bcity\b", "{city}"),
+    # "Do you live in the city of ...?" wants yes or no, not your city. The right to work there is answered further down.
+    (r"^(?!.*(authori[sz]|legally|eligible|sponsor|\bvisa\b))\W*(are|is|do|does|did|can|could|will|would|have|has)\b.*\bcity\b", "@ASK"),
+    (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b).*\bcity\b", "{city}"),
     (r"address (line )?2|\bapt\b|apartment|\bsuite\b", ""),     # second address line: left blank
     (r"street|address", "{address}"),                          # "email address" is caught by the e-mail rule above
     (r"^\s*states?\b|\bstate\b|province", "{state}"),

@@ -73,7 +73,10 @@ def main() -> None:
         ("Are you willing to relocate to the location where this role is based, if required?", None), ("Would you relocate to New York City?", None),
         ("Are you open to relocating to another state?", None), ("Can you commute to this location?", None),
         ("Are you legally authorized to work in the location where this role is based?", "Yes"), ("Do you require visa sponsorship or relocation assistance?", "No"),
-        ("Location", "Norfolk, VA"), ("What is your current location?", "Norfolk, VA"), ("Where are you located?", "Norfolk, VA"), ("Location (City)", "Norfolk")]:
+        ("Location", "Norfolk, VA"), ("What is your current location?", "Norfolk, VA"), ("Where are you located?", "Norfolk, VA"), ("Location (City)", "Norfolk"),
+        ("Do you live in the city of Torrance?", None), ("Do you live in the city of Torrance, in the state of California?", None),
+        ("Will you be able to work in New York City?", None), ("Are you legally authorized to work in New York City?", "Yes"),
+        ("City", "Norfolk"), ("What city do you live in?", "Norfolk"), ("City, State", "Norfolk"), ("Please enter your city", "Norfolk")]:
         check(f"{label} [typed]", ask(label, "text"), wanted)
     moving = "Are you willing to relocate?"
     check("moving is never drafted, but your saved answer is used", (saved_or_drafted(moving, "{}"), saved_or_drafted(moving, '{"are you willing to relocate": "Yes"}'),
