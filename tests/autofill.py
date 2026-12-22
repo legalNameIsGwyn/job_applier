@@ -114,9 +114,9 @@ def files() -> None:
 def long_and_saved() -> None:
     made = make_plan([field(0, "Why do you want to work here?", "textarea", max=300), field(1, "Anything else?", "textarea", False), field(2, "Favorite color?"),
                       field(3, "What is your desired salary?"), field(4, "I agree", "checkbox"), field(5, "Shoe size"), field(6, "Shoe size"),
-                      field(7, "Reason for leaving your last job", "textarea"), field(8, "SSN")], None, RESUME, Path("no such file"))
+                      field(7, "Reason for leaving your last job", "textarea"), field(8, "SSN"), field(9, "Are you willing to relocate?", "textarea")], None, RESUME, Path("no such file"))
     check("a required long question is for the model", made["drafts"], [dict(id="0", label="Why do you want to work here?", max=300)])
-    check("only an answer that fits other forms can be saved", {f["label"]: f["save_as"] for f in made["needs"] if f["save_as"]}, {"Favorite color?": "favorite color"})
+    check("only an answer that fits other forms can be saved", {f["label"]: f["save_as"] for f in made["needs"] if f["save_as"]}, {"Favorite color?": "favorite color", "Are you willing to relocate?": "are you willing to relocate"})
     check("the reason for leaving is never made up", "7" in [f["id"] for f in made["needs"]], True)
 
 

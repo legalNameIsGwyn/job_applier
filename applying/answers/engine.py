@@ -102,6 +102,8 @@ class Answerer:
                     return result
                 if answer == "@LEFT":   # not clear which job, or one you still have: ask, never reuse or make up a reason
                     unclear = left = True
+                elif answer == "@ASK":   # only you know: a saved answer counts, the model never writes one
+                    left = True
                 break  # the rule matched but its answer isn't one of this question's options
 
         key = label_key(label)
@@ -147,6 +149,8 @@ class Answerer:
                 return None
             fitted = fit(value, kind, options) if value else None
             return (fitted, "rule") if fitted else None
+        if answer == "@ASK":
+            return None
         if answer == "@SCHOOL":
             school = self.values["school"]
             if not school:

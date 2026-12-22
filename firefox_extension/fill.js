@@ -292,7 +292,7 @@ globalThis.hanapply = globalThis.hanapply || (() => {
       const f = fields.get(id), el = find(id);
       if (!f || !el) continue;
       let value = '';
-      if (f.kind === 'text') value = el.value;
+      if (f.kind === 'text' || f.kind === 'textarea') value = el.value;
       else if (f.kind === 'select') value = el.value && el.selectedOptions[0] ? el.selectedOptions[0].text : '';
       else if (f.kind === 'combobox') {
         for (let box = el.parentElement, i = 0; isBox(el) && box && i < 5 && !value; box = box.parentElement, i++) {
@@ -305,7 +305,7 @@ globalThis.hanapply = globalThis.hanapply || (() => {
         value = at < 0 ? '' : f.options[at];
       }
       value = value.trim();
-      if (value && !(f.kind !== 'text' && /^(select|choose|please select|--)/i.test(value))) said[id] = value;
+      if (value && !(!['text', 'textarea'].includes(f.kind) && /^(select|choose|please select|--)/i.test(value))) said[id] = value;
     }
     return said;
   };

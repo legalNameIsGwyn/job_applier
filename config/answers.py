@@ -21,6 +21,7 @@ An answer can be:
   "@LEFT"           reason_for_leaving of the job it is about, from resume.json; a job you still have is left for you
   "@TRAVEL"         Yes up to TRAVEL_MAX_PERCENT; "@TRAVEL_PERCENT" answers with the number itself
   "@US_PERSON"      Yes when work_authorization in resume.json says citizen, permanent resident or green card
+  "@ASK"            never answered from resume.json or drafted: an answer you saved is used, otherwise it is left for you
   ""                leave the field blank (no question asked)
 
 Questions that match no rule are looked up in learned_answers.json (answers you typed before),
@@ -52,6 +53,9 @@ ANSWER_RULES = [
      r"(\s*(/|or)\s*(major|discipline|(field|area|course) of study))*\W*$", "@MAJOR"),
     # Start, end and graduation dates of your education are filled by applying/answers/education.py.
 
+    # ---- moving for the job. Before the contact rules, which would answer "relocate to this location / city / state" with yours.
+    (r"^(?!.*(sponsor|\bvisa\b)).*\brelocat", "@ASK"),
+
     # ---- identity and contact
     (r"^\W*((your|home|current|mailing) )*(zip|postal(?! address))", "{zip}"),   # first: "Zip Code. For U.S. addresses, ..." also says address
     (r"legal (first|given) name", "{legal_first}"),
@@ -76,7 +80,8 @@ ANSWER_RULES = [
     (r"zip|postal", "{zip}"),
     (r"(recent|current|latest|last) (job )?(title|position|role)", "{recent_title}"),
     (r"(recent|current|latest|last) (employer|company)", "{recent_employer}"),
-    (r"current location|where are you (located|based)|(?<!re)location", "{location}"),
+    (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b).*(current location|where are you (located|based)|(?<!re)location)",
+     "{location}"),   # not "Can you commute to this location?"
     (r"country", ["United States", "United States of America", "USA", "US"]),
 
     # ---- work authorization (order matters: "without sponsorship" means Yes)

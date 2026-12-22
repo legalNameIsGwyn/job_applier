@@ -24,6 +24,16 @@ def ask(label: str, kind: str = "buttons", options=None, resume=RESUME, number=F
         return answerer.answer({"label": label, "kind": kind, "options": options, "number": number})[0]
 
 
+def saved_or_drafted(label: str, learned: str):
+    """The answer to a long question, with these saved answers and a model that always has something to say."""
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "learned.json"
+        file.write_text(learned, encoding="utf-8")
+        answerer = Answerer(RESUME, {"title": "Tester", "company": "Acme"}, ask=lambda _prompt: "", learned_file=file, ask_unknown=False,
+                            draft_free_text=True, drafter=lambda _question: "a draft")
+        return answerer.answer({"label": label, "kind": "textarea", "options": []})[0]
+
+
 def check(label: str, got, wanted) -> None:
     assert got == wanted, f"{label}: got {got!r}, wanted {wanted!r}"
     print(f"ok  {label} -> {wanted}")
@@ -59,6 +69,15 @@ def main() -> None:
         ("Do you have at least 6 months of full-time, post-graduation software development work experience?", "Yes"),
         ("Do you have at least 6 years of software development experience?", None)]:
         check(label, ask(label), wanted)
+    for label, wanted in [
+        ("Are you willing to relocate to the location where this role is based, if required?", None), ("Would you relocate to New York City?", None),
+        ("Are you open to relocating to another state?", None), ("Can you commute to this location?", None),
+        ("Are you legally authorized to work in the location where this role is based?", "Yes"), ("Do you require visa sponsorship or relocation assistance?", "No"),
+        ("Location", "Norfolk, VA"), ("What is your current location?", "Norfolk, VA"), ("Where are you located?", "Norfolk, VA"), ("Location (City)", "Norfolk")]:
+        check(f"{label} [typed]", ask(label, "text"), wanted)
+    moving = "Are you willing to relocate?"
+    check("moving is never drafted, but your saved answer is used", (saved_or_drafted(moving, "{}"), saved_or_drafted(moving, '{"are you willing to relocate": "Yes"}'),
+                                                                     saved_or_drafted("Why this job?", "{}")), (None, "Yes", "a draft"))
     check("U.S. person, on a work visa", ask("Are you a U.S. Person?", resume={**RESUME, "work_authorization": "H-1B"}), None)
     check("the company is in your resume", ask("Have you worked for us before?", company="Initech"), "Yes")
     much = "What percentage are you willing to travel?"

@@ -47,7 +47,7 @@ def _saved_as(f: dict) -> str | None:
     one form: long answers, dates and jobs of your work history, a question that is there twice, or one about this employer."""
     label, section = f["label"], f.get("section")
     rule = _rule(label)
-    if f["kind"] in ("textarea", "file", "checkbox") or section == "work" or f.get("nth") or not label_key(label) or is_ssn(label) \
+    if f["kind"] in ("file", "checkbox") or (f["kind"] == "textarea" and rule != "@ASK") or section == "work" or f.get("nth") or not label_key(label) or is_ssn(label) \
             or unclear_date(label, section) or re.search(NEVER_ANSWER, label, re.IGNORECASE) or rule == "@LEFT" or rule in ABOUT_THE_JOB:
         return None
     return f"education {label_key(label)}" if unclear_date(label, None) else label_key(label)
