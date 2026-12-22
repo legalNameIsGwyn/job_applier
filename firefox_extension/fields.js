@@ -1,4 +1,4 @@
-// Written by  python -m autofill.fields_js  from applying/sites/form_scan_js.py. Don't edit it here.
+// Written by  python -m autofill.fields_js  from applying/sites/. Don't edit it here.
 globalThis.hanapplyScan = () => {
   const vis = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && r.right > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -197,4 +197,8 @@ globalThis.hanapplyBeside = ({id, same}) => {
   }
   return best.slice(0, 600);
 };
+
+globalThis.hanapplyOptions = "[role=\"option\"], [role=\"listbox\"] li, [class*=\"menu-list\"] [role=\"listitem\"]";
+globalThis.hanapplyAddJob = new RegExp("^\\W*add (another |a |an |new |more |additional )*((work|job|employment|previous) )?(experience|history|employer|employment|job|position)\\W*$", 'i');
+globalThis.hanapplyEntryNeeded = new RegExp("enter at least (\\d+|one) entr", 'i');
 null;

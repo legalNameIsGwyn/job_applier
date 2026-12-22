@@ -44,11 +44,11 @@ def answers() -> None:
         field(4, "Will you require sponsorship?", "select", options=yes_no),
         field(5, "What is your favorite color?"), field(6, "Mobile Number", value="+1"),
         field(7, "I certify that this is true", "checkbox"), field(8, "Signature"), field(9, "Resume", "file"),
-        field(10, "Country", "combobox"), field(11, "Subscribe", "checkbox", required=False), field(12, "Email address", max=5)])
+        field(10, "Signature list", "combobox"), field(11, "Subscribe", "checkbox", required=False), field(12, "Email address", max=5)])
     check("rules answer what they can", fill, {"First Name": "Jane", "Are you legally authorized to work in the U.S.?": 0,
                                                "Will you require sponsorship?": 1, "Mobile Number": "+1 757-555-0123"})
     check("the rest of the required ones is left to you", sorted(needs),
-          sorted(["What is your favorite color?", "I certify that this is true", "Signature", "Resume", "Country", "Email address"]))
+          sorted(["What is your favorite color?", "I certify that this is true", "Signature", "Resume", "Signature list", "Email address"]))
     check("a saved answer is used", plan([field(0, "Favorite color?")], learned='{"favorite color": "Blue"}')[0], {"Favorite color?": "Blue"})
     asks = [field(0, "What is your desired salary?"), field(1, "Have you ever worked for this company?", "radio", options=yes_no)]
     check("pay and past employers, for a job it knows", set(plan(asks)[0]), {a["label"] for a in asks})
@@ -63,6 +63,29 @@ def answers() -> None:
             continue
         raise AssertionError(f"accepted {bad!r}")
     print("ok  a list that isn't one is refused")
+
+
+def dropdowns() -> None:
+    def ask(label: str, required: bool = True, **more) -> dict:
+        return make_plan([field(0, label, "combobox", required, **more)], JOB, RESUME, Path("no such file"))
+    check("a dropdown is opened first", ask("Country")["look"], dict(id="0", text=None))
+    check("an optional one stays closed", ask("Country", False)["look"], None)
+    seen = ask("Country", opened=True, options=["Canada", "United States"])
+    check("then the choice is made", (seen["fill"][0]["option"], seen["look"]), ("United States", None))
+    check("a town is searched for", ask("City", opened=True)["look"], dict(id="0", text="Norfolk"))
+    towns = ["Norfolk, England, United Kingdom", "Norfolk, Virginia, United States"]
+    found = ask("City", opened=True, searched={"Norfolk": towns})["fill"][0]
+    check("the right one is chosen, with what to type for it", (found["option"], found["typed"]), (towns[1], "Norfolk"))
+    made = ask("City", opened=True, searched={"Norfolk": towns[:1], "Norfolk, Virginia": []})
+    check("the wrong one never is", (made["fill"], made["look"], len(made["needs"])), ([], None, 1))
+    two = make_plan([field(0, "Country", "combobox"), field(1, "City", "combobox"), field(2, "First Name")], JOB, RESUME, Path("no such file"))
+    check("one dropdown at a time, the rest is filled", (two["look"]["id"], [f["id"] for f in two["fill"]], two["needs"]), ("0", ["2"], []))
+    resume = dict(RESUME, experience=[dict(company="Acme", role="Clerk", years="01/2020 - 02/2021"), dict(company="Beta", role="Cook", years="2019")])
+    block = [field(0, "Company"), field(1, "Job Title"), field(2, "Start date")]
+    button = dict(button=True, needed=False)
+    check("a place for the second job is asked for", make_plan(block, JOB, resume, Path("no such file"), button)["add_job"], True)
+    check("not without the button", make_plan(block, JOB, resume, Path("no such file"), dict(button=False))["add_job"], False)
+    check("not on a form that doesn't ask", make_plan([field(0, "Email")], JOB, resume, Path("no such file"), button)["add_job"], False)
 
 
 def _saved(text: str) -> Path:
@@ -135,6 +158,7 @@ def server() -> None:
 
 def main() -> None:
     answers()
+    dropdowns()
     links()
     lookup()
     server()

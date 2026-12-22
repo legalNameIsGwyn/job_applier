@@ -1,7 +1,8 @@
 // Carries one press of Fill from the popup to the page and the helper. It runs here because the popup can close halfway.
 const HELPER = 'http://127.0.0.1:47653';   // the same port as in autofill/server.py
 const START = 'python -m tools.autofill';
-const PASSES = 3;   // questions that appear after an answer, and forms that build themselves again
+const ROUNDS = 150;   // each one fills what is known, or opens or searches one dropdown
+const TRIES = 3;      // for a question whose answer the site clears, as when it builds the form again
 const results = new Map();   // tab -> what the last Fill did
 
 class Problem extends Error {
@@ -38,7 +39,7 @@ async function findForm(tabId) {
     try {
       await browser.tabs.executeScript(tabId, { frameId, file: 'fields.js' });
       await browser.tabs.executeScript(tabId, { frameId, file: 'fill.js' });
-      await inFrame(tabId, frameId, 'hanapply.clearMarks()');
+      await inFrame(tabId, frameId, 'hanapply.clearMarks(); hanapply.reset();');
       const seen = await inFrame(tabId, frameId, 'hanapply.scan()');
       reached = true;
       if (!best || seen.fields.length > best.seen.fields.length) best = { frameId, seen };
@@ -47,33 +48,52 @@ async function findForm(tabId) {
   if (!reached) throw new Problem("Firefox doesn't let extensions read this page.");
   if (!best.seen.fields.length) throw new Problem('No form on this page. Open the application form first.');
   if (best.seen.password && best.seen.fields.length <= 3) throw new Problem('This looks like a sign-in page. Sign in yourself, then press Fill on the form.');
-  return best;
+  return best.frameId;
+}
+
+// Fills, opens dropdowns and asks again until there is nothing more to do. Everything it did is kept in `did`, by question.
+async function fillForm(tab, frameId, did) {
+  let canAdd = true, plan = { needs: [] }, seen = null;
+  for (let round = 0; round < ROUNDS; round++) {
+    seen = await inFrame(tab.id, frameId, 'hanapply.scan()');
+    if (!canAdd) seen.add_job.button = false;
+    plan = await ask('/answers', { url: tab.url, frame_url: seen.url, fields: seen.fields, add_job: seen.add_job, again: did.asked });
+    did.asked = true;
+    did.job = plan.job;
+    if (plan.add_job) { canAdd = await inFrame(tab.id, frameId, 'hanapply.addJob()'); continue; }
+    const fields = new Map(seen.fields.map(f => [f.id, f]));
+    const todo = plan.fill.filter(a => !did.kept.has(fields.get(a.id).key) && (did.tries.get(fields.get(a.id).key) || 0) < TRIES);
+    if (todo.length) {
+      const failed = new Map((await inFrame(tab.id, frameId, call('fill', todo))).map(f => [f.id, f.why]));
+      for (const a of todo) {
+        const { key, kind } = fields.get(a.id);
+        did.tries.set(key, (did.tries.get(key) || 0) + 1);
+        if (failed.has(a.id)) { did.why.set(key, failed.get(a.id)); did.filled.delete(key); continue; }
+        did.why.delete(key);
+        did.filled.set(key, { label: a.label, shown: a.shown, source: a.source });
+        if (kind === 'combobox') did.kept.add(key);   // it was seen to stay; not every site shows a scan what is chosen
+      }
+      await new Promise(next => setTimeout(next, 400));
+      continue;
+    }
+    if (plan.look) { await inFrame(tab.id, frameId, call('look', plan.look)); continue; }
+    break;
+  }
+  const keys = new Map(seen.fields.map(f => [f.id, f.key]));
+  const stuck = plan.fill.filter(a => !did.kept.has(keys.get(a.id)))
+    .map(a => ({ id: a.id, label: a.label, why: did.why.get(keys.get(a.id)) || 'the site keeps clearing the answer' }));
+  for (const s of stuck) did.filled.delete(keys.get(s.id));
+  return [...plan.needs, ...stuck].sort((a, b) => a.id - b.id);
 }
 
 async function fill(tab) {
   await ask('/status');   // before touching the page
-  const { frameId, seen: first } = await findForm(tab.id);
+  const frameId = await findForm(tab.id);
   await browser.tabs.insertCSS(tab.id, { frameId, file: 'marks.css', cssOrigin: 'user' });
-  const filled = new Map();
-  let seen = first, needs = [], job = null;
-  for (let pass = 0; pass < PASSES; pass++) {
-    const plan = await ask('/answers', { url: tab.url, frame_url: seen.url, fields: seen.fields, again: pass > 0 });
-    job = plan.job;
-    const failed = await inFrame(tab.id, frameId, call('fill', plan.fill));
-    const bad = new Set(failed.map(f => f.id));
-    const done = plan.fill.filter(a => !bad.has(a.id));
-    const kinds = new Map(seen.fields.map(f => [f.id, f.kind])), times = {};
-    for (const a of done) {
-      const name = `${kinds.get(a.id)} ${a.label}`, nth = times[name] = (times[name] || 0) + 1;
-      filled.set(`${name} ${nth}`, { label: a.label, shown: a.shown, source: a.source });
-    }
-    needs = [...plan.needs, ...failed].sort((a, b) => a.id - b.id);
-    if (!done.length) break;
-    await new Promise(next => setTimeout(next, 400));
-    if (pass + 1 < PASSES) seen = await inFrame(tab.id, frameId, 'hanapply.scan()');
-  }
+  const did = { asked: false, job: null, tries: new Map(), kept: new Set(), why: new Map(), filled: new Map() };
+  const needs = await fillForm(tab, frameId, did);
   await inFrame(tab.id, frameId, call('mark', needs.map(n => n.id)));
-  return { state: 'done', url: tab.url, frameId, job, filled: [...filled.values()], needs };
+  return { state: 'done', url: tab.url, frameId, job: did.job, filled: [...did.filled.values()], needs };
 }
 
 async function press(tabId) {

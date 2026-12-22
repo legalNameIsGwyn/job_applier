@@ -29,10 +29,10 @@ On the next page of the form, press Fill again. What is already filled in is nev
 
 | What | What happens |
 |---|---|
-| Text boxes, normal dropdowns, Yes / No and other choices | Filled when a rule or a saved answer covers the question |
+| Text boxes, dropdowns, Yes / No and other choices | Filled when a rule or a saved answer covers the question. A dropdown is opened, and searched when it is long, so filling can take a few seconds |
+| Your work history | Filled from `resume.json`. When the form asks for your jobs, its own "Add Work Experience" is pressed for each one |
 | Optional questions | Left blank, as `ANSWER_OPTIONAL_FIELDS` says |
 | Required questions without an answer | Left for you. What you type isn't saved for next time yet |
-| Dropdowns a site draws itself, and adding jobs to a work history | Left for you for now |
 | Resume and cover letter files | Attach them yourself for now |
 | Boxes to tick, signatures and legal statements | Always left for you |
 
@@ -53,6 +53,6 @@ The key is in `data\autofill_key.txt`. To get a new one, stop the helper, delete
 - **"The key doesn't match"**: paste the key from the helper's window.
 - **It filled nothing on a form you can see**: every question may be optional, or already filled in.
 - **After changing `config\` files**: restart the helper. `resume.json` and saved answers are read each time.
-- **After changing `applying\sites\form_scan_js.py`**: run `python -m autofill.fields_js`, then press Reload on the `about:debugging` page.
+- **After changing `applying\sites\form_scan_js.py`**: run `python -m autofill.fields_js` (also after changing how `dropdowns.py` or `job_blocks.py` recognize things), then press Reload on the `about:debugging` page.
 
 Self-tests: `python -m tests.autofill`, and `python -m tests.firefox_extension` (in a hidden Firefox with an empty profile; stop the helper first).

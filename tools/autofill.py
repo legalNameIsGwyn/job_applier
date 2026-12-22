@@ -25,7 +25,7 @@ def answer(asked: dict) -> dict:
     """One press of the button: the page's links and fields in, what to fill out."""
     urls = [u for u in (asked.get("url"), asked.get("frame_url")) if isinstance(u, str)]
     job = find_job(urls)
-    plan = make_plan(asked.get("fields"), job, read_resume(RESUME_FILE))   # read each time, so an edit counts at once
+    plan = make_plan(asked.get("fields"), job, read_resume(RESUME_FILE), add_job=asked.get("add_job"))   # read each time, so an edit counts at once
     if not asked.get("again"):   # one press asks again for questions that appear after an answer
         ui.tag("AUTOFILL", f"{job['title']} at {job['company']}" if job else "A job that isn't in your database")
     for f in plan["fill"]:

@@ -6,17 +6,29 @@ The extension lists the fields and fills them; every decision is made here. Noth
 import re
 
 from applying.answers.engine import Answerer
+from applying.answers.matching import normalize, pick_option
 from applying.answers.ssn import hidden, is_ssn
+from applying.answers.work_history import blocks_missing
 from applying.park_reasons import Blocked
+from applying.sites.dropdowns import ADDRESS
 from applying.sites.phone_box import asks_for_code, only_country_code, with_country_code
 from applying.sites.redrawn_form import mark_fields
-from config.answers import ANSWER_RULES
-from config.apply_settings import LEARNED_ANSWERS_FILE
+from config.answers import ANSWER_RULES, NEVER_ANSWER
+from config.apply_settings import ANSWER_OPTIONAL_FIELDS, LEARNED_ANSWERS_FILE
 from runtime import run_log
 
 KINDS = {"text", "textarea", "select", "radio", "checkboxes", "buttons", "combobox", "checkbox", "file"}
 CHOICES = {"select", "radio", "checkboxes", "buttons"}
 ABOUT_THE_JOB = ("@SALARY", "@WORKED_HERE")   # wrong without the posting: its pay, and which company is asking
+MOST_SEARCHES = 6   # in one dropdown
+
+
+class Look(Exception):
+    """A dropdown must be opened (text None) or searched for a text first: its choices are only known on the page."""
+
+    def __init__(self, text: str | None = None):
+        super().__init__(text)
+        self.text = text
 
 
 def read_fields(raw) -> list[dict]:
@@ -31,13 +43,42 @@ def read_fields(raw) -> list[dict]:
         fields.append(dict(id=str(f["id"]), kind=f["kind"], label=str(f.get("label") or ""), required=bool(f.get("required")),
                            options=[str(o) for o in f.get("options") or []], value=str(f.get("value") or ""),
                            number=bool(f.get("number")), max=longest if isinstance(longest, int) else None,
-                           beside=str(f.get("beside") or "")[:600]))
+                           beside=str(f.get("beside") or "")[:600], opened=bool(f.get("opened")),
+                           searched={str(k): [str(o) for o in v] for k, v in (f.get("searched") or {}).items()}))
     return fields
 
 
 def _needs_the_posting(label: str) -> bool:
     rule = next((answer for pattern, answer in ANSWER_RULES if re.search(pattern, label, re.IGNORECASE)), None)
     return isinstance(rule, str) and rule in ABOUT_THE_JOB
+
+
+def _dropdown(f: dict, answerer: Answerer) -> dict | None:
+    """Like _one, for a dropdown the site draws itself. Raises Look when the page has to show more of its choices first."""
+    if re.search(NEVER_ANSWER, f["label"], re.IGNORECASE):
+        return dict(why="left for you (legal statement)")
+    if not f["opened"]:
+        raise Look()
+
+    def search(text: str) -> list[str]:
+        if text not in f["searched"] and len(f["searched"]) < MOST_SEARCHES:
+            raise Look(text)
+        return f["searched"].get(text, [])
+
+    value, source = answerer.answer({**f, "search": search})
+    if not value:
+        return dict(why="required, no answer") if f["required"] else None
+    told = dict(source=source, shown=value)
+    if ADDRESS.search(f["label"]):   # these only suggest: exactly your address, or what you would type yourself
+        same = next((o for o in search(value) if normalize(o) == normalize(value)), None)
+        return dict(told, option=same, typed=value) if same else dict(told, value=value)
+    for typed, options in (("", f["options"]), *f["searched"].items()):
+        if value in options:
+            return dict(told, option=value, typed=typed)
+    found = pick_option(value, search(value))
+    if found:
+        return dict(told, option=found, typed=value, shown=found)
+    return dict(why=f"none of its choices is {value!r}" if f["options"] or f["searched"].get(value) else "its choices couldn't be read")
 
 
 def _one(f: dict, answerer: Answerer, known_job: bool) -> dict | None:
@@ -51,10 +92,14 @@ def _one(f: dict, answerer: Answerer, known_job: bool) -> dict | None:
     if kind == "checkbox":
         return dict(why="a box to read and tick yourself") if needed else None
     if kind == "combobox":
-        return dict(why="a dropdown the extension can't fill yet") if needed else None
+        needed = needed or ANSWER_OPTIONAL_FIELDS or (f.get("section") == "work" and f["job"]["required"])
+        if not needed:
+            return None
     needed = needed or bool(country_code)
     if not known_job and needed and f.get("section") != "work" and _needs_the_posting(label):
         return dict(why="depends on the job, and this one isn't in your database")
+    if kind == "combobox":
+        return _dropdown(f, answerer)
     value, source = answerer.answer({**f, "required": needed})
     if source == "never":
         return dict(why="left for you (legal statement)")
@@ -72,14 +117,32 @@ def _one(f: dict, answerer: Answerer, known_job: bool) -> dict | None:
     return dict(value=value, source=source, shown=shown)
 
 
-def make_plan(raw_fields, job: dict | None, resume: dict, learned_file=LEARNED_ANSWERS_FILE) -> dict:
-    """{"fill": [{id, label, value or index, source, shown}], "needs": [{id, label, why}]} in page order."""
+def _wants_a_job(fields: list[dict], add_job: dict, resume: dict) -> bool:
+    """Does the form ask for your work history, with fewer places than you have jobs? (applying/sites/job_blocks.py)"""
+    work = [f for f in fields if f.get("section") == "work"]
+    asked = any(f["job"]["required"] for f in work) if work else bool(add_job.get("needed"))
+    return bool(add_job.get("button")) and asked and blocks_missing(resume, fields) > 0
+
+
+def make_plan(raw_fields, job: dict | None, resume: dict, learned_file=LEARNED_ANSWERS_FILE, add_job: dict | None = None) -> dict:
+    """What the extension does next:
+
+    fill     [{id, label, source, shown, and value, index, or option with what to type to find it}], in page order
+    needs    [{id, label, why}]: what is left for you
+    look     {id, text}: a dropdown to open (text None) or search, after which it asks again. Or None
+    add_job  True: press the form's own "Add Work Experience" first, and ask again
+    """
     fields = mark_fields(read_fields(raw_fields))
+    if isinstance(add_job, dict) and _wants_a_job(fields, add_job, resume):
+        return dict(fill=[], needs=[], look=None, add_job=True)
     answerer = Answerer(resume, job or {}, learned_file=learned_file, ask_unknown=False, draft_free_text=False)
-    plan = dict(fill=[], needs=[])
+    plan = dict(fill=[], needs=[], look=None, add_job=False)
     for f in sorted(fields, key=lambda f: int(f["id"])):
         try:
             found = _one(f, answerer, job is not None)
+        except Look as look:   # one at a time: what you choose in the first can change the next (country, then state)
+            plan["look"] = plan["look"] or dict(id=f["id"], text=look.text)
+            continue
         except (Blocked, ValueError, KeyError, TypeError) as e:   # one bad field must not stop the rest
             found = dict(why=" ".join(str(e).split())[:200] or type(e).__name__)
             run_log.log("ERROR", "autofill field", field=f["label"], error=type(e).__name__)

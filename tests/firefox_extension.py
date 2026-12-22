@@ -54,7 +54,42 @@ FORM = """<!DOCTYPE html><title>form</title><form onsubmit="window.sent = true; 
   document.querySelector('[value=y]').addEventListener('change', () => {
     document.getElementById('more').innerHTML = '<label for=l>Last Name *</label><input id=l>'; });
 </script>"""
+# Dropdowns as sites draw them themselves: one that opens only when it has the focus (react-select), one that finds towns while you
+# type, a button (Workday) whose choices depend on the country, and a list that is always on the page. Then your jobs.
+LISTS = """<!DOCTYPE html><title>lists</title><style>.control { border: 1px solid; width: 300px } .control input { width: 4px; border: 0 }</style>
+<ul role=listbox><li role=option>Always here</li></ul>
+<label for=country>Country *</label><div class=control><div class=select__single-value></div><input id=country role=combobox></div><div id=m1></div>
+<label for=town>City *</label><div class=control><div class=select__single-value></div><input id=town role=combobox></div><div id=m2></div>
+<label for=state>State *</label><button type=button id=state aria-haspopup=listbox aria-expanded=false>Select One</button><div id=m3></div>
+<label for=odd>What is your favorite color? *</label><div class=control><div class=select__single-value></div><input id=odd role=combobox></div><div id=m4></div>
+<label for=hidden>Where are you located?</label><div class=control><input id=hidden role=combobox></div>
+<div id=jobs></div><button type=button id=add>Add Work Experience</button><button type=button id=other>Add Education</button>
+<script>
+  const $ = id => document.getElementById(id); window.opened = [];
+  const draw = (menu, options, chosen) => { menu.innerHTML = '';
+    const list = menu.appendChild(document.createElement('div')); list.className = 'select__menu-list'; list.setAttribute('role', 'listbox');
+    for (const o of options) { const e = list.appendChild(document.createElement('div')); e.setAttribute('role', 'option'); e.textContent = o; e.onclick = () => { menu.innerHTML = ''; chosen(o); }; } };
+  const select = (id, menu, choices) => { const input = $(id), box = input.parentElement; let focused = false, pressed = false;
+    const show = () => draw(menu, choices(input.value), o => { box.firstChild.textContent = o; input.value = ''; window['chosen_' + id] = o; });
+    input.onfocus = () => { focused = true; if (pressed) { window.opened.push(id); show(); } };
+    box.onmousedown = () => { pressed = true; if (focused) { window.opened.push(id); show(); } else input.focus(); };
+    input.oninput = () => setTimeout(show, 300);
+    input.onblur = () => { focused = pressed = false; input.value = ''; menu.innerHTML = ''; }; };
+  const many = [...Array(300).keys()].map(n => 'Country ' + n).concat('United States');
+  select('country', $('m1'), typed => many.filter(c => c.toLowerCase().includes(typed.toLowerCase())).slice(0, 50));
+  select('town', $('m2'), typed => typed ? ['Norfolk, England, United Kingdom', 'Norfolk, Virginia, United States'].filter(t => t.startsWith(typed)) : []);
+  select('odd', $('m4'), () => ['Red', 'Blue']);
+  select('hidden', $('m4'), () => ['Never']);
+  $('state').onclick = () => { const open = $('state').getAttribute('aria-expanded') === 'true'; $('state').setAttribute('aria-expanded', !open);
+    if (open || !window.chosen_country) return void ($('m3').innerHTML = '');
+    draw($('m3'), ['Texas', 'Virginia'], o => { $('state').textContent = o; $('state').setAttribute('aria-expanded', false); }); };
+  let jobs = 0; const add = () => { jobs++; $('jobs').insertAdjacentHTML('beforeend', `<div><label for=c${jobs}>Company *</label><input id=c${jobs}>
+    <label for=t${jobs}>Job Title *</label><input id=t${jobs}><label for=s${jobs}>Start date *</label><input id=s${jobs}></div>`); };
+  add(); $('add').onclick = () => setTimeout(add, 200); $('other').onclick = () => { window.wrong = true; };
+</script>"""
+WORKED = dict(RESUME, experience=[dict(company="Beta", role="Cook", years="01/2022 - 03/2023"), dict(company="Gamma", role="Clerk", years="05/2020 - 12/2021")])
 PAGES = {
+    "/lists": LISTS,
     "/form": FORM,
     "/inside": '<title>inside</title><label for=x>Search</label><input id=x><iframe src="http://localhost:PORT/form" width=900 height=700></iframe>',
     "/signin": "<title>signin</title><label for=u>Email *</label><input id=u><label for=w>Password *</label><input id=w type=password>",
@@ -166,7 +201,7 @@ class Extension:
         self.wait("!/^Looking/.test(document.getElementById('status').textContent)")
 
     def wait(self, condition: str) -> None:
-        for _ in range(200):
+        for _ in range(600):
             if self.firefox.run(f"return document.readyState === 'complete' && !!document.getElementById('status') && ({condition});") is True:
                 return
             time.sleep(0.05)
@@ -193,6 +228,13 @@ return { n: v('n'), state: window.wrappedJSObject ? window.wrappedJSObject.state
   t: d.getElementById('t').checked, sent: !!(window.wrappedJSObject || window).sent, marked: d.querySelectorAll('[data-hanapply]').length };"""
 FILLED = {"n": "Jane Doe", "state": "Jane Doe", "e": "jane@example.com", "p": "+1 757-555-0123", "z": "", "c": "United States", "l": "Doe", "q": "", "s": "",
           "w": "y", "b": ["No"], "t": False, "sent": False, "marked": 3}
+
+
+READ_LISTS = """const w = window.wrappedJSObject || window, v = i => (document.getElementById(i) || {}).value;
+return { country: w.chosen_country, town: w.chosen_town, odd: w.chosen_odd, state: document.getElementById('state').textContent, jobs: ['c1', 't1', 's1', 'c2', 't2', 's2', 'c3'].map(v),
+  wrong: !!w.wrong, optional: w.opened.includes('hidden'), marked: [...document.querySelectorAll('[data-hanapply]')].map(e => e.className), open: document.querySelectorAll('.select__menu-list').length };"""
+LISTS_FILLED = {"country": "United States", "town": "Norfolk, Virginia, United States", "odd": None, "state": "Virginia",
+                "jobs": ["Beta", "Cook", "01/2022", "Gamma", "Clerk", "05/2020", None], "wrong": False, "optional": False, "marked": ["control"], "open": 0}
 
 
 def checks(firefox: Firefox, pages: str, start_helper) -> None:
@@ -226,6 +268,12 @@ def checks(firefox: Firefox, pages: str, start_helper) -> None:
     check("a form inside another site's page", firefox.run(READ), FILLED)
     firefox("WebDriver:SwitchToFrame")
 
+    firefox("WebDriver:Navigate", url=pages + "/lists")
+    popup.open()
+    popup.fill()
+    popup.close()
+    check("dropdowns the site draws itself, and your jobs", firefox.run(READ_LISTS), LISTS_FILLED)
+
     for page, words in (("/signin", "sign-in page"), ("/nothing", "No form")):
         firefox("WebDriver:Navigate", url=pages + page)
         popup.open()
@@ -247,7 +295,7 @@ def main() -> None:
     def start_helper() -> list[dict]:
         def answer(request: dict) -> dict:
             asked.append(request)
-            return dict(make_plan(request["fields"], JOB, RESUME, Path("no such file")), job=JOB)
+            return dict(make_plan(request["fields"], JOB, WORKED, Path("no such file"), request["add_job"]), job=JOB)
         try:
             helper = Helper(answer, "admin", KEY)
         except OSError:
