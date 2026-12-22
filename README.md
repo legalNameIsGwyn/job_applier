@@ -69,7 +69,8 @@ python -m playwright install chromium      # one time, only for apply.py (BROWSE
 ollama pull qwen2.5:7b                     # or any model you prefer
 ```
 
-Updating an existing install? Run `pip install openpyxl` once (the applications list is now an `.xlsx`).
+Updating an existing install? Run `pip install -r requirements.txt` again: it adds the libraries that newer features need. If you use a
+`venv`, do it there, and also in any other Python you start the Discord bot with.
 
 **Choose the model.** Set `OLLAMA_MODEL` in `config/settings.py` (default `qwen2.5:7b`). The `OLLAMA_MODEL`
 environment variable overrides it for one PowerShell window only (`$env:OLLAMA_MODEL = "qwen3.5:4b"`). If the name
@@ -94,7 +95,17 @@ password. (`--login indeed` does the same for Indeed.)
 
 ## Everyday use
 
-Every command uses DEFAULT_PROFILE (config/settings.py) unless you add `--profile NAME` to it.
+Every command uses `DEFAULT_PROFILE` (`config/settings.py`, now `"admin"`) unless you add `--profile NAME` to it.
+
+`python find.py` finds the jobs and makes their documents. Then choose how to apply; you can mix these:
+
+| You want to | Use | Who presses Submit |
+|---|---|---|
+| Apply by hand, with the documents ready | `applications.xlsx` | You |
+| Fill the form you have open in your own Firefox, also on sites where you have to sign in | [the Firefox extension](#filling-a-form-in-your-own-firefox): `python -m tools.autofill` | You |
+| Have the forms opened and filled for you, and watch | `python apply.py --top 3` | You, or the program after you answer `y` (`--url <job link> --submit`) |
+| Let it run by itself | `python apply.py --full-auto` | Nobody, until you change `SUBMIT_MODE` |
+| Answer its questions from your phone | [the Discord bot](#answering-from-your-phone): `python -m tools.discord_bot` | The program, after you tap Approve |
 
 **Semi-auto (default): the program scrapes, scores, works out compatibility and makes documents; you apply by hand.**
 
@@ -145,6 +156,7 @@ yet, are retried on the next run.
 
 **Stopping a run.** Ctrl-C while documents are being made finishes the current job's resume and letter, then stops; the jobs still without
 documents are made on the next run.
+
 ---
 
 ## Full-auto (unattended)
@@ -209,6 +221,11 @@ ones, and attaches the job's resume and cover letter. You check it and submit it
 ```powershell
 python -m tools.autofill
 ```
+
+1. Start the helper and leave its window open.
+2. Open the job's form in Firefox (sign in first if the site asks), press the extension's button, then **Fill this form**.
+3. Answer what has an orange line, and read the drafts, which have a dashed blue line. The popup offers to save your answers for next time.
+4. Press Next yourself and Fill again on each page. After you submit, press **I submitted this application** in the popup.
 
 Set it up once: [Firefox extension](docs/firefox-extension.md).
 
@@ -346,6 +363,10 @@ data\                  shared: the database, backups, reports, learned_answers.j
 - **No `applications.xlsx` yet:** it is created the first time any command reads the list (for example
   `python find.py`). If an `applications.csv` is beside it, its rows are imported once.
 - **`ModuleNotFoundError: openpyxl`:** `pip install openpyxl`.
+- **The Discord bot shows no pictures of the questions, or `No module named 'PIL'`:** the Python that runs `apply.py` has no Pillow. Run
+  `pip install -r requirements.txt` in it.
+- **A question gets a wrong answer:** `fill_report.txt` in the job's folder says where the answer came from. `rule`: change it in
+  `config\answers.py`. `learned`: correct it in `data\learned_answers.json`.
 - **No compatibility percentage on a job:** it was scored before the feature, or scored below `MIN_SCORE` (only the
   rough one is computed). Run `python -m tools.rescore --yes`.
 - **`ModuleNotFoundError` or "cannot import name":** run `python -m tools.doctor`. Config settings were renamed
@@ -368,7 +389,7 @@ data\                  shared: the database, backups, reports, learned_answers.j
 
 ## Privacy
 
-`data\` (database, reports, learned answers, the Discord bot's token), `profiles\*\resume.json`, `profiles\*\applications\`,
+`data\` (database, reports, learned answers, the Discord bot's token, the Firefox extension's key), `profiles\*\resume.json`, `profiles\*\applications\`,
 `profiles\*\applications.csv`, `profiles\*\applications.xlsx` and the browser profile folders hold your personal details and logins. Keep them out of any
 public repository. The `.gitignore` should list `data/`, `browser_profile*/`, `profiles/*/resume.json` (with
 `!profiles/_generic/resume.json`), `profiles/*/applications/`, `profiles/*/applications.csv`, `profiles/*/applications.xlsx`, `*.sqlite` and

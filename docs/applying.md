@@ -465,6 +465,11 @@ empty. Start-date and notice-period questions are answered "Immediately" / "None
 signatures and consent checkboxes are **never** filled for you. A required
 field that no rule can fill is listed under "NEEDS YOUR ATTENTION".
 
+**Relocating, and questions about a place.** "Are you willing to relocate?" is only answered with an answer you saved for that question;
+otherwise it is left for you, and the model never drafts one. The same goes for yes/no questions about a city ("Do you live in the city of
+...?"). "City", "Location" and "Where are you located?" still get yours, from `contact.location`. "Are you authorized to work in New York
+City?" is answered from the work authorization rules. In your own rules, the answer `"@ASK"` does this for any question.
+
 After each job, the tool adds what it filled in to `fill_report.txt` in that job's application folder: every field, the value typed, where the answer came from (rule, learned, draft or asked), and the fields that still needed you. Each run adds a dated section at the bottom. The file holds your real answers, so it stays in the private applications folder.
 
 Street address, zip and county come from `contact.address`, `contact.zip` and `contact.county`; "recent job title" and "recent employer" come from the first entry in `experience` (put the newest job first). Long free-text drafts are checked against your resume by a second model pass, which removes the sentences the resume doesn't support; `DRAFT_SELF_CHECK` in `config\apply_settings.py` turns that off.

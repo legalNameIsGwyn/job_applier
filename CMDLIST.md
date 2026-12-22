@@ -31,7 +31,7 @@ Every command takes `--profile NAME`.
 | `python apply.py --top 3` | Fill the 3 best applications in the browser (you press Submit; add `--submit` with `--url` to have it clicked for you) |
 | `python apply.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
-| `python -m tools.autofill` | The helper for the Firefox extension: fills the form you have open when you press its button, and never submits it ([set it up](docs/firefox-extension.md)) |
+| `python -m tools.autofill` | The helper for the Firefox extension: fills the form you have open when you press its button, attaches or makes the job's documents, drafts long answers, and never submits it. Ctrl-C stops it ([set it up](docs/firefox-extension.md)) |
 | `python apply.py --sign-in` | Open the jobs that need you to sign in, in the program's window (add `--parked` for the parked ones). Elsewhere they are never opened: `/show sign-in jobs` in Discord gives you the links |
 | `python -m tools.signin mark JOB` | Mark a job as needing a sign-in (`unmark`, or no command to list them) |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |

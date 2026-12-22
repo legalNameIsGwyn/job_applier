@@ -3,8 +3,8 @@
 # Fill the form you have open (the Firefox extension)
 
 You open a job form in your own Firefox and press the extension's button. It fills the required questions with the same
-rules, resume and saved answers as `apply.py`, drafts the long
-questions, attaches the job's resume and cover letter, and draws an orange line around what is left for you.
+rules, resume and saved answers as `apply.py`, drafts the long questions, attaches the job's
+resume and cover letter, and draws an orange line around what is left for you.
 
 **It never presses Next or Submit, never signs in, and never ticks a box or signs a statement for you.** Nothing happens until you press the button.
 
@@ -48,8 +48,11 @@ lists them. What you typed yourself is never replaced. For another draft, empty 
 ### Saving your answers
 
 Answer an orange question in the form, then open the popup: under the question is **Save "..." for next time**. The answer goes to
-`learned_answers.json`, where `apply.py` finds it too. Questions that only fit one form can't be saved: long answers, pay, whether you
-worked there before, work history and your social security number.
+`learned_answers.json`, where `apply.py` finds it too. Questions that only fit one form can't be saved: long answers (except
+about relocating), pay, whether you worked there before, work history and your social security number.
+
+A saved answer is used when the same question is asked again. Relocation questions, and yes/no questions about a city, are never
+answered with your own location: save your answers to those.
 
 ### The job, and its documents
 

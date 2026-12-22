@@ -124,6 +124,7 @@ from the old single-table layout into this one without changing the old file.
 - A cover-letter warning for "-ing" significance phrases
 - Filling LinkedIn Easy Apply and Indeed's own forms; finding the employer link for Indeed jobs
 - Showing the applicant count in `tools.show_jobs` and `tools.summary` (it isn't stored in the database)
+- Yes/no questions about a state or country in a text box ("Are you a resident of the state of ...?") still get your own state or country
 - Tracking by email (outcomes are entered by hand with `tools.track`, or in the applications list)
 - PDF export (documents are `.docx`)
 - Scheduled runs (Windows Task Scheduler can run `python find.py` for you)
