@@ -246,7 +246,7 @@ globalThis.hanapply = globalThis.hanapply || (() => {
     const meta = name => (document.querySelector(`meta[property="${name}"]`) || {}).content || '';
     const h1 = [...document.querySelectorAll('h1')].find(visible), main = document.querySelector('main, article') || document.body;
     return { blocks: [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => s.textContent.slice(0, 200000)).slice(0, 10),
-      title: h1 ? words(h1) : meta('og:title') || document.title, company: meta('og:site_name'), text: words(main).slice(0, 20000) };
+      title: h1 ? words(h1) : meta('og:title') || document.title, company: meta('og:site_name') || (/ at ([^|]+)$/.exec(document.title.trim()) || ['', ''])[1], text: words(main).slice(0, 20000) };
   };
 
   // Presses the form's own "Add Work Experience". True when more boxes appeared.
@@ -273,9 +273,41 @@ globalThis.hanapply = globalThis.hanapply || (() => {
   };
 
   const clearMarks = () => document.querySelectorAll('[data-hanapply]').forEach(el => el.removeAttribute('data-hanapply'));
-  const mark = ids => {
+  const answered = id => {   // by you, while the documents or drafts were being made
+    const f = fields.get(id), el = find(id);
+    if (!f || !el) return false;
+    return f.kind === 'checkbox' ? el.checked : f.kind === 'file' ? el.files.length > 0 : f.kind === 'textarea' ? !!el.value.trim() : id in values([id]);
+  };
+  const mark = ({ needs, drafts }) => {
     clearMarks();
-    for (const id of ids) { const el = area(id); if (el) el.setAttribute('data-hanapply', 'needs'); }
+    for (const [ids, kind] of [[drafts, 'draft'], [needs.filter(id => !answered(id)), 'needs']]) for (const id of ids) {
+      const el = area(id);
+      if (el) el.setAttribute('data-hanapply', kind);
+    }
+  };
+  // What you answered yourself since: {id: answer}
+  const values = ids => {
+    const said = {};
+    for (const id of ids) {
+      const f = fields.get(id), el = find(id);
+      if (!f || !el) continue;
+      let value = '';
+      if (f.kind === 'text') value = el.value;
+      else if (f.kind === 'select') value = el.value && el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+      else if (f.kind === 'combobox') {
+        for (let box = el.parentElement, i = 0; isBox(el) && box && i < 5 && !value; box = box.parentElement, i++) {
+          value = words(box.querySelector('[class*="single-value" i], [class*="singleValue"]') || {});
+          if (box.querySelectorAll('input:not([type=hidden]), select, textarea').length > 1) value = '';
+        }
+        value = value || (isBox(el) ? el.value : words(el));
+      } else if (f.option_ids) {
+        const at = f.option_ids.findIndex(o => { const c = find(o); return c && (c.checked || c.getAttribute('aria-pressed') === 'true'); });
+        value = at < 0 ? '' : f.options[at];
+      }
+      value = value.trim();
+      if (value && !(f.kind !== 'text' && /^(select|choose|please select|--)/i.test(value))) said[id] = value;
+    }
+    return said;
   };
   const show = id => {
     const el = area(id);
@@ -292,6 +324,6 @@ globalThis.hanapply = globalThis.hanapply || (() => {
     if (marked && !(event === 'click' && isBox(e.target) && !['radio', 'checkbox'].includes(e.target.type))) marked.removeAttribute('data-hanapply');
   }, true);
 
-  return { scan, look, fill, attach, posting, addJob, mark, clearMarks, show, reset: () => lists.clear() };
+  return { scan, look, fill, attach, posting, addJob, mark, values, clearMarks, show, reset: () => lists.clear() };
 })();
 null;   // what a script ends with is sent back, and functions can't be

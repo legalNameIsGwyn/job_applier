@@ -1,12 +1,14 @@
 """What to put in each field of the open form, by the same rules as apply.py (applying/sites/standard_form.py).
 
-The extension lists the fields and fills them; every decision is made here. Nothing is asked, drafted or remembered.
+The extension lists the fields and fills them; every decision is made here. Nothing is asked or remembered, and long questions
+are only listed here: autofill/drafts.py writes their answers.
 """
 
 import re
 
 from applying.answers.engine import Answerer
-from applying.answers.matching import normalize, pick_option
+from applying.answers.matching import label_key, normalize, pick_option
+from applying.answers.education import unclear_date
 from applying.answers.ssn import hidden, is_ssn
 from applying.answers.work_history import blocks_missing
 from applying.park_reasons import Blocked
@@ -14,7 +16,7 @@ from applying.sites.dropdowns import ADDRESS
 from applying.sites.phone_box import asks_for_code, only_country_code, with_country_code
 from applying.sites.redrawn_form import mark_fields
 from config.answers import ANSWER_RULES, NEVER_ANSWER
-from config.apply_settings import ANSWER_OPTIONAL_FIELDS, LEARNED_ANSWERS_FILE
+from config.apply_settings import ANSWER_OPTIONAL_FIELDS, DRAFT_FREE_TEXT, LEARNED_ANSWERS_FILE
 from runtime import run_log
 
 KINDS = {"text", "textarea", "select", "radio", "checkboxes", "buttons", "combobox", "checkbox", "file"}
@@ -30,6 +32,25 @@ class Look(Exception):
     def __init__(self, text: str | None = None):
         super().__init__(text)
         self.text = text
+
+
+class Draft(Exception):
+    """A long question for the model: nothing else answers it."""
+
+
+def _to_draft(_question: str) -> str:
+    raise Draft()
+
+
+def _saved_as(f: dict) -> str | None:
+    """The name your own answer to this question is saved under, as the answer engine looks it up. None when it only fits this
+    one form: long answers, dates and jobs of your work history, a question that is there twice, or one about this employer."""
+    label, section = f["label"], f.get("section")
+    rule = _rule(label)
+    if f["kind"] in ("textarea", "file", "checkbox") or section == "work" or f.get("nth") or not label_key(label) or is_ssn(label) \
+            or unclear_date(label, section) or re.search(NEVER_ANSWER, label, re.IGNORECASE) or rule == "@LEFT" or rule in ABOUT_THE_JOB:
+        return None
+    return f"education {label_key(label)}" if unclear_date(label, None) else label_key(label)
 
 
 def read_fields(raw) -> list[dict]:
@@ -49,9 +70,10 @@ def read_fields(raw) -> list[dict]:
     return fields
 
 
-def _needs_the_posting(label: str) -> bool:
+def _rule(label: str) -> str | None:
+    """The answer of the first rule for this question, when it is one text."""
     rule = next((answer for pattern, answer in ANSWER_RULES if re.search(pattern, label, re.IGNORECASE)), None)
-    return isinstance(rule, str) and rule in ABOUT_THE_JOB
+    return rule if isinstance(rule, str) else None
 
 
 def _document(f: dict, resume_given: bool) -> str | None:
@@ -108,7 +130,7 @@ def _one(f: dict, answerer: Answerer, known_job: bool) -> dict | None:
         if not needed:
             return None
     needed = needed or bool(country_code)
-    if not known_job and needed and f.get("section") != "work" and _needs_the_posting(label):
+    if not known_job and needed and f.get("section") != "work" and _rule(label) in ABOUT_THE_JOB:
         return dict(why="depends on the job, and this one isn't in your database")
     if kind == "combobox":
         return _dropdown(f, answerer)
@@ -140,16 +162,17 @@ def make_plan(raw_fields, job: dict | None, resume: dict, learned_file=LEARNED_A
     """What the extension does next:
 
     fill     [{id, label, source, shown, and value, index, or option with what to type to find it}], in page order
-    needs    [{id, label, why}]: what is left for you
+    needs    [{id, label, why, save_as}]: what is left for you. save_as: the name to save your answer under, when it fits other forms too
+    drafts   [{id, label, max}]: long questions the model can answer
     look     {id, text}: a dropdown to open (text None) or search, after which it asks again. Or None
     files    [{id, label, which: "resume" or "letter", required, text}]: where the job's documents go (text: a box for the letter's words)
     add_job  True: press the form's own "Add Work Experience" first, and ask again
     """
     fields = mark_fields(read_fields(raw_fields))
     if isinstance(add_job, dict) and _wants_a_job(fields, add_job, resume):
-        return dict(fill=[], needs=[], files=[], look=None, add_job=True)
-    answerer = Answerer(resume, job or {}, learned_file=learned_file, ask_unknown=False, draft_free_text=False)
-    plan = dict(fill=[], needs=[], files=[], look=None, add_job=False)
+        return dict(fill=[], needs=[], drafts=[], files=[], look=None, add_job=True)
+    answerer = Answerer(resume, job or {}, learned_file=learned_file, ask_unknown=False, draft_free_text=DRAFT_FREE_TEXT, drafter=_to_draft)
+    plan = dict(fill=[], needs=[], drafts=[], files=[], look=None, add_job=False)
     resume_given = False
     for f in sorted(fields, key=lambda f: int(f["id"])):
         which = _document(f, resume_given) if f["kind"] in ("file", "textarea") else None
@@ -163,10 +186,15 @@ def make_plan(raw_fields, job: dict | None, resume: dict, learned_file=LEARNED_A
         except Look as look:   # one at a time: what you choose in the first can change the next (country, then state)
             plan["look"] = plan["look"] or dict(id=f["id"], text=look.text)
             continue
+        except Draft:
+            plan["drafts"].append(dict(id=f["id"], label=f["label"], max=f["max"]))
+            continue
         except (Blocked, ValueError, KeyError, TypeError) as e:   # one bad field must not stop the rest
             found = dict(why=" ".join(str(e).split())[:200] or type(e).__name__)
             run_log.log("ERROR", "autofill field", field=f["label"], error=type(e).__name__)
         if found:
             entry = dict(id=f["id"], label=f["label"] or "(unlabeled field)", **found)
+            if "why" in found:
+                entry["save_as"] = _saved_as(f)
             plan["needs" if "why" in found else "fill"].append(entry)
     return plan

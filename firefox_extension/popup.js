@@ -34,9 +34,32 @@ function draw(result) {
   if ($('posting').hidden && result.posting) for (const name of ['title', 'company', 'location', 'description']) $(name).value = result.posting[name] || '';
   $('posting').hidden = !result.posting;
   $('needsTitle').textContent = result.needs.length ? `${result.needs.length} for you to answer` : 'No required question is left for you';
-  $('needs').replaceChildren(...result.needs.map(n => item(n.label, n.why, () => send({ do: 'show', tabId, id: n.id }))));
+  const go = n => () => send({ do: 'show', tabId, id: n.id });
+  const rows = result.needs.map(n => item(n.label, n.why, go(n)));
+  $('needs').replaceChildren(...rows);
+  if (result.state === 'done') offerToSave(result.needs, rows);
+  $('draftsBox').hidden = !result.drafts.length;
+  $('drafts').replaceChildren(...result.drafts.map(d => item(d.label, d.why.length > 160 ? d.why.slice(0, 160) + '…' : d.why, go(d))));
   $('filledTitle').textContent = `${result.filled.length} filled`;
   $('filled').replaceChildren(...result.filled.map(f => item(f.label, `${f.shown} (${SOURCES[f.source] || f.source})`)));
+}
+
+// Under a question you answered yourself in the form: keep that answer for the next one.
+async function offerToSave(needs, rows) {
+  const said = await send({ do: 'values', tabId });
+  needs.forEach((n, i) => {
+    const value = said[n.id];
+    if (!value) return;
+    const save = document.createElement('button');
+    save.className = 'save';
+    save.textContent = `Save "${value.length > 60 ? value.slice(0, 60) + '…' : value}" for next time`;
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      const problem = await send({ do: 'save', save_as: n.save_as, value });
+      save.textContent = problem || 'Saved for next time';
+    });
+    rows[i].append(save);
+  });
 }
 
 let following = 0;

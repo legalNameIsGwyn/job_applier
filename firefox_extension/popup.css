@@ -17,8 +17,9 @@ input, textarea { font: inherit; padding: 6px; width: 100%; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { border-top: 1px solid var(--line); padding: 6px 0; }
 li small { display: block; }
-li button { all: unset; cursor: pointer; display: block; width: 100%; }
-li button:hover span { text-decoration: underline; }
+li button:not(.save) { all: unset; cursor: pointer; display: block; width: 100%; }
+li button:not(.save):hover span { text-decoration: underline; }
 li button:focus-visible { outline: 2px solid var(--accent); }
+.save { margin-top: 4px; font-size: 12px; text-align: left; }
 details { margin: 10px 0; }
 summary { cursor: pointer; font-weight: 600; }

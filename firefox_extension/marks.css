@@ -1,1 +1,2 @@
 [data-hanapply="needs"] { outline: 3px solid #e08a00 !important; outline-offset: 3px !important; border-radius: 3px; }
+[data-hanapply="draft"] { outline: 3px dashed #2f7fd0 !important; outline-offset: 3px !important; border-radius: 3px; }

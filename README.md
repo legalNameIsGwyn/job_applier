@@ -203,8 +203,8 @@ Set it up once: [Discord bot](docs/discord-bot.md).
 
 ## Filling a form in your own Firefox
 
-Open a job form, press the extension's button, and it fills the required questions with your rules and saved answers. You check it
-and submit it yourself. It works while its helper is running:
+Open a job form, press the extension's button, and it fills the required questions with your rules and saved answers, drafts the long
+ones, and attaches the job's resume and cover letter. You check it and submit it yourself. It works while its helper is running:
 
 ```powershell
 python -m tools.autofill

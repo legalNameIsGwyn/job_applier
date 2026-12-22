@@ -111,6 +111,15 @@ def files() -> None:
     check("a file you attached stays", (made["files"], made["needs"]), ([], []))
 
 
+def long_and_saved() -> None:
+    made = make_plan([field(0, "Why do you want to work here?", "textarea", max=300), field(1, "Anything else?", "textarea", False), field(2, "Favorite color?"),
+                      field(3, "What is your desired salary?"), field(4, "I agree", "checkbox"), field(5, "Shoe size"), field(6, "Shoe size"),
+                      field(7, "Reason for leaving your last job", "textarea"), field(8, "SSN")], None, RESUME, Path("no such file"))
+    check("a required long question is for the model", made["drafts"], [dict(id="0", label="Why do you want to work here?", max=300)])
+    check("only an answer that fits other forms can be saved", {f["label"]: f["save_as"] for f in made["needs"] if f["save_as"]}, {"Favorite color?": "favorite color"})
+    check("the reason for leaving is never made up", "7" in [f["id"] for f in made["needs"]], True)
+
+
 DESCRIPTION = "<p>We need a <b>clerk</b>.</p><ul><li>Answer the phone</li><li>File papers</li></ul><p>" + "Good work here. " * 20 + "</p>"
 POSTING = {"@context": "https://schema.org", "@graph": [{"@type": "WebPage"}, {
     "@type": "JobPosting", "title": "Clerk &amp; Typist", "description": DESCRIPTION, "hiringOrganization": {"@type": "Organization", "name": "Beta Inc"},
@@ -181,6 +190,23 @@ def new_job() -> None:
     twin = dict(url="https://beta.example/careers/77", posting=dict(blocks=[json.dumps(POSTING)]))
     finish(helper.prepare(twin)["task"])
     check("the same job on another site isn't saved twice", (len(scored), helper.answers(dict(twin, fields=[]))["job"]["title"]), (1, "Clerk & Typist"))
+    saved = Path(tempfile.mkdtemp()) / "learned.json"
+    routes.LEARNED_ANSWERS_FILE = saved
+    helper.answers(dict(page, fields=[field(0, "Favorite color?")]))
+    helper.save(dict(save_as="favorite color", value=" Blue "))
+    check("your answer is saved", json.loads(saved.read_text(encoding="utf-8")), {"favorite color": "Blue"})
+    try:
+        helper.save(dict(save_as="something else", value="x"))
+        raise AssertionError("saved an answer to a question nobody asked")
+    except ValueError:
+        print("ok  but only to a question the form asked")
+    import autofill.drafts as drafting
+    tries = []
+    drafting.draft_answer = lambda question, _resume, job, max_words: tries.append(max_words) or (None if len(tries) < 2 else f"{job['company']}: {question}")
+    told = finish(helper.draft(dict(page, question="Why us?", max=70))["task"])
+    check("a draft is tried again, and fits the box", (told["text"], tries), ("Beta Inc: Why us?", [10, 10]))
+    drafting.draft_answer = lambda *_args, **_more: None
+    check("no honest answer, no draft", finish(helper.draft(dict(page, question="Why?"))["task"])["state"], "failed")
     check("you applied", (helper.applied(page)["job"]["status"], job_state(link)["application_status"], get_tracking(link)["stage"]), ("applied",) * 3)
     failed = finish(helper.tasks.add("x", lambda _say: 1 / 0))
     check("a failure is told, and the next task still runs", (failed["state"], finish(helper.tasks.add("y", lambda _say: {}))["state"]), ("failed", "done"))
@@ -252,6 +278,7 @@ def main() -> None:
     answers()
     dropdowns()
     files()
+    long_and_saved()
     links()
     postings()
     lookup()

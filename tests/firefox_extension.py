@@ -102,7 +102,14 @@ DOCUMENTS = """<!DOCTYPE html><title>documents</title>POSTING<h1>Tester</h1><div
   draw();
 </script>"""
 FILES = {"resume": dict(name="Jane_Doe_Resume.docx", data=base64.b64encode(b"the resume").decode()), "letter": dict(name="Letter.docx", data="", text="Dear team")}
+LONG = """<!DOCTYPE html><title>long</title>
+<label for=why>Why do you want to work here? *</label><textarea id=why></textarea>
+<label for=own>What are you proud of? *</label><textarea id=own></textarea>
+<label for=no>Describe a failure. *</label><textarea id=no></textarea>
+<label for=color>What is your favorite color? *</label><input id=color>
+<fieldset><legend>Do you like tea? *</legend><label><input type=radio name=t>Yes</label><label><input type=radio name=t id=no_tea>No</label></fieldset>"""
 PAGES = {
+    "/long": LONG,
     "/documents": DOCUMENTS.replace("POSTING", POSTING),
     "/unknown": DOCUMENTS.replace("POSTING", ""),
     "/lists": LISTS,
@@ -253,10 +260,11 @@ LISTS_FILLED = {"country": "United States", "town": "Norfolk, Virginia, United S
                 "jobs": ["Beta", "Cook", "01/2022", "Gamma", "Clerk", "05/2020", None], "wrong": False, "optional": False, "marked": ["control"], "open": 0}
 
 
+SAVED = []
 SAVE = "document.getElementById('key').value = args[0]; document.querySelector('#keyForm button').click();"
 
 
-# Four parts that don't depend on each other, each in a Firefox of its own, at the same time. Only the first starts without a helper.
+# Five parts that don't depend on each other, each in a Firefox of its own, at the same time. Only the first starts without a helper.
 def first_use(firefox: Firefox, popup: Extension, pages: str, start_helper) -> None:
     firefox("WebDriver:Navigate", url=pages + "/form")
     popup.open()
@@ -323,6 +331,30 @@ def documents(firefox: Firefox, popup: Extension, pages: str) -> None:
     check("and goes on with what you say", firefox.run(read), filled)
 
 
+def drafts(firefox: Firefox, popup: Extension, pages: str) -> None:
+    firefox("WebDriver:Navigate", url=pages + "/long")
+    popup.open()
+    firefox.run("document.getElementById('fill').click();")
+    popup.wait("/Drafting/.test(document.getElementById('status').textContent)")
+    popup.close()   # you write one answer yourself while the drafts are made
+    firefox.run("document.getElementById('own').value = 'My own words';")
+    popup.open()
+    popup.wait("/^Done/.test(document.getElementById('status').textContent)")
+    lists = firefox.run("return ['drafts', 'needs'].map(i => [...document.querySelectorAll('#' + i + ' li > button:first-child span')].map(x => x.textContent));")
+    popup.close()
+    check("the drafts are listed to read, the rest is for you", lists, [["Why do you want to work here?"], ["Describe a failure.", "What is your favorite color?", "Do you like tea?"]])
+    read = """return [...['why', 'own', 'no'].map(i => document.getElementById(i).value), document.querySelectorAll('[data-hanapply=draft]').length,
+        document.querySelectorAll('[data-hanapply=needs]').length];"""
+    check("a draft never replaces your words", firefox.run(read), ["I like it.", "My own words", "", 1, 3])
+    firefox.run("document.getElementById('color').value = 'Blue'; document.getElementById('no_tea').checked = true;")
+    popup.open()
+    popup.wait("document.querySelectorAll('.save').length === 2")
+    firefox.run("document.querySelectorAll('.save').forEach(b => b.click());")
+    popup.wait("[...document.querySelectorAll('.save')].every(b => /^Saved/.test(b.textContent))")
+    popup.close()
+    check("your answers can be saved", sorted(SAVED), [("do you like tea", "No"), ("what is your favorite color", "Blue")])
+
+
 def refusals(firefox: Firefox, popup: Extension, pages: str) -> None:
     for page, words in (("/signin", "sign-in page"), ("/nothing", "No form")):
         firefox("WebDriver:Navigate", url=pages + page)
@@ -350,8 +382,17 @@ def main() -> None:
             posting = request["posting"]
             return dict(task="1") if posting.get("typed", {}).get("company") or posting.get("blocks") else dict(missing=dict(title=posting["title"]))
         steps = iter(range(1000))
-        routes = {"/answers": answer, "/prepare": prepare, "/applied": lambda _asked: dict(job=dict(JOB, status="applied")),
-                  "/task": lambda _asked: dict(state="working", step="Making them") if next(steps) % 2 == 0 else dict(state="done", files=FILES)}
+        def draft(request: dict) -> dict:
+            return dict(task="none" if "failure" in request["question"] else "draft")
+
+        def task(request: dict) -> dict:
+            if request["task"] != "1":
+                time.sleep(0.5)
+                return dict(state="done", text="I like it.") if request["task"] == "draft" else dict(state="failed", error="nothing honest")
+            return dict(state="working", step="Making them") if next(steps) % 2 == 0 else dict(state="done", files=FILES)
+
+        routes = {"/answers": answer, "/draft": draft, "/save": lambda asked: SAVED.append((asked["save_as"], asked["value"])) or {}, "/prepare": prepare, "/applied": lambda _asked: dict(job=dict(JOB, status="applied")),
+                  "/task": task}
         try:
             helper = Helper(routes, "admin", KEY)
         except OSError:
@@ -386,7 +427,7 @@ def main() -> None:
                 if firefox:
                     firefox.close()
 
-    parts = [threading.Thread(target=run, args=(part,)) for part in (first_use, dropdowns, documents, refusals)]
+    parts = [threading.Thread(target=run, args=(part,)) for part in (first_use, dropdowns, documents, drafts, refusals)]
     for part in parts:
         part.start()
     for part in parts:

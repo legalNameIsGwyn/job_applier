@@ -40,7 +40,7 @@ hanapply\
                       window (its own terminal), indeed_jobs and indeed_desk (/indeed)
 
   autofill\           the helper for the Firefox extension: server, routes (what it can be asked), plan (what goes in each field),
-                      find_job, posting, new_job, documents, tasks (work that takes a while), fields_js
+                      find_job, posting, new_job, documents, drafts, tasks (work that takes a while), fields_js
   firefox_extension\  the extension: background, popup, fill (runs in the page), fields (written by autofill.fields_js)
 
   tools\              one file per command: autofill, profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,

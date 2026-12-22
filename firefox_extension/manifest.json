@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Hanapply autofill",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Fills the job form you have open with your own answers. It never submits anything.",
   "browser_specific_settings": { "gecko": { "id": "autofill@hanapply.local", "strict_min_version": "115.0" } },
   "permissions": ["<all_urls>", "webNavigation", "storage"],

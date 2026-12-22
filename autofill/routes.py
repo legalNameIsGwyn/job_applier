@@ -1,13 +1,16 @@
 """What the extension can ask the helper. Each function takes the request (a dict) and returns the reply."""
 
+from applying.answers.learned import remember
 from applying.links.ats_detect import detect_ats
 from autofill.documents import documents
+from autofill.drafts import draft
 from autofill.find_job import find_job, link_keys
 from autofill.new_job import save_new
 from autofill.plan import make_plan
 from autofill.posting import read_posting
 from autofill.tasks import Tasks
 from config.profile_loader import read_resume
+from config.apply_settings import LEARNED_ANSWERS_FILE
 from config.settings import RESUME_FILE
 from db.apply_queries import get_candidates
 from db.job_queries import job_state
@@ -22,7 +25,9 @@ class Routes:
     def __init__(self):
         self.tasks = Tasks()
         self.known: dict[tuple, str] = {}   # pages whose job was worked out while the helper runs: link key -> job_url
-        self.all = {"/answers": self.answers, "/prepare": self.prepare, "/task": self.task, "/applied": self.applied}
+        self.offered: set[str] = set()       # questions whose answer may be saved
+        self.all = {"/answers": self.answers, "/prepare": self.prepare, "/draft": self.draft, "/task": self.task,
+                    "/save": self.save, "/applied": self.applied}
 
     # ---- which job
     @staticmethod
@@ -54,6 +59,7 @@ class Routes:
             ui.tag("AUTOFILL", f"{job['title']} at {job['company']}" if job else "A job that isn't in your database")
         for f in plan["fill"]:
             ui.note(f"  {f['label'][:80]}: {f['shown']}  ({f['source']})")
+        self.offered.update(f["save_as"] for f in plan["needs"] if f["save_as"])
         run_log.log("AUTOFILL", "form answered", job=job["job_url"] if job else None, fill=len(plan["fill"]), needs=len(plan["needs"]))
         return dict(plan, job=self._about(job))
 
@@ -71,6 +77,22 @@ class Routes:
             self.known.update({k: url for k in keys})
             return dict(files=documents(url, say))
         return dict(task=self.tasks.add(job["job_url"] if job else page, work))
+
+    def draft(self, asked: dict) -> dict:
+        """Start on the answer to one long question: {"task"}."""
+        job, question, longest = self._job(asked), str(asked.get("question") or "").strip()[:2000], asked.get("max")
+        if not job or not question:
+            raise ValueError("a draft needs a job from your database and a question")
+        return dict(task=self.tasks.add(f"{job['job_url']} {question}", lambda say: draft(question, job, longest if isinstance(longest, int) else None, say)))
+
+    def save(self, asked: dict) -> dict:
+        """Remember your own answer for the next form, where apply.py finds it too."""
+        name, value = asked.get("save_as"), str(asked.get("value") or "").strip()
+        if name not in self.offered or not value:
+            raise ValueError("this answer can't be saved")
+        remember(LEARNED_ANSWERS_FILE, name, value)
+        ui.tag("AUTOFILL", f"Saved your answer to: {name[:100]}", "ok")
+        return dict(saved=True)
 
     def task(self, asked: dict) -> dict:
         return self.tasks.about(str(asked.get("task")))
