@@ -474,6 +474,15 @@ After each job, the tool adds what it filled in to `fill_report.txt` in that job
 
 Street address, zip and county come from `contact.address`, `contact.zip` and `contact.county`; "recent job title" and "recent employer" come from the first entry in `experience` (put the newest job first). Long free-text drafts are checked against your resume by a second model pass, which removes the sentences the resume doesn't support; `DRAFT_SELF_CHECK` in `config\apply_settings.py` turns that off.
 
+### Drafting one answer
+`python -m tools.draft`, in a second terminal, drafts an answer to any question you paste. It uses the job `apply.py` has open right now (it asks
+which one when there are several) and that run's profile. `--job LINK` names another job: one in your database, a LinkedIn, Indeed or freehire
+link, or the employer's own page. A job you don't have is only read, not saved. If its page can't be read, you are asked for the title and company.
+
+It writes from your resume and the posting only, and takes out claims your resume doesn't back up. What you type about yourself after a draft
+counts as true, so type only true things. It never touches the form: copy the answer, read it, and paste it. The open job is read from the run log, so
+with `LOG_ENABLED = False` use `--job`. Self-test: `python -m tests.draft`
+
 ### The answer review (`ANSWER_REVIEW`)
 After each form page is filled, the local model re-reads every answer the filler chose (from a rule, a learned answer or a draft)
 next to the question, your resume and the posting. It lists the ones that are clearly wrong: an option that doesn't mean what your

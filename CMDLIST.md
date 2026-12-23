@@ -32,6 +32,7 @@ Every command takes `--profile NAME`.
 | `python apply.py --url <job link> --submit` | Fill one job, then click Submit for you when you answer `y` (any site once the form reaches its last page) |
 | `python -m tools.track` | Where each application stands |
 | `python -m tools.autofill` | The helper for the Firefox extension: fills the form you have open when you press its button, attaches or makes the job's documents, drafts long answers, and never submits it. Ctrl-C stops it ([set it up](docs/firefox-extension.md)) |
+| `python -m tools.draft` | Drafts an answer to a question you paste, for the job `apply.py` has open in its other window. `--job LINK` = another job (a link, number or company); `--note "..."` = what to mention; `--words N` = the most words. You copy the answer yourself |
 | `python apply.py --sign-in` | Open the jobs that need you to sign in, in the program's window (add `--parked` for the parked ones). Elsewhere they are never opened: `/show sign-in jobs` in Discord gives you the links |
 | `python -m tools.signin mark JOB` | Mark a job as needing a sign-in (`unmark`, or no command to list them) |
 | `python -m tools.stats` | What's working: funnel, score vs outcome, breakdowns, trends |

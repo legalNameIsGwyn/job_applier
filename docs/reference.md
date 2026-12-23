@@ -43,7 +43,7 @@ hanapply\
                       find_job, posting, new_job, documents, drafts, tasks (work that takes a while), fields_js
   firefox_extension\  the extension: background, popup, fill (runs in the page), fields (written by autofill.fields_js)
 
-  tools\              one file per command: autofill, profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,
+  tools\              one file per command: autofill, draft, profile, settings, rating, show_jobs, summary, rescore, recheck_jobs, stats, track,
                       addjob, popups, control, discord_bot, sheet_sync, reset_data, doctor
     diagnostics\      check_linkedin_page
     legacy\           migrate_old_db
@@ -62,7 +62,7 @@ hanapply\
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
                       parked_questions, discord_bot, remote_send, indeed_helper,
-                      remote_window, missed_questions, drafting, question_pictures, autofill, firefox_extension (run one with python -m tests.form_filling)
+                      remote_window, missed_questions, drafting, draft, question_pictures, autofill, firefox_extension (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)
@@ -124,6 +124,7 @@ from the old single-table layout into this one without changing the old file.
 - A cover-letter warning for "-ing" significance phrases
 - Filling LinkedIn Easy Apply and Indeed's own forms; finding the employer link for Indeed jobs
 - Showing the applicant count in `tools.show_jobs` and `tools.summary` (it isn't stored in the database)
+- Reading the company's website (mission, values, what it does) for `tools.draft` and the cover letters
 - Tracking by email (outcomes are entered by hand with `tools.track`, or in the applications list)
 - PDF export (documents are `.docx`)
 - Scheduled runs (Windows Task Scheduler can run `python find.py` for you)

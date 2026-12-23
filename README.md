@@ -229,6 +229,18 @@ python -m tools.autofill
 
 Set it up once: [Firefox extension](docs/firefox-extension.md).
 
+## Drafting one answer
+
+Stuck on a long question while `apply.py` waits? Open a second terminal:
+
+```powershell
+python -m tools.draft                  # for the job apply.py has open right now
+python -m tools.draft --job <link>     # for any other job: its posting, or the employer's page
+```
+
+Paste the question and press Enter on an empty line. Then press `c` to copy the draft, `n` for another one, or type what it should mention or
+change. Details: [Applying](docs/applying.md#drafting-one-answer).
+
 ---
 
 ## freehire
