@@ -73,18 +73,19 @@ ANSWER_RULES = [
     (r"gitlab", "{gitlab_url}"),
     (r"website|portfolio|personal site", "{github_url}"),
     (r"^\W*(your |current |home )?county( of residence)?\W*$", "{county}"),
-    # "Do you live in the city of ...?" wants yes or no, not your city. The right to work there is answered further down.
-    (r"^(?!.*(authori[sz]|legally|eligible|sponsor|\bvisa\b))\W*(are|is|do|does|did|can|could|will|would|have|has)\b.*\bcity\b", "@ASK"),
+    # "Do you live in the city / state / country of ...?" wants yes or no, not yours. The right to work there is answered further down.
+    (r"^(?!.*(authori[sz]|legally|eligible|right to work|sponsor|\bvisa\b))\W*(are|is|do|does|did|can|could|will|would|have|has)\b.*(\b(city|state|country)\b|province)", "@ASK"),
     (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b).*\bcity\b", "{city}"),
     (r"address (line )?2|\bapt\b|apartment|\bsuite\b", ""),     # second address line: left blank
     (r"street|address", "{address}"),                          # "email address" is caught by the e-mail rule above
-    (r"^\s*states?\b|\bstate\b|province", "{state}"),
+    (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b)(?!.*\bstate (your|why|how|what|when|whether|if|the reason)\b).*(^\s*states?\b|\bstate\b|province)",
+     "{state}"),   # not "Please state your reason"
     (r"zip|postal", "{zip}"),
     (r"(recent|current|latest|last) (job )?(title|position|role)", "{recent_title}"),
     (r"(recent|current|latest|last) (employer|company)", "{recent_employer}"),
     (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b).*(current location|where are you (located|based)|(?<!re)location)",
      "{location}"),   # not "Can you commute to this location?"
-    (r"country", ["United States", "United States of America", "USA", "US"]),
+    (r"^(?!\W*(are|is|do|does|did|can|could|will|would|have|has)\b).*country", ["United States", "United States of America", "USA", "US"]),
 
     # ---- work authorization (order matters: "without sponsorship" means Yes)
     (r"(authorized|eligible|legally|right) .*(work|employment).*(without|not (require|need)).*sponsor", ["Yes"]),

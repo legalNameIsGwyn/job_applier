@@ -51,8 +51,8 @@ Answer an orange question in the form, then open the popup: under the question i
 `learned_answers.json`, where `apply.py` finds it too. Questions that only fit one form can't be saved: long answers (except
 about relocating), pay, whether you worked there before, work history and your social security number.
 
-A saved answer is used when the same question is asked again. Relocation questions, and yes/no questions about a city, are never
-answered with your own location: save your answers to those.
+A saved answer is used when the same question is asked again. Relocation questions, and yes/no questions about a city, state or
+country, are never answered with your own location: save your answers to those.
 
 ### The job, and its documents
 
