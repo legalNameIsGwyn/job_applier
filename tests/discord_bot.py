@@ -15,7 +15,7 @@ import discord
 import remote.discord_app as app
 from db import remote as db_remote
 from db.engine import get_engine, session_scope
-from db.models import Job, Tracking
+from db.models import Application, Job, Tracking
 from db.writes import init_db, record_application, record_parked
 from docx import Document
 from remote import inbox, program, sign_in_desk
@@ -398,6 +398,7 @@ async def checks(folder: Path, db: str, learned: Path) -> None:
     await yourself(bot, channel, click, db)
     await unsettled(bot, channel, click, db, plans, replies)
     await queue(bot, channel, click, folder, db, runs)
+    await old_postings(bot, channel, db)
     await bot.close()
 
 
@@ -711,6 +712,63 @@ async def queue(bot, channel, click, folder: Path, db: str, runs: list) -> None:
     check("skipping a job throws its pictures away", question_pictures.page_picture(job["job_url"]), None)
 
 
+async def old_postings(bot, channel, db: str) -> None:
+    """A job parked over a week ago is looked up before you are asked about it."""
+    for job in db_remote.parked():
+        app.skip_parked(job["id"])
+    bot.only_run, bot.only_sign_in, bot.current, bot.later = False, False, None, {}
+    links = {140: "https://a.test/140", 141: "https://a.test/141", 142: "https://www.indeed.com/viewjob?jk=1", 143: "https://a.test/143", 144: "https://a.test/144"}
+    with session_scope(db) as s:
+        for n in links:
+            s.add(Job(job_url=f"https://x.test/{n}", title=f"Old {n}", company="Acme"))
+
+    def park(n: int, days: int) -> int:
+        record_parked(f"https://x.test/{n}", "application form not found", apply_url=links[n], db_path=db)
+        app_id = next(j["id"] for j in db_remote.parked() if j["job_url"].endswith(f"/{n}"))
+        with session_scope(db) as s:
+            s.get(Application, app_id).parked_at = app.utcnow() - timedelta(days=days)
+        return app_id
+    status = lambda app_id: db_remote.parked(app_id)[0]["status"]
+    answers, looked = {links[140]: "closed", links[141]: "closed", links[144]: "closed"}, []
+    app.check_open = lambda link: looked.append(link) or answers.get(link, "maybe_closed")
+    app._cfg.CHECK_STILL_OPEN = True
+
+    gone, posts = [park(140, 9), park(141, 8)], len(channel.messages)
+    await bot.refresh()
+    check("only closed ones: marked closed, nothing asked", ([status(i) for i in gone], bot.current), (["closed", "closed"], None))
+    check("you are told once, without a ping", (len(channel.messages) - posts, "Old 140" in channel.last.text and "Old 141" in channel.last.text, channel.last.pings), (1, True, None))
+    with session_scope(db) as s:
+        check("the note doesn't say it was you", "you said" in s.get(Application, gone[0]).note, False)
+    looked.clear()
+    indeed = park(142, 30)
+    await bot.refresh()
+    check("an Indeed posting isn't looked up", (bot.current["id"], looked), (indeed, []))
+    app.skip_parked(indeed)
+    bot.current = None
+    unsure = park(143, 30)
+    await bot.refresh()
+    check("one that may be closed is still yours", (bot.current["id"], status(unsure), looked), (unsure, "parked", [links[143]]))
+    bot.current = None
+    await bot.refresh()
+    check("and isn't looked up again the same day", (bot.current["id"], len(looked)), (unsure, 1))
+    app.skip_parked(unsure)
+    bot.current = None
+    new = park(144, 2)
+    await bot.refresh()
+    check("a newer job isn't looked up", (bot.current["id"], len(looked)), (new, 1))
+    with session_scope(db) as s:
+        s.get(Application, new).parked_at = app.utcnow() - timedelta(days=9)
+    bot.current, app._cfg.CHECK_STILL_OPEN = None, False
+    await bot.refresh()
+    check("CHECK_STILL_OPEN = False: nothing is looked up", (bot.current["id"], len(looked)), (new, 1))
+
+    def broken(link):
+        raise OSError("no internet")
+    bot.current, app._cfg.CHECK_STILL_OPEN, app.check_open = None, True, broken
+    await bot.refresh()
+    check("the lookup fails: the job is shown", bot.current["id"], new)
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
         folder, db, learned = Path(name), str(Path(name) / "jobs.sqlite"), Path(name) / "learned.json"
@@ -730,6 +788,7 @@ def main() -> None:
         app.record_parked = lambda *a, **k: record_parked(*a, **{**k, "db_path": db})
         finish = db_remote.finish_by_hand
         sign_in_desk.finish_by_hand = lambda app_id, status: finish(app_id, status, db)
+        app.finish_by_hand = lambda app_id, status, note: finish(app_id, status, db, note)
         sign_in_desk.daily_limits = SimpleNamespace(record_apply=lambda *args: None)   # not your real count of today
         inbox.questions = lambda job, file=learned: real[2](job, file)
         inbox.save_answer = lambda job, item, text, file=learned, path=db: real[3](job, item, text, file, path)

@@ -26,7 +26,7 @@ def parked(app_id: int | None = None, db_path=DB_PATH) -> list[dict]:
         sites, walls = known_in(s), blocked_in(s)
         return [dict(id=a.id, status=a.status, profile=profile, title=j.title, company=j.company, job_url=j.job_url,
                      link=a.apply_url or j.apply_url or j.job_url, score=score or 0.0, ats=a.ats, sign_in=bool(j.sign_in) or site(a.apply_url or j.apply_url) in sites, by_hand=bool(j.by_hand), bot_site=site(a.apply_url or j.apply_url) in walls, reason=a.park_reason or "", detail=a.park_detail or "",
-                     tries=a.park_tries or 0, questions=json_list(a.park_questions), given=json_dict(a.given_answers), updated_at=a.updated_at)
+                     tries=a.park_tries or 0, questions=json_list(a.park_questions), given=json_dict(a.given_answers), updated_at=a.updated_at, parked_at=a.parked_at)
                 for j, a, profile, score in s.execute(q).all()]
 
 
@@ -47,15 +47,16 @@ def skip_parked(app_id: int, db_path=DB_PATH) -> bool:
         return True
 
 
-def finish_by_hand(app_id: int, status: str, db_path=DB_PATH) -> bool:
-    """You applied to this parked job yourself ("applied"), or saw that it is closed ("closed"). False if it isn't parked any more."""
+def finish_by_hand(app_id: int, status: str, db_path=DB_PATH, note: str = "you said so in Discord") -> bool:
+    """You applied to this parked job yourself ("applied"), or saw that it is closed ("closed"). False if it isn't parked any more.
+    note: who says so (the bot closes old postings that are gone)."""
     if status not in ("applied", "closed"):
         raise ValueError("status must be applied or closed")
     with session_scope(db_path) as s:
         app = s.get(Application, app_id)
         if app is None or app.status != "parked":
             return False
-        app.status, app.note, app.updated_at = status, "you said so in Discord", utcnow()
+        app.status, app.note, app.updated_at = status, note, utcnow()
         url, ats, profile = s.get(Job, app.job_id).job_url, app.ats, app.profile_id
     if status == "applied":
         log_applied(url, ats=ats, db_path=db_path, profile_id=profile)

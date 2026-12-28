@@ -60,6 +60,9 @@ answers on that page, and they go through Discord like the rest.
   submitted, skipped or set to Later. One you haven't tried and that has no question, such as a job that only waits for your **Fill it
   and show me**, makes room when another job has a question, once you haven't touched it for 5 minutes. It goes back in line.
 - When the bot starts again, it shows you the current job again.
+- A job parked more than `STALE_AFTER_DAYS` (7) days ago is looked up before you are asked about it. If its posting is gone, it is marked
+  closed, you get one message about it, and the next job comes. A site that doesn't say so for sure counts as open. Indeed isn't looked up,
+  and `CHECK_STILL_OPEN = False` turns this off.
 - A job that is stuck without a question has **Open it and fix it with me**: see [When a page needs you](#when-a-page-needs-you).
 
 ## Only this run's jobs, or all of them

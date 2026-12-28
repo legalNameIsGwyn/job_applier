@@ -10,7 +10,7 @@ import asyncio
 import io
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import discord
 from discord import app_commands
@@ -20,8 +20,9 @@ import config.apply_settings as _cfg
 from applying import question_pictures
 from applying.sign_in import by_hand, needs_sign_in
 from applying.park_reasons import BY_HAND, PAGE_CLOSED, SUBMIT_UNCONFIRMED
+from config.settings import STALE_AFTER_DAYS
 from db.models import utcnow
-from db.remote import parked, settle, skip_parked, UNSURE
+from db.remote import finish_by_hand, parked, settle, skip_parked, UNSURE
 from db.writes import record_parked
 from remote import inbox, program, settings
 from remote.documents import attachments
@@ -31,6 +32,8 @@ from remote.send_one import folder_for
 from remote.sign_in_desk import SignInDesk
 from runtime import last_run, run_lock, run_log
 from runtime.exit_codes import EXIT_LOCKED, EXIT_NAMES
+from still_open.check_url import check_open
+from still_open.indeed_policy import is_indeed
 
 STATE = "discord_messages.json"     # the job you are asked about, its message, and the jobs you set to Later
 POLL_SECONDS = 10
@@ -38,6 +41,7 @@ FORM_SECONDS = 1                    # how often to look what the form being fill
 BUSY_SECONDS = 3                    # how often to look whether apply.py has let go of the browser
 QUIET_MINUTES = 5                   # a job you touched this recently isn't taken away from you
 ASKED = "unsure"                    # the version of the current job while you are asked whether it went through
+CHECK_AGAIN_HOURS = 24              # how long an old posting that was still there isn't checked again
 QUIET_REASONS = {"held by a filter", PAGE_CLOSED}   # nothing for you to fix: only /parked lists them
 NEEDED_RIGHTS = ("view_channel", "send_messages", "embed_links", "attach_files", "read_message_history")
 OUTCOMES = {"applied": "✅ Submitted", "submitted-unverified": "⚠️ Submitted, not confirmed", "closed": "Closed", "parked": "Still parked", "skipped": "Skipped", "stopped": "⏹️ Stopped",
@@ -109,6 +113,7 @@ class Bot(discord.Client):
         self.only_run: bool = state["only_run"] if state.get("setting") == self.setting and "only_run" in state else self.setting == "run"   # True = only the newest run's jobs
         self.told_end: str = state.get("told_end") or ""       # the run whose jobs you have been through
         self.only_sign_in: bool = bool(state.get("only_sign_in"))   # /show sign-in jobs: only those, until you /show something else
+        self.checked: dict[int, float] = {}                    # job id -> when its posting was last looked up
         self.touched = 0.0                                     # when you last did something with the current job
         self.just_started = True
         self.by_hand = SignInDesk(self)       # parked jobs that need a sign-in: you apply to those yourself too
@@ -338,14 +343,42 @@ class Bot(discord.Client):
             self.current = None
             self.save()
         self.just_started = False
-        job = stay or next(iter(jobs), None)
-        if job is None:
+        job = stay or await self.first_open()
+        if job is None or self.filling is not None:   # you can tap Fill on an older message while postings are looked up
             return
+        jobs = self.waiting()
         more = len([j for j in jobs if j["id"] != job["id"]])
         message = await self.by_hand.show(job, more) if needs_sign_in(job) else await self.ping(**self.card(job, self.questions(job), waiting=more))
         self.current, self.touched = {"id": job["id"], "version": inbox.version(job), "message": message.id, "held": held}, time.time()
         self.save()
         run_log.log("DISCORD", "asking", job=job["job_url"], questions=len(job["questions"]))
+
+    async def first_open(self) -> dict | None:
+        """The first job in line. One parked over STALE_AFTER_DAYS ago is looked up first: when its posting is gone it is marked closed,
+        and the next one takes its place. A site that doesn't say so for sure counts as open."""
+        closed = []
+        while (job := next(iter(self.waiting()), None)) and await self.is_gone(job):
+            if self.filling is not None or not finish_by_hand(job["id"], "closed", note="the posting was gone when Discord came to it"):
+                break
+            question_pictures.forget(job["job_url"])
+            run_log.log("DISCORD", "old job closed", job=job["job_url"])
+            closed.append(name_of(job))
+        if closed:
+            names = "\n".join(f"- {name}" for name in closed[:15]) + (f"\n- and {len(closed) - 15} more" if len(closed) > 15 else "")
+            await self.channel.send(f"No longer open, so I marked them closed:\n{names}"[:2000])
+        return job
+
+    async def is_gone(self, job: dict) -> bool:
+        """Never for Indeed: that check opens a browser, which the bot doesn't do."""
+        old = job["parked_at"] and job["parked_at"] < utcnow() - timedelta(days=STALE_AFTER_DAYS)
+        if not old or not _cfg.CHECK_STILL_OPEN or is_indeed(job["link"]) or time.time() - self.checked.get(job["id"], 0) < CHECK_AGAIN_HOURS * 3600:
+            return False
+        self.checked[job["id"]] = time.time()
+        try:
+            return await asyncio.to_thread(check_open, job["link"]) == "closed"
+        except Exception as e:   # not knowing is no reason to hold the job back
+            run_log.log("ERROR", "old job not checked", job=job["job_url"], error=type(e).__name__)
+            return False
 
     def give_way(self, current: dict, jobs: list[dict]) -> bool:
         """Should the job on screen make room? Never once you tried it, nor while it has a question for you and belongs to what you asked for, nor
