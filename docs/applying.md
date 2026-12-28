@@ -385,7 +385,8 @@ leaves the rest to you. Self-test: `python -m tests.email_step`
 
 ### Answering questions
 
-**Required and optional questions.** A **required** question with no rule, learned answer or draft **parks the job**
+**Required and optional questions.** A box without a normal label counts as required when the site's styling marks the text before it
+as required, for example with a drawn `*`. A **required** question with no rule, learned answer or draft **parks the job**
 in a normal run (see "Jobs that need you"); with `--url` or `--parked` you are asked in the terminal and the answer is
 remembered. **Optional** fields are never asked and never drafted: with `ANSWER_OPTIONAL_FIELDS = True` they are
 filled only when a rule or a learned answer exists, and with `False` every optional field is left blank.

@@ -32,7 +32,7 @@ On the next page of the form, press Fill again. What is already filled in is nev
 |---|---|
 | Text boxes, dropdowns, Yes / No and other choices | Filled when a rule or a saved answer covers the question. A dropdown is opened, and searched when it is long, so filling can take a few seconds |
 | Your work history | Filled from `resume.json`. When the form asks for your jobs, its own "Add Work Experience" is pressed for each one |
-| Optional questions | Left blank, as `ANSWER_OPTIONAL_FIELDS` says |
+| Optional questions | Left blank, as `ANSWER_OPTIONAL_FIELDS` says. A box without a normal label counts as required when the text before it has a `*` drawn by the site's styling. If the `*` is typed as ordinary text there, the box is still taken as optional: fill it yourself |
 | Required long questions | Drafted by the local model from your resume, with a dashed blue line. **Read them before you submit** |
 | Other required questions without an answer | Left for you. You can save your answer for next time (see below) |
 | Resume and cover letter | The job's own are attached, or made first when it has none (see below) |
