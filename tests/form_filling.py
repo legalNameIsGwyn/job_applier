@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 import applying.sites.standard_form as standard_form
 from applying.answers.education import parse_degree, parse_years, pick_degree
 from applying.answers.engine import Answerer
+from applying.sites.form_scan_js import SCAN_JS
 from filtering.hard_blockers import blocked_reason
 
 RESUME = {"name": "Jane Doe", "contact": {"email": "jane@example.com", "phone": "757-555-0123", "location": "Norfolk, VA", "zip": "23510"},
@@ -77,6 +78,23 @@ ASHBY_FORM = """
     o.setAttribute('role', 'option'); o.textContent = n; o.onclick = () => { box.value = n; list.innerHTML = ''; }; list.append(o); }); }, 900);
   box.onkeydown = e => { if (e.key === 'Escape') { list.innerHTML = ''; box.value = ''; } };
 </script>""".replace("BUTTONS", "<button aria-pressed=false>Yes</button><button aria-pressed=false>No</button>")
+
+
+# Like Appcast: no labels, names or ids. The question is a plain paragraph, and its * is drawn by CSS.
+def _plain(question: str, box: str, mark: str = "star") -> str:
+    return f"<li class='question ng-valid'><div><p class='{mark}'>{question}</p></div><div>{box}</div></li>"
+
+
+PLAIN_TEXT_FORM = ("<style>.star::after { content: '*' }</style><form><ul>"
+    + _plain("Legal First Name", "<input type=null placeholder=' '>") + _plain("Middle Name", "<input>", "")
+    + _plain("Email", "<input type=email placeholder=' '>") + _plain("Phone", "<input type=tel placeholder='+1 XXX-XXX-XXXX'>")
+    + _plain("Resume", "<button type=button>Upload Resume</button><span>A few easy steps.</span><input type=file>")
+    + _plain("Zip code", "<p>We only use it to find jobs near you.</p><input>")
+    + _plain("Place of Residence", "<select><option value=''><option>United States<option>Aruba</select>")
+    + _plain("Do you have reliable transportation?", "<label><input type=radio name=9f3c value=1>Yes</label><label><input type=radio name=9f3c value=2>No</label>")
+    + _plain("Nickname", "<span class=star style='display:none'>Fill it in</span><input>", "")
+    + _plain("Favorite color", "<span class=required>*</span><input placeholder=Color>", "")
+    + "</ul></form>")
 
 
 def _boxes(name: str, title: tuple[str, str], options: list[str], own_mark: str = "") -> str:
@@ -238,6 +256,21 @@ def test_checkbox_groups(page) -> None:
            ["Which of these tools have you used at work?", "I agree to the privacy policy", "I am at least 18"])
 
 
+def test_plain_text_questions(page) -> None:
+    page.goto("about:blank")
+    page.set_content(PLAIN_TEXT_FORM)
+    found = [(f["label"].strip(), f["required"]) for f in page.evaluate(SCAN_JS)]
+    _check("questions in plain text, marked by styling, are read and required; the others stay optional", found,
+           [("Legal First Name", True), ("", False), ("Email", True), ("Phone", True), ("Resume", True), ("Zip code", True),
+            ("Place of Residence", True), ("", False), ("Color", False), ("Do you have reliable transportation?", True)])
+    with tempfile.TemporaryDirectory() as folder:
+        report = _fill(page, PLAIN_TEXT_FORM, *_documents(folder))
+    values = page.evaluate("[...document.querySelectorAll('input:not([type=radio]):not([type=file])')].map(b => b.value)")
+    _check("they get your details, and optional ones stay blank", values, ["Jane", "", "jane@example.com", "757-555-0123", "23510", "", ""])
+    _check("the resume is attached", page.evaluate("document.querySelector('input[type=file]').files.length"), 1)
+    _check("what it can't answer is left for you", {label for label, _why in report.attention}, {"Place of Residence", "Do you have reliable transportation?"})
+
+
 def test_apply_button(page) -> None:
     """Getting from a job description to its form: other kinds of Apply buttons, a new tab, and boxes without a type."""
     from applying.sites.find_form import open_generic_form, open_standard_form
@@ -266,7 +299,7 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        for test in (test_phone, test_ashby, test_checkbox_groups, test_school, test_education, test_degrees, test_clearance, test_redraw, test_apply_button, test_never_settles):
+        for test in (test_phone, test_ashby, test_checkbox_groups, test_plain_text_questions, test_school, test_education, test_degrees, test_clearance, test_redraw, test_apply_button, test_never_settles):
             test(page)
         browser.close()
     print("\nAll form checks passed.")

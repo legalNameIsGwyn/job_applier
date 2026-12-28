@@ -52,6 +52,10 @@ globalThis.hanapplyScan = () => {
         .filter(l => !members.some(m => l.contains(m) || (m.id && l.getAttribute('for') === m.id)));
       const hit = cands.find(l => txt(l));
       if (hit) { labelElement = hit; return txt(hit); }
+      // No label at all (Appcast): the nearest plain text before the box, if its styling marks it as required.
+      const title = [...p.querySelectorAll('p, span, div, h2, h3, h4, h5, h6, strong, b')].filter(e => clean(txt(e)) && txt(e).length < 600 && vis(e)
+        && !members.some(m => e.contains(m)) && (e.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) && styledRequired(e)).pop();
+      if (title) { labelElement = title; return txt(title); }
     }
     return '';
   };
