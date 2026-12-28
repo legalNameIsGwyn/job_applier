@@ -82,6 +82,16 @@ def main() -> None:
         ("Will you require sponsorship to work in this country?", "No"), ("State/Province", "VA"), ("Please state your reason for applying", None), ("Please state your notice period", "None"), ("What state do you reside in?", "VA"),
         ("Country", "United States"), ("What country do you live in?", "United States")]:
         check(f"{label} [typed]", ask(label, "text"), wanted)
+    canada, here = "Are you legally authorized to work in Canada?", "Are you legally authorized to work in the country where this job is based?"
+    for label, place, wanted in [
+        (canada, "", None), ("Do you have the right to work in the UK?", "", None), ("Will you require sponsorship to work in Germany?", "", None),
+        ("Are you authorized to work in the United States and Canada?", "", None), ("Do you hold a work permit for the E.U.?", "", None),
+        (here, "Toronto, Ontario, Canada", None), ("Will you now or in the future require visa sponsorship?", "London, United Kingdom", None),
+        (here, "Norfolk, VA", "Yes"), (here, "Mexico, MO", "Yes"), (here, "", "Yes"), ("Are you authorized to work in New Mexico?", "", "Yes"),
+        ("Are you authorized to work in the U.S.?", "Toronto, Ontario, Canada", "Yes"), ("Will you require sponsorship to work in the US?", "", "No"),
+        ("Are you authorized to work in Indiana?", "", "Yes"), ("Have you ever worked for us before?", "Toronto, Ontario, Canada", "No")]:
+        check(f"{label} [{place or 'no place'}]", ask(label, location=place), wanted)
+    check("your saved answer about Canada is used, and none is made up", (saved_or_drafted(canada, '{"are you legally authorized to work in canada": "No"}'), saved_or_drafted(canada, "{}")), ("No", None))
     moving = "Are you willing to relocate?"
     check("moving is never drafted, but your saved answer is used", (saved_or_drafted(moving, "{}"), saved_or_drafted(moving, '{"are you willing to relocate": "Yes"}'),
                                                                      saved_or_drafted("Why this job?", "{}")), (None, "Yes", "a draft"))

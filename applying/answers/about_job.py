@@ -103,6 +103,30 @@ def travel_percent(options: list[str]) -> str | None:
     return next((o for o, n in ranges if n and max(n) == most), None) or next((o for o, n in ranges if len(n) == 2 and n[0] <= most <= n[1]), None)
 
 
+_WORK_RIGHTS = re.compile(r"authori[sz](ed|ation)\b.*\b(work|employ)|\b(work|employment)\b.*authori[sz]|\blegally\b.*\b(work|employ)|\beligib\w+\b.*\b(work|employ)"
+                          r"|\bright to work\b|\bwork (permit|visa)\b|\bsponsor|\bvisas?\b", re.IGNORECASE)
+# Not Georgia and Jersey (also in the U.S.), nor New Mexico.
+_ABROAD = re.compile(
+    r"\b(canad(a|ian)|british columbia|quebec|(?<!new )mexic(o|an)|united kingdom|u\.?k\b|great britain|britain|england|scotland|wales|(northern )?ireland|european union|e\.?u\b"
+    r"|europe|eea|schengen|germany|france|spain|portugal|italy|netherlands|belgium|luxembourg|switzerland|austria|poland|czech(ia| republic)|slovakia|slovenia|hungary|romania"
+    r"|bulgaria|greece|cyprus|malta|croatia|serbia|ukraine|russia|turkey|t\u00fcrkiye|denmark|sweden|norway|finland|iceland|estonia|latvia|lithuania|israel|egypt|morocco|nigeria"
+    r"|kenya|ghana|south africa|united arab emirates|uae|dubai|saudi arabia|qatar|india|pakistan|bangladesh|sri lanka|nepal|china|hong kong|taiwan|japan|south korea|korea"
+    r"|singapore|malaysia|thailand|vietnam|indonesia|philippines|australia|new zealand|brazil|argentina|chile|colombia|peru|ecuador|uruguay|costa rica|panama|guatemala"
+    r"|dominican republic|jamaica)\b", re.IGNORECASE)
+_US = re.compile(r"\bunited states\b|\bU\.\s?S\b|\bUSA?\b|\b[Aa]merica\b")
+
+
+def work_abroad(label: str, job: dict) -> str | None:
+    """Is this about the right to work, or a visa, outside the U.S.? The rules in config/answers.py only know about the U.S.
+    "named": the question names another country. "job": it names none, and the job is in another country."""
+    if not _WORK_RIGHTS.search(label):
+        return None
+    if _ABROAD.search(label):
+        return "named"
+    country = (job.get("location") or "").split(",")[-1].strip()   # "Toronto, Ontario, Canada", not "Mexico, MO"
+    return "job" if not _US.search(label) and _ABROAD.fullmatch(country) else None
+
+
 def us_person(resume: dict) -> str | None:
     """Citizens and permanent residents (green card) are U.S. persons. Anything else in work_authorization is left for you."""
     status = str(resume.get("work_authorization") or "")

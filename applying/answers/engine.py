@@ -94,8 +94,10 @@ class Answerer:
             return date, "rule"
         unclear = work or unclear_date(label, field.get("section"))   # "End date year" of a job: no rule or saved answer fits
 
-        left = work   # never drafted
-        for pattern, answer in [] if unclear else ANSWER_RULES:
+        abroad = about_job.work_abroad(label, self.job)   # the right to work in another country: only you know
+        left = work or bool(abroad)   # never drafted
+        unclear = unclear or abroad == "job"   # it doesn't say which country, so a saved answer may be about another one
+        for pattern, answer in [] if unclear or abroad else ANSWER_RULES:
             if re.search(pattern, label, re.IGNORECASE):
                 result = self._from_rule(answer, kind, options, field.get("search"), label, bool(field.get("number")), field)
                 if result is not None:
