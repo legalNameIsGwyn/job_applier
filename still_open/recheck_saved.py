@@ -59,7 +59,7 @@ def pick_rows(csv_rows: list, db_jobs: dict, app_status: dict, tracked: set, ski
 
 def check_with_retries(url: str, check=check_open, tries: int = DESCRIPTION_FETCH_ATTEMPTS,
                        backoff: float = RATE_LIMIT_BACKOFF_SECONDS, sleep=stop_wait, log=ui.tag) -> str:
-    """open / closed / unknown. A LinkedIn job that gets no answer (a 429, usually) is tried again after a wait;
+    """open / closed / maybe_closed / unknown. A LinkedIn job that gets no answer (a 429, usually) is tried again after a wait;
     other sites are asked once, because 'unknown' from them is a real answer."""
     tries = max(1, int(tries)) if "linkedin.com" in url else 1
     status = "unknown"
@@ -81,8 +81,9 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
     Skipped: jobs in skip_urls (this run's scrape), jobs with an application row that is applied / skipped / closed,
     jobs you track, and jobs checked within `days` days (0 = never skip). A job found closed gets an applications row
     with status 'closed' (its score and documents stay) and 'closed' in a blank CSV status cell. Every answer stamps
-    last_checked; a job that gives no answer is left unstamped and is tried again next run. No cap.
-    Returns counts: checked, closed, open, no_answer, and unanswered (the CSV rows that gave no answer, for ask_about).
+    last_checked; a job that gives no clear answer (none, or a page that only mentions being closed) is left unstamped and
+    is tried again next run. No cap.
+    Returns counts: checked, closed, open, no_answer, and unanswered (the CSV rows without a clear answer, for ask_about).
     """
     from db.writes import record_application
     counts = {"checked": 0, "closed": 0, "open": 0, "no_answer": 0, "unanswered": []}
@@ -106,10 +107,11 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
             status = check_with_retries(url, check, sleep=sleep)
             if status == "unknown" and stop_requested():
                 break   # stopped while waiting on this job: it is not counted and is checked again next run
-            if status == "unknown":
+            if status in ("unknown", "maybe_closed"):   # "maybe_closed" is only a warning: you decide
                 counts["no_answer"] += 1
                 counts["unanswered"].append(row)
-                ui.tag("AVAILABILITY", "No answer; it will be checked again next run.", "warn")
+                ui.tag("AVAILABILITY", ("No answer" if status == "unknown" else "The page mentions being closed, but that isn't certain")
+                       + "; it will be checked again next run.", "warn")
             else:
                 counts["checked"] += 1
                 counts[status] += 1
@@ -130,7 +132,7 @@ def recheck_stored(skip_urls=(), db_path=DB_PATH, days: float = AVAILABILITY_REC
     if stop_requested():
         ui.tag("AVAILABILITY", "Stopped by you. The jobs not checked yet are checked next run.", "warn")
     ui.tag("AVAILABILITY", f"{counts['open']} open, {counts['closed']} closed"
-           + (f", {counts['no_answer']} gave no answer (retried next run)" if counts["no_answer"] else "") + ".")
+           + (f", {counts['no_answer']} gave no clear answer (retried next run)" if counts["no_answer"] else "") + ".")
     return counts
 
 

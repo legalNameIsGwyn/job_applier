@@ -85,7 +85,7 @@ whether it is still open (`[AVAILABILITY] Checking n/N`, with the link). Indeed 
 | `python -m tools.recheck_jobs --blockers` | Lists saved jobs that need a clearance or citizenship (grouped, with links), asks, then marks them `blocked` and clears their descriptions. Jobs you have an application for are skipped |
 | `python -m tools.recheck_jobs --blockers --show-all` | List every job, not just the first 15 per group |
 | `python -m tools.recheck_jobs --blockers -y` | Don't ask for confirmation |
-| `python -m tools.recheck_jobs --availability` | Asks each saved job that has documents whether it is still open and marks the closed ones. No model; ignores `AVAILABILITY_RECHECK_DAYS`; with `AVAILABILITY_ASK` on, it then opens the unanswered ones one by one |
+| `python -m tools.recheck_jobs --availability` | Asks each saved job that has documents whether it is still open and marks the closed ones. No model; ignores `AVAILABILITY_RECHECK_DAYS`; with `AVAILABILITY_ASK` on, it then opens the ones without a clear answer one by one |
 | `python -m tools.recheck_jobs --mark URL [URL ...]` | You checked the posting yourself: mark it closed (database and applications list). A job you applied to is never changed |
 | `python -m tools.recheck_jobs --mark URL --as open` | Undo a closed mark |
 
