@@ -62,7 +62,7 @@ hanapply\
   devtools\model_test\   compares how different models score and write
   tests\              form_filling, popups, carry_on, sheet_sync, submit_outcome, job_answers,
                       parked_questions, discord_bot, remote_send, indeed_helper,
-                      remote_window, missed_questions, drafting, draft, question_pictures, autofill, firefox_extension (run one with python -m tests.form_filling)
+                      remote_window, missed_questions, drafting, draft, question_pictures, autofill, firefox_extension, freehire_links (run one with python -m tests.form_filling)
 
   data\               jobs_db.sqlite, backups\, logs\, reports\, archived_applications\, learned_answers.json, control.txt...
   browser_profile\    the browser's saved logins (name depends on BROWSER_PROFILE_DIR)

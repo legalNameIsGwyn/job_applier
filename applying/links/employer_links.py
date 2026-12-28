@@ -21,6 +21,31 @@ def follow_freehire_link(job: dict) -> None:
         job["apply_url"] = link
 
 
+def leads_to_linkedin(job: dict) -> bool:
+    """A LinkedIn job, or a freehire job whose apply link leads to LinkedIn. (Only those freehire jobs are ever marked NO_LINK.)"""
+    if "linkedin.com" in job["job_url"]:
+        return True
+    link = job.get("apply_url")
+    return freehire.is_freehire_link(job["job_url"]) and (link == NO_LINK or detect_ats(link) == "linkedin")
+
+
+def linkedin_page(job: dict) -> str | None:
+    """The LinkedIn posting to open for a job that leads_to_linkedin, or None if there is none to open.
+
+    The NO_LINK marker takes the place of a freehire job's LinkedIn link, so freehire is asked for it again. If freehire now
+    leads somewhere else (the employer's page), that is saved as the job's apply_url and LinkedIn isn't needed."""
+    if "linkedin.com" in job["job_url"]:
+        return job["job_url"]
+    if detect_ats(job.get("apply_url")) == "linkedin":
+        return job["apply_url"]
+    link = freehire.resolve_apply_link(job["job_url"])
+    if link and detect_ats(link) != "linkedin":
+        set_apply_url(job["job_url"], link)
+        job["apply_url"] = link
+        return None
+    return link
+
+
 def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
     """(url to open, ATS name, reason it can't be filled or None).
 
@@ -45,11 +70,10 @@ def target_for(job: dict) -> tuple[str | None, str | None, str | None]:
         return job["job_url"], None, "freehire didn't say where to apply (use --set-url if you have the employer's link)"
     link = job.get("apply_url") or job["job_url"]
     ats = detect_ats(link)
-    if ats in ("linkedin", "indeed") and freehire.is_freehire_link(job["job_url"]):
-        board = {"linkedin": "LinkedIn", "indeed": "Indeed"}[ats]
-        return link, ats, (f"freehire lists this job from {board}, which hides the employer's link "
+    if ats == "indeed" and freehire.is_freehire_link(job["job_url"]):
+        return link, ats, ("freehire lists this job from Indeed, which hides the employer's link "
                            "(open it, then use --set-url with the employer's link)")
-    if ats == "linkedin" and not job.get("apply_url"):
+    if ats == "linkedin" and (not job.get("apply_url") or freehire.is_freehire_link(job["job_url"])):
         return link, ats, "employer link not looked up yet (raise LINKEDIN_CLICK_MAX, or run again)"
     if ats == "indeed" and not marker:
         return link, ats, "Indeed job: employer link not found (Indeed link-finding isn't built yet; use --set-url)"
@@ -71,6 +95,7 @@ def find_employer_links(jobs: list[dict]) -> int:
     LinkedIn hides that link from logged-out visitors, so each job is looked up on the company's
     own public Greenhouse / Lever / Ashby board (same company and title). The result is saved:
     the link if found, or "none" so the job isn't searched for again. Returns how many were searched.
+    freehire jobs that lead to LinkedIn are searched for too.
     """
     try:
         from applying.links.company_boards import LinkFinder
@@ -78,7 +103,10 @@ def find_employer_links(jobs: list[dict]) -> int:
         ui.tag("APPLY", "ats_lookup.py not found; skipping the company-board search.")
         return 0
 
-    todo = [j for j in jobs if not j.get("apply_url") and "linkedin.com" in j["job_url"]][:FIND_LINKS_MAX]
+    for job in jobs:
+        follow_freehire_link(job)
+    todo = [j for j in jobs if j.get("apply_url") not in NO_LINK_MARKERS and leads_to_linkedin(j)
+            and (not j.get("apply_url") or freehire.is_freehire_link(j["job_url"]))][:FIND_LINKS_MAX]
     if not todo:
         return 0
     ui.tag("APPLY", f"Searching company job boards (Greenhouse, Lever, Ashby) for {len(todo)} job(s)...")

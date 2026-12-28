@@ -266,7 +266,8 @@ python find.py --links-file links.txt      # every freehire job link in the file
 A link already in the database is not scored again (`python -m tools.rescore --url <link>` does that).
 
 When you apply, `apply.py` follows freehire's apply link once to find the employer's page. Jobs freehire copied
-from LinkedIn or Indeed lead back there, so those need `--set-url` with the employer's link, like LinkedIn jobs do.
+from LinkedIn lead back there, so they get the same employer-link search as LinkedIn jobs (the company's job board, then the
+LinkedIn Apply button). Those copied from Indeed need `--set-url` with the employer's link.
 
 ---
 
