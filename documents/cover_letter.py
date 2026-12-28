@@ -19,6 +19,10 @@ from scoring.resume_loader import resume_facts
 LETTER_PARAGRAPHS = 2  # the body always has exactly this many paragraphs
 LETTER_KEYWORDS = 3    # job keywords the letter weaves in; the resume carries the rest
 
+# Where a sentence ends: before a capital letter, and not after "Corp.", "U.S." or "Mr.".
+_ABBREVIATIONS = ("Corp", "Inc", "Ltd", "Co", "Bros", "St", "Mr", "Mrs", "Ms", "Dr", "Jr", "Sr", "Dept", "No", "vs", "e.g", "i.e", "[A-Z]")
+SENTENCE_END = re.compile("".join(rf"(?<!\b{a}\.)" for a in _ABBREVIATIONS) + r"(?<=[.!?])\s+(?=[A-Z\"'\u201c])")
+
 LETTER_SCHEMA = {
     "type": "object",
     "properties": {"paragraphs": {"type": "array", "items": {"type": "string"}}},
@@ -48,7 +52,7 @@ def _parse_letter(raw: dict) -> list[str]:
             paragraphs.append(p)
 
     if len(paragraphs) == 1 and len(paragraphs[0].split()) >= 60:  # one block: cut it in two
-        sentences = re.split(r"(?<=[.!?])\s+", paragraphs[0])
+        sentences = SENTENCE_END.split(paragraphs[0])
         if len(sentences) >= 2:
             half = -(-len(sentences) // 2)
             paragraphs = [" ".join(sentences[:half]), " ".join(sentences[half:])]
